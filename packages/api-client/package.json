@@ -13,7 +13,7 @@
 	},
 	"dependencies": {
 		"@habits/contracts": "workspace:*",
-		"hono": "^4.13.19"
+		"hono": "^4.13.23"
 	},
 	"devDependencies": {
 		"api": "workspace:*",
