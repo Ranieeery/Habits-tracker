@@ -1,7 +1,10 @@
+import { ApiClientError } from "@habits/api-client";
 import {
+	type ArchivedTask,
 	type CalendarDate,
 	DESCRIPTION_MAX_LENGTH,
 	HabitName,
+	type ReuseArchivedTaskRequest,
 	type Schedule,
 	type StoredSchedule,
 } from "@habits/contracts";
@@ -29,7 +32,7 @@ import {
 	type RepeatKind,
 	UNSUPPORTED_SCHEDULE_TEXT,
 } from "@habits/core";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { FieldError } from "@/components/states.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
@@ -38,10 +41,17 @@ import { Label } from "@/components/ui/label.tsx";
 import { Select } from "@/components/ui/select.tsx";
 import { weekdayInitial, weekdayName } from "@/lib/format.ts";
 import { cn } from "@/lib/utils.ts";
+import { ArchivedTaskPicker } from "./archived-task-picker.tsx";
 import { DateField } from "./date-field.tsx";
 
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
 const MONTH_DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
+
+const isTask = (kind: RepeatKind) => kind === "once" || kind === "deadline";
+const CATEGORIES = [
+	{ kind: "routine", label: "Rotina" },
+	{ kind: "task", label: "Tarefa" },
+] as const;
 
 export interface HabitFormValues {
 	name: string;
@@ -51,6 +61,10 @@ export interface HabitFormValues {
 	schedule?: Schedule;
 	/** "Começa em" (used when creating). */
 	start_date: CalendarDate;
+	reuse?: Pick<
+		ReuseArchivedTaskRequest,
+		"source_id" | "source_version" | "schedule"
+	>;
 }
 
 /** An existing habit being edited. */
@@ -95,6 +109,7 @@ export function WeekdayPicker({
 			role="group"
 			aria-labelledby={labelledBy}
 			aria-describedby={describedBy}
+			aria-invalid={describedBy ? true : undefined}
 			className="flex flex-wrap gap-2"
 		>
 			{WEEKDAYS.map((day) => {
@@ -134,6 +149,7 @@ function MonthDayPicker({
 			role="group"
 			aria-labelledby={labelledBy}
 			aria-describedby={describedBy}
+			aria-invalid={describedBy ? true : undefined}
 			className="grid grid-cols-7 gap-1"
 		>
 			{MONTH_DAYS.map((day) => {
@@ -161,32 +177,43 @@ function MonthDayPicker({
 	);
 }
 
-function RepeatKindPicker({
+function RadioPicker<T extends string>({
 	value,
 	onChange,
 	labelledBy,
+	options,
 }: {
-	value: RepeatKind;
-	onChange: (kind: RepeatKind) => void;
+	value: T;
+	onChange: (kind: T) => void;
 	labelledBy: string;
+	options: readonly { kind: T; label: string }[];
 }) {
+	const name = useId();
 	return (
 		<div
 			role="radiogroup"
 			aria-labelledby={labelledBy}
 			className="flex flex-wrap gap-2"
 		>
-			{REPEAT_KINDS.map(({ kind, label }) => (
-				<button
-					key={kind}
-					type="button"
-					role="radio"
-					aria-checked={value === kind}
-					onClick={() => onChange(kind)}
-					className={cn("min-h-touch px-3", toggleClass(value === kind))}
-				>
-					{label}
-				</button>
+			{options.map(({ kind, label }) => (
+				<label key={kind}>
+					<input
+						className="peer sr-only"
+						type="radio"
+						name={name}
+						value={kind}
+						checked={value === kind}
+						onChange={() => onChange(kind)}
+					/>
+					<span
+						className={cn(
+							"min-h-touch cursor-pointer px-3 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2",
+							toggleClass(value === kind)
+						)}
+					>
+						{label}
+					</span>
+				</label>
 			))}
 		</div>
 	);
@@ -210,7 +237,10 @@ export function HabitForm({
 	submitLabel,
 	pending = false,
 	autoFocusName = false,
+	allowArchivedReuse = false,
+	firstHabit = false,
 	error,
+	saveError,
 	onDirtyChange,
 	onSubmit,
 }: {
@@ -228,8 +258,11 @@ export function HabitForm({
 	pending?: boolean;
 	/** Focus the name when the form appears (dialogs opened for creating). */
 	autoFocusName?: boolean;
+	allowArchivedReuse?: boolean;
+	firstHabit?: boolean;
 	/** A failure to save, shown above the button; the typed values stay. */
 	error?: string;
+	saveError?: unknown;
 	/**
 	 * 2.16.2: whether the fields differ from the ones the form opened with
 	 * (core's `isHabitFormDirty`), called only when that changes.
@@ -242,6 +275,8 @@ export function HabitForm({
 		nameError: useId(),
 		description: useId(),
 		descriptionHint: useId(),
+		descriptionError: useId(),
+		category: useId(),
 		kind: useId(),
 		field: useId(),
 		fieldError: useId(),
@@ -261,17 +296,108 @@ export function HabitForm({
 	const [descriptionProblem, setDescriptionProblem] = useState<string>();
 	const [errors, setErrors] = useState<DraftErrors>({});
 	const [confirming, setConfirming] = useState<HabitFormValues | null>(null);
+	const [source, setSource] = useState<ArchivedTask | null>(null);
+	const [archiveSearch, setArchiveSearch] = useState("");
+	const [choosingSource, setChoosingSource] = useState(false);
+	const [customized, setCustomized] = useState(!firstHabit);
+	const [focusInvalid, setFocusInvalid] = useState(0);
+	const formRef = useRef<HTMLFormElement>(null);
+	// Apply each server rejection once so editing and retrying can clear it.
+	const [lastError, setLastError] = useState<unknown>();
+	if (saveError instanceof ApiClientError && saveError !== lastError) {
+		setLastError(saveError);
+		const paths = new Set<string>();
+		if (
+			saveError.code === "validation_error" &&
+			Array.isArray(saveError.details)
+		) {
+			for (const issue of saveError.details as unknown[]) {
+				if (
+					issue &&
+					typeof issue === "object" &&
+					"path" in issue &&
+					Array.isArray(issue.path)
+				) {
+					paths.add(String(issue.path[0]));
+				}
+			}
+		}
+		if (saveError.code === "date_out_of_range" && draft && !confirming?.reuse) {
+			paths.add(isTask(draft.kind) ? "schedule" : "start_date");
+		}
+		if (paths.has("name")) setNameError("Revise o nome do hábito.");
+		if (paths.has("description")) setDescriptionProblem("Revise a descrição.");
+		if (draft && (paths.has("schedule") || paths.has("start_date"))) {
+			const fields = {
+				weekdays: "weekdays",
+				interval: "every",
+				monthly_days: "monthDays",
+				yearly: "day",
+				once: "date",
+				deadline: "due",
+			} as const;
+			const issues: DraftErrors = {};
+			if (paths.has("start_date") && !isTask(draft.kind))
+				issues.start = "Revise a data de início.";
+			if (paths.has("schedule") || isTask(draft.kind))
+				issues[fields[draft.kind]] = isTask(draft.kind)
+					? "Revise a data da tarefa."
+					: "Revise a repetição.";
+			setErrors(issues);
+		}
+		if (paths.size) {
+			setCustomized(true);
+			setFocusInvalid(focusInvalid + 1);
+		}
+	}
+	const rejectedDate =
+		confirming?.reuse?.schedule &&
+		saveError instanceof ApiClientError &&
+		saveError.code === "date_out_of_range"
+			? confirming.reuse.schedule.type === "once"
+				? "date"
+				: "due"
+			: null;
+	useEffect(() => {
+		if (focusInvalid === 0 && !rejectedDate) return;
+		const selector = rejectedDate
+			? '[data-task-date] [aria-invalid="true"]'
+			: '[aria-invalid="true"]';
+		const field = formRef.current?.querySelector<HTMLElement>(selector);
+		if (field?.getAttribute("role") === "group") {
+			field.querySelector("button")?.focus();
+		} else {
+			field?.focus();
+		}
+	}, [focusInvalid, rejectedDate]);
 	// 2.16.2: the state it opened with, normalized once; a habit refetched
 	// while the form is open (another device) never moves it.
 	const [baseline] = useState(() =>
 		normalizeHabitForm({ name, description, draft })
 	);
-	const dirty = isHabitFormDirty(baseline, { name, description, draft });
+	const dirty =
+		source !== null || isHabitFormDirty(baseline, { name, description, draft });
 	useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
 
 	const update = (changes: Partial<HabitDraft>) => {
 		setConfirming(null);
 		setDraft((current) => (current ? { ...current, ...changes } : current));
+	};
+
+	const chooseSource = (task: ArchivedTask) => {
+		setSource(task);
+		setChoosingSource(false);
+		setName(task.habit.name);
+		setDescription(task.habit.description);
+		setNameError(undefined);
+		setDescriptionProblem(undefined);
+		setErrors({});
+		update({
+			kind: task.habit.schedule.type === "deadline" ? "deadline" : "once",
+			date: "",
+			due: "",
+		});
+		formRef.current?.querySelector("input")?.focus();
 	};
 
 	const built = draft ? buildFromDraft(draft, { today, editing }) : null;
@@ -308,6 +434,7 @@ export function HabitForm({
 
 	const handleSubmit = (event: FormEvent) => {
 		event.preventDefault();
+		if (pending || choosingSource) return;
 		if (confirming) {
 			onSubmit(confirming);
 			return;
@@ -317,7 +444,10 @@ export function HabitForm({
 		setErrors(built && !built.ok ? built.errors : {});
 		const describedBad = descriptionError(description);
 		setDescriptionProblem(describedBad ?? undefined);
-		if (!parsedName.success || (built && !built.ok) || describedBad) return;
+		if (!parsedName.success || (built && !built.ok) || describedBad) {
+			setFocusInvalid((previous) => previous + 1);
+			return;
+		}
 		const trimmed = description.trim();
 
 		const values: HabitFormValues =
@@ -338,19 +468,33 @@ export function HabitForm({
 			values.schedule !== undefined &&
 			!sameSchedule(initial.schedule, values.schedule) &&
 			initial.start_date < today;
-		if (reschedules || orphanText !== null) setConfirming(values);
+		if (
+			source &&
+			(values.schedule?.type === "once" || values.schedule?.type === "deadline")
+		) {
+			setConfirming({
+				...values,
+				reuse: {
+					source_id: source.habit.id,
+					source_version: source.version,
+					schedule: values.schedule,
+				},
+			});
+		} else if (reschedules || orphanText !== null) setConfirming(values);
 		else onSubmit(values);
 	};
 
 	const fieldError = (key: keyof DraftErrors) =>
-		errors[key] ? ids.fieldError : undefined;
+		errors[key] || rejectedDate === key ? ids.fieldError : undefined;
 	const kindError = draft
-		? (errors.weekdays ??
-			errors.every ??
-			errors.monthDays ??
-			errors.date ??
-			errors.day ??
-			errors.due)
+		? rejectedDate
+			? "Escolha uma nova data dentro do período permitido."
+			: (errors.weekdays ??
+				errors.every ??
+				errors.monthDays ??
+				errors.date ??
+				errors.day ??
+				errors.due)
 		: undefined;
 	// 2.13.0: a task whose due date went by keeps it (read only).
 	const lockedDue =
@@ -365,238 +509,378 @@ export function HabitForm({
 		(!initial || draft.kind === "interval");
 
 	return (
-		<form noValidate onSubmit={handleSubmit} className="flex flex-col gap-6">
+		<form
+			ref={formRef}
+			noValidate
+			onSubmit={handleSubmit}
+			onKeyDownCapture={(event) => {
+				if (
+					event.key !== "Enter" ||
+					!event.ctrlKey ||
+					event.altKey ||
+					event.shiftKey ||
+					event.nativeEvent.isComposing ||
+					!event.currentTarget.contains(event.target as Node)
+				)
+					return;
+				event.preventDefault();
+				if (!event.repeat && !pending) event.currentTarget.requestSubmit();
+			}}
+			className="flex flex-col gap-6"
+		>
 			<div className="flex flex-col gap-2">
-				<Label htmlFor={ids.name}>Qual é o hábito?</Label>
+				<Label htmlFor={ids.name}>
+					{choosingSource ? "Buscar tarefa arquivada" : "Qual é o hábito?"}
+				</Label>
 				<Input
 					id={ids.name}
-					value={name}
+					value={choosingSource ? archiveSearch : name}
 					maxLength={120}
-					placeholder="Ex.: exercícios, consulta, pagar condomínio…"
+					placeholder={
+						choosingSource
+							? "Digite o nome ou escolha na lista"
+							: "Ex.: exercícios, consulta, pagar condomínio…"
+					}
 					autoComplete="off"
 					autoFocus={autoFocusName}
 					aria-invalid={nameError ? true : undefined}
 					aria-describedby={nameError ? ids.nameError : undefined}
-					onChange={(event) => setName(event.target.value)}
+					onChange={(event) => {
+						setConfirming(null);
+						if (choosingSource) setArchiveSearch(event.target.value);
+						else setName(event.target.value);
+					}}
 				/>
+				{choosingSource && (
+					<>
+						<ArchivedTaskPicker
+							search={archiveSearch}
+							onChoose={(task) => {
+								chooseSource(task);
+								document.getElementById(ids.name)?.focus();
+							}}
+						/>
+						<Button
+							variant="ghost"
+							type="button"
+							onClick={() => {
+								setChoosingSource(false);
+								document.getElementById(ids.name)?.focus();
+							}}
+						>
+							Cancelar busca
+						</Button>
+					</>
+				)}
 				<FieldError id={ids.nameError}>{nameError}</FieldError>
 			</div>
 
-			<div className="flex flex-col gap-2">
-				<Label htmlFor={ids.description}>Descrição (opcional)</Label>
-				<Textarea
-					id={ids.description}
-					value={description}
-					rows={3}
-					placeholder="Detalhes, passos, links…"
-					aria-invalid={descriptionProblem ? true : undefined}
-					aria-describedby={ids.descriptionHint}
-					onChange={(event) => setDescription(event.target.value)}
-				/>
-				<div
-					id={ids.descriptionHint}
-					className="flex justify-between gap-3 text-sm text-night-muted"
-				>
-					<span>Aceita **negrito**, *itálico*, listas com - e links.</span>
-					{description.length >= DESCRIPTION_COUNTER_FROM && (
-						<span
-							className={cn(
-								"shrink-0 tabular-nums",
-								description.trim().length > DESCRIPTION_MAX_LENGTH &&
-									"text-night-danger"
-							)}
-						>
-							{description.trim().length} de {DESCRIPTION_MAX_LENGTH}
-						</span>
-					)}
-				</div>
-				<FieldError>{descriptionProblem}</FieldError>
-			</div>
-
-			{draft === null ? (
-				<p className="rounded-md border border-night-border p-3 text-sm text-night-muted">
-					{UNSUPPORTED_SCHEDULE_TEXT}. Atualize o app para mudar a repetição;
-					aqui você pode renomear o hábito.
-				</p>
-			) : (
-				<>
-					<div className="flex flex-col gap-2">
-						<span id={ids.kind} className="text-sm font-semibold">
-							Repetição
-						</span>
-						<RepeatKindPicker
-							value={draft.kind}
-							onChange={(kind) => update({ kind })}
-							labelledBy={ids.kind}
-						/>
-					</div>
-
-					<div className="flex flex-col gap-2">
-						{draft.kind === "weekdays" && (
-							<>
-								<span id={ids.field} className="text-sm font-semibold">
-									Em quais dias da semana?
-								</span>
-								<WeekdayPicker
-									value={draft.weekdays}
-									onChange={(weekdays) => update({ weekdays })}
-									labelledBy={ids.field}
-									describedBy={fieldError("weekdays")}
-								/>
-							</>
-						)}
-						{draft.kind === "interval" && (
-							<>
-								<Label htmlFor={ids.field}>A cada quantos dias?</Label>
-								<Input
-									id={ids.field}
-									type="number"
-									inputMode="numeric"
-									min={1}
-									max={366}
-									className="w-32"
-									value={draft.every}
-									aria-invalid={errors.every ? true : undefined}
-									aria-describedby={fieldError("every")}
-									onChange={(event) => update({ every: event.target.value })}
-								/>
-							</>
-						)}
-						{draft.kind === "monthly_days" && (
-							<>
-								<span id={ids.field} className="text-sm font-semibold">
-									Em quais dias do mês?
-								</span>
-								<MonthDayPicker
-									value={draft.monthDays}
-									onChange={(monthDays) => update({ monthDays })}
-									labelledBy={ids.field}
-									describedBy={fieldError("monthDays")}
-								/>
-								<p className="text-xs text-night-subtle">
-									Em meses sem o dia escolhido (como 31 ou 30 em fevereiro),
-									vale o último dia do mês.
-								</p>
-							</>
-						)}
-						{draft.kind === "once" && (
-							<DateField
-								label="Em qual data?"
-								value={draft.date}
-								min={
-									initial && initial.start_date > today
-										? initial.start_date
-										: today
-								}
-								invalid={Boolean(errors.date)}
-								describedBy={fieldError("date")}
-								onChange={(date) => update({ date })}
-							/>
-						)}
-						{draft.kind === "deadline" &&
-							(lockedDue ? (
-								<div className="flex flex-col gap-1">
-									<p className="text-sm font-semibold">
-										Até quando: {formatDayMonthYear(lockedDue)}
-									</p>
-									<p className="text-sm text-night-muted">{DEADLINE_LOCKED}</p>
-								</div>
-							) : (
-								<DateField
-									label="Até quando?"
-									value={draft.due}
-									min={today}
-									max={latestDueDate(today)}
-									invalid={Boolean(errors.due)}
-									describedBy={fieldError("due")}
-									onChange={(due) => update({ due })}
-								/>
-							))}
-						{draft.kind === "yearly" && (
-							<fieldset className="flex flex-col gap-2">
-								<legend className="text-sm font-semibold">
-									Em qual dia do ano?
-								</legend>
-								<div className="flex flex-wrap gap-2">
-									<Select
-										aria-label="Dia"
-										value={draft.day}
-										aria-invalid={errors.day ? true : undefined}
-										aria-describedby={fieldError("day")}
-										onChange={(event) =>
-											update({ day: Number(event.target.value) })
-										}
-									>
-										{MONTH_DAYS.map((day) => (
-											<option key={day} value={day}>
-												{day}
-											</option>
-										))}
-									</Select>
-									<Select
-										aria-label="Mês"
-										value={draft.month}
-										onChange={(event) =>
-											update({ month: Number(event.target.value) })
-										}
-									>
-										{MONTH_NAMES.map((month, index) => (
-											<option key={month} value={index + 1}>
-												{month}
-											</option>
-										))}
-									</Select>
-								</div>
-								{draft.month === 2 && draft.day === 29 && (
-									<p className="text-xs text-night-subtle">
-										Em anos não bissextos, vale 28/02.
-									</p>
-								)}
-							</fieldset>
-						)}
-						<FieldError id={ids.fieldError}>{kindError}</FieldError>
-					</div>
-
-					{showStart && (
-						<div className="flex flex-col gap-2">
-							<DateField
-								label="Começa em"
-								value={draft.start}
-								min={today}
-								invalid={Boolean(errors.start)}
-								describedBy={errors.start ? ids.startError : undefined}
-								onChange={(start) => update({ start })}
-							/>
-							<FieldError id={ids.startError}>{errors.start}</FieldError>
-						</div>
-					)}
-
-					<p
-						id={ids.preview}
-						aria-live="polite"
-						className="rounded-md border border-night-border bg-night-bg px-3 py-2 text-sm"
+			{!customized && (
+				<div className="flex flex-col items-start gap-2">
+					<p>Todos os dias, a partir de hoje</p>
+					<Button
+						variant="outline"
+						type="button"
+						onClick={() => setCustomized(true)}
 					>
-						{preview ? (
-							<>
-								{preview.summary}
-								{preview.next && (
-									<span className="block text-night-muted">{preview.next}</span>
+						Personalizar frequência e datas
+					</Button>
+				</div>
+			)}
+			{customized && (
+				<div className="flex flex-col gap-2">
+					<Label htmlFor={ids.description}>Descrição (opcional)</Label>
+					<Textarea
+						id={ids.description}
+						value={description}
+						rows={3}
+						placeholder="Detalhes, passos, links…"
+						aria-invalid={descriptionProblem ? true : undefined}
+						aria-describedby={
+							descriptionProblem
+								? `${ids.descriptionHint} ${ids.descriptionError}`
+								: ids.descriptionHint
+						}
+						onChange={(event) => {
+							setConfirming(null);
+							setDescription(event.target.value);
+						}}
+					/>
+					<div
+						id={ids.descriptionHint}
+						className="flex justify-between gap-3 text-sm text-night-muted"
+					>
+						<span>Aceita **negrito**, *itálico*, listas com - e links.</span>
+						{description.length >= DESCRIPTION_COUNTER_FROM && (
+							<span
+								className={cn(
+									"shrink-0 tabular-nums",
+									description.trim().length > DESCRIPTION_MAX_LENGTH &&
+										"text-night-danger"
 								)}
-							</>
-						) : (
-							<span className="text-night-muted">Complete a repetição.</span>
+							>
+								{description.trim().length} de {DESCRIPTION_MAX_LENGTH}
+							</span>
 						)}
-					</p>
-				</>
+					</div>
+					<FieldError id={ids.descriptionError}>
+						{descriptionProblem}
+					</FieldError>
+				</div>
 			)}
 
-			<FieldError>{error}</FieldError>
+			{customized &&
+				(draft === null ? (
+					<p className="rounded-md border border-night-border p-3 text-sm text-night-muted">
+						{UNSUPPORTED_SCHEDULE_TEXT}. Atualize o app para mudar a repetição;
+						aqui você pode renomear o hábito.
+					</p>
+				) : (
+					<>
+						<div className="flex flex-col gap-2">
+							<span id={ids.category} className="text-sm font-semibold">
+								Tipo
+							</span>
+							<RadioPicker
+								value={isTask(draft.kind) ? "task" : "routine"}
+								options={CATEGORIES}
+								labelledBy={ids.category}
+								onChange={(category) => {
+									setSource(null);
+									setChoosingSource(false);
+									setErrors({});
+									update({ kind: category === "task" ? "once" : "weekdays" });
+								}}
+							/>
+						</div>
+						<div className="flex flex-col gap-2">
+							<span id={ids.kind} className="text-sm font-semibold">
+								{isTask(draft.kind) ? "Agendamento" : "Repetição"}
+							</span>
+							<RadioPicker
+								value={draft.kind}
+								onChange={(kind) => update({ kind })}
+								labelledBy={ids.kind}
+								options={REPEAT_KINDS.filter(
+									({ kind }) => isTask(kind) === isTask(draft.kind)
+								).map((option) =>
+									option.kind === "once"
+										? { ...option, label: "Em uma data" }
+										: option
+								)}
+							/>
+							{allowArchivedReuse && isTask(draft.kind) && (
+								<>
+									{source && (
+										<p className="text-sm text-night-muted">
+											Origem: {source.habit.name}
+										</p>
+									)}
+									<Button
+										type="button"
+										variant="outline"
+										aria-expanded={choosingSource}
+										hidden={choosingSource}
+										onClick={() => {
+											setConfirming(null);
+											setArchiveSearch(source ? "" : name);
+											setChoosingSource(true);
+											document.getElementById(ids.name)?.focus();
+										}}
+									>
+										{choosingSource
+											? "Fechar busca"
+											: source
+												? "Trocar tarefa de origem"
+												: "Usar tarefa arquivada"}
+									</Button>
+								</>
+							)}
+						</div>
+
+						<div
+							className="flex flex-col gap-2"
+							data-task-date={isTask(draft.kind) ? "" : undefined}
+						>
+							{draft.kind === "weekdays" && (
+								<>
+									<span id={ids.field} className="text-sm font-semibold">
+										Em quais dias da semana?
+									</span>
+									<WeekdayPicker
+										value={draft.weekdays}
+										onChange={(weekdays) => update({ weekdays })}
+										labelledBy={ids.field}
+										describedBy={fieldError("weekdays")}
+									/>
+								</>
+							)}
+							{draft.kind === "interval" && (
+								<>
+									<Label htmlFor={ids.field}>A cada quantos dias?</Label>
+									<Input
+										id={ids.field}
+										type="number"
+										inputMode="numeric"
+										min={1}
+										max={366}
+										className="w-32"
+										value={draft.every}
+										aria-invalid={errors.every ? true : undefined}
+										aria-describedby={fieldError("every")}
+										onChange={(event) => update({ every: event.target.value })}
+									/>
+								</>
+							)}
+							{draft.kind === "monthly_days" && (
+								<>
+									<span id={ids.field} className="text-sm font-semibold">
+										Em quais dias do mês?
+									</span>
+									<MonthDayPicker
+										value={draft.monthDays}
+										onChange={(monthDays) => update({ monthDays })}
+										labelledBy={ids.field}
+										describedBy={fieldError("monthDays")}
+									/>
+									<p className="text-xs text-night-subtle">
+										Em meses sem o dia escolhido (como 31 ou 30 em fevereiro),
+										vale o último dia do mês.
+									</p>
+								</>
+							)}
+							{draft.kind === "once" && (
+								<DateField
+									label="Em qual data?"
+									value={draft.date}
+									min={
+										initial && initial.start_date > today
+											? initial.start_date
+											: today
+									}
+									invalid={Boolean(fieldError("date"))}
+									describedBy={fieldError("date")}
+									onChange={(date) => update({ date })}
+								/>
+							)}
+							{draft.kind === "deadline" &&
+								(lockedDue ? (
+									<div className="flex flex-col gap-1">
+										<p className="text-sm font-semibold">
+											Até quando: {formatDayMonthYear(lockedDue)}
+										</p>
+										<p className="text-sm text-night-muted">
+											{DEADLINE_LOCKED}
+										</p>
+									</div>
+								) : (
+									<DateField
+										label="Até quando?"
+										value={draft.due}
+										min={today}
+										max={latestDueDate(today)}
+										invalid={Boolean(fieldError("due"))}
+										describedBy={fieldError("due")}
+										onChange={(due) => update({ due })}
+									/>
+								))}
+							{draft.kind === "yearly" && (
+								<fieldset className="flex flex-col gap-2">
+									<legend className="text-sm font-semibold">
+										Em qual dia do ano?
+									</legend>
+									<div className="flex flex-wrap gap-2">
+										<Select
+											aria-label="Dia"
+											value={draft.day}
+											aria-invalid={errors.day ? true : undefined}
+											aria-describedby={fieldError("day")}
+											onChange={(event) =>
+												update({ day: Number(event.target.value) })
+											}
+										>
+											{MONTH_DAYS.map((day) => (
+												<option key={day} value={day}>
+													{day}
+												</option>
+											))}
+										</Select>
+										<Select
+											aria-label="Mês"
+											value={draft.month}
+											onChange={(event) =>
+												update({ month: Number(event.target.value) })
+											}
+										>
+											{MONTH_NAMES.map((month, index) => (
+												<option key={month} value={index + 1}>
+													{month}
+												</option>
+											))}
+										</Select>
+									</div>
+									{draft.month === 2 && draft.day === 29 && (
+										<p className="text-xs text-night-subtle">
+											Em anos não bissextos, vale 28/02.
+										</p>
+									)}
+								</fieldset>
+							)}
+							<FieldError id={ids.fieldError}>{kindError}</FieldError>
+						</div>
+
+						{showStart && (
+							<div className="flex flex-col gap-2">
+								<DateField
+									label="Começa em"
+									value={draft.start}
+									min={today}
+									invalid={Boolean(errors.start)}
+									describedBy={errors.start ? ids.startError : undefined}
+									onChange={(start) => update({ start })}
+								/>
+								<FieldError id={ids.startError}>{errors.start}</FieldError>
+							</div>
+						)}
+
+						<p
+							id={ids.preview}
+							aria-live="polite"
+							className="rounded-md border border-night-border bg-night-bg px-3 py-2 text-sm"
+						>
+							{preview ? (
+								<>
+									{preview.summary}
+									{preview.next && (
+										<span className="block text-night-muted">
+											{preview.next}
+										</span>
+									)}
+								</>
+							) : (
+								<span className="text-night-muted">
+									{isTask(draft.kind)
+										? "Escolha a nova data."
+										: "Complete a repetição."}
+								</span>
+							)}
+						</p>
+					</>
+				))}
+
+			<FieldError>{rejectedDate ? undefined : error}</FieldError>
 
 			{confirming && (
 				<p
 					role="alert"
 					className="rounded-md border border-night-warning/50 bg-night-warning-surface px-3 py-2 text-sm text-night-warning"
 				>
+					{confirming.reuse && (
+						<>
+							Criar nova tarefa <strong>{confirming.name}</strong>? A original
+							continua arquivada e mantém seu histórico.
+						</>
+					)}
 					{initial !== undefined && initial.start_date < today && (
 						<>
 							Mudar a repetição recalcula os dias passados do heatmap. Dias já
@@ -616,11 +900,19 @@ export function HabitForm({
 						Cancelar
 					</Button>
 				)}
-				<Button type="submit" variant="default" disabled={pending}>
+				<Button
+					type="submit"
+					variant="default"
+					disabled={pending || choosingSource}
+					aria-keyshortcuts="Control+Enter"
+					title="Ctrl + Enter"
+				>
 					{pending
 						? "Salvando…"
 						: confirming
-							? "Salvar mesmo assim"
+							? confirming.reuse
+								? "Confirmar nova tarefa"
+								: "Salvar mesmo assim"
 							: submitLabel}
 				</Button>
 			</div>

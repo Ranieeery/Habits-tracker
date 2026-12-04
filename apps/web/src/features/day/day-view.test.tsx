@@ -40,6 +40,52 @@ function dayRoutes(
 }
 
 describe("day view toggle", () => {
+	it("keeps another pending mark when one fails and retries the desired value", async () => {
+		const first = deferred<Response>();
+		const second = deferred<Response>();
+		const saved: string[] = [];
+		let attempts = 0;
+		const routes = dayRoutes(
+			() => saved,
+			() => {
+				if (++attempts === 1) return first.promise;
+				saved.push(water.id);
+				return json({});
+			}
+		);
+		routes[`PUT /v1/habits/${read.id}/completions/${TODAY}`] = () =>
+			second.promise;
+		const { user, requests } = renderApp("/today", { routes });
+		const waterBox = await screen.findByRole("checkbox", { name: water.name });
+		const readBox = screen.getByRole("checkbox", { name: read.name });
+
+		await user.click(waterBox);
+		await user.click(readBox);
+		expect(screen.getAllByText("Salvando…")).toHaveLength(2);
+		expect(screen.queryByRole("button", { name: "Desfazer" })).toBeNull();
+		first.resolve(apiError(500, "internal_error"));
+		const retry = await screen.findByRole("button", {
+			name: "Tentar novamente: Beber água",
+		});
+		expect(waterBox).not.toBeChecked();
+		expect(readBox).toBeChecked();
+
+		await user.click(retry);
+		expect(waterBox).toBeChecked();
+		expect(readBox).toBeChecked();
+		saved.push(read.id);
+		second.resolve(json({}));
+		await waitFor(() => expect(screen.queryByText("Salvando…")).toBeNull());
+		expect(readBox).toBeChecked();
+		expect(saved).toContain(water.id);
+		const retried = requests.filter(
+			(request) => request.method === "PUT" && request.url.includes(water.id)
+		);
+		expect(await Promise.all(retried.map((request) => request.json()))).toEqual(
+			[{ completed: true }, { completed: true }]
+		);
+	});
+
 	it("checks at once and rolls back with a message when saving fails", async () => {
 		const response = deferred<Response>();
 		const { user, requests } = renderApp("/today", {

@@ -16,11 +16,13 @@ describe("OpenAPI docs", () => {
 		expect(Object.keys(spec.paths).sort()).toEqual([
 			"/v1/day",
 			"/v1/habits",
+			"/v1/habits/archived-tasks",
 			"/v1/habits/{habit_id}",
 			"/v1/habits/{habit_id}/completions/{date}",
 			"/v1/habits/{habit_id}/reschedules",
 			"/v1/habits/{habit_id}/reschedules/{reschedule_id}",
 			"/v1/habits/{habit_id}/restore",
+			"/v1/insights",
 			"/v1/push/subscriptions",
 			"/v1/push/subscriptions/{subscription_id}",
 			"/v1/push/test",

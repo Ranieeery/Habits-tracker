@@ -134,20 +134,19 @@ describe("the habit actions menu", () => {
 		}
 	);
 
-	it("has no menu on the home Hoje panel", async () => {
+	it("shows the day actions on the home Hoje panel", async () => {
 		const { routes } = server();
 		renderApp("/", { routes });
 		const name = await screen.findByText("Beber água", undefined, {
 			timeout: 5000,
 		});
 		expect(
-			screen.queryByRole("button", { name: /^Mais opções de/ })
-		).toBeNull();
-		// The right click there is the browser's own.
+			screen.getByRole("button", { name: "Mais opções de Beber água" })
+		).toBeInTheDocument();
 		const row = name.closest("li");
 		if (!row) throw new Error("no row");
-		expect(fireEvent.contextMenu(row)).toBe(true);
-		expect(screen.queryByRole("menu")).toBeNull();
+		expect(fireEvent.contextMenu(row)).toBe(false);
+		expect(await screen.findByRole("menu")).toBeInTheDocument();
 	});
 
 	it("opens from the button with the name, icons and the items of the case", async () => {

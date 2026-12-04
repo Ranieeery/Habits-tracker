@@ -1,12 +1,13 @@
-import type { CalendarDate, Habit } from "@habits/contracts";
+import type { CalendarDate } from "@habits/contracts";
 import type { DayItem } from "@habits/core";
 import { CalendarRange } from "lucide-react";
-import { useCallback, useEffect, useId, useRef } from "react";
+import { useId } from "react";
 import { EditHabitDialog } from "@/features/habits/edit-habit-dialog.tsx";
 import { useToday } from "@/lib/use-today.ts";
 import { DayHabitItem } from "./day-habit-item.tsx";
 import { RescheduleDialog } from "./reschedule-dialog.tsx";
 import { useHabitActions } from "./use-habit-actions.ts";
+import type { CompletionToggle } from "./use-toggle-completion.ts";
 
 /**
  * A day's rows (`useDayItems`): overdue habits first with their badge, then
@@ -23,36 +24,32 @@ export function DayItemsList({
 	items,
 	editable,
 	actions = false,
-	onToggle,
+	toggle,
+	highlightedHabits,
+	firstHabit,
 }: {
 	date: CalendarDate;
 	items: readonly DayItem[];
 	editable: boolean;
 	actions?: boolean;
-	onToggle: (habit: Pick<Habit, "id" | "name">, completed: boolean) => void;
+	toggle: CompletionToggle;
+	highlightedHabits?: readonly string[];
+	firstHabit?: string;
 }) {
 	const headingId = useId();
 	const menu = useHabitActions();
 	const today = useToday();
-	// The rows are memoized: hand them a toggle that never changes and calls
-	// the latest one the parent gave.
-	const latestToggle = useRef(onToggle);
-	useEffect(() => {
-		latestToggle.current = onToggle;
-	});
-	const toggle = useCallback(
-		(habit: Habit, completed: boolean) =>
-			latestToggle.current(habit, completed),
-		[]
-	);
 	const row = (item: DayItem) => (
 		<DayHabitItem
 			key={item.habit.id}
 			item={item}
 			date={date}
 			today={today}
-			editable={editable}
-			onToggle={toggle}
+			editable={editable && !toggle.dateLocked}
+			completion={toggle.rows.get(item.habit.id)}
+			onToggle={toggle.mutate}
+			highlighted={highlightedHabits?.includes(item.habit.id) ?? false}
+			firstHabit={item.habit.id === firstHabit}
 			onAction={actions ? menu.onAction : undefined}
 		/>
 	);

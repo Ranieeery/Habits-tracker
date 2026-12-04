@@ -1,8 +1,17 @@
 import { z } from "zod";
-import { CalendarDate } from "./primitives.ts";
+import { CalendarDate, Uuid } from "./primitives.ts";
+import { Habit } from "./habit.ts";
+import { ReschedulesResponse } from "./reschedule.ts";
 
 export const SummaryQuery = z.object({
 	year: z.coerce.number().int().min(1970).max(9999),
+	habit_id: z
+		.string()
+		.refine(
+			(ids) => ids.split(",").every((id) => Uuid.safeParse(id).success),
+			"Expected comma-separated UUIDs"
+		)
+		.optional(),
 });
 export type SummaryQuery = z.infer<typeof SummaryQuery>;
 
@@ -24,3 +33,7 @@ export const SummaryResponse = z.object({
 	days: z.array(SummaryDay),
 });
 export type SummaryResponse = z.infer<typeof SummaryResponse>;
+
+export const InsightsFactsResponse = ReschedulesResponse.extend({
+	habits: z.array(Habit),
+});

@@ -1,7 +1,6 @@
 import type { HeatmapLevel } from "@habits/core";
-import { Link } from "@tanstack/react-router";
 import { CloudOffIcon } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button.tsx";
+import { Button } from "@/components/ui/button.tsx";
 import { errorMessage } from "@/lib/errors.ts";
 import { cn } from "@/lib/utils.ts";
 import { CELL_SIZE, LEVEL_CLASSES, WEEKDAY_COLUMN } from "./heatmap-utils.ts";
@@ -60,9 +59,6 @@ export function HeatmapEmpty() {
 						Cada dia em que você cumpre seus hábitos acende um quadrado aqui.
 					</p>
 				</div>
-				<Link to="/habits" className={buttonVariants({ variant: "default" })}>
-					Criar primeiro hábito
-				</Link>
 			</div>
 		</div>
 	);

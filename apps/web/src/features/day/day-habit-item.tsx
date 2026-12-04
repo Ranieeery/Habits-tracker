@@ -1,4 +1,4 @@
-import type { CalendarDate, Habit } from "@habits/contracts";
+import type { CalendarDate } from "@habits/contracts";
 import {
 	ARCHIVED_BADGE,
 	type DayItem,
@@ -16,11 +16,13 @@ import {
 	CalendarClock,
 	CalendarRange,
 } from "lucide-react";
-import { memo, useId, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
+import { Button } from "@/components/ui/button.tsx";
 import { Checkbox } from "@/components/ui/checkbox.tsx";
 import { DescriptionPopover } from "@/features/habits/description-popover.tsx";
 import { pulse, release } from "@/features/heatmap/pulse.ts";
 import { usePrefersReducedMotion } from "@/lib/use-reduced-motion.ts";
+import { errorMessage } from "@/lib/errors.ts";
 import { cn } from "@/lib/utils.ts";
 import {
 	type HabitActionHandler,
@@ -28,6 +30,10 @@ import {
 	HabitRowMenu,
 	type RescheduleMenu,
 } from "./habit-actions-menu.tsx";
+import type {
+	CompletionToggle,
+	ToggleVariables,
+} from "./use-toggle-completion.ts";
 
 /**
  * One habit of a day with its checkbox: the whole row is the target (44px+).
@@ -46,20 +52,26 @@ import {
  * "Atrasado desde" with a discreet "· adiado"), and the menu offers "Adiar"
  * as core's `rescheduleAvailability` says.
  */
-export const DayHabitItem = memo(function DayHabitItem({
+export function DayHabitItem({
 	item,
 	date,
 	today,
 	editable,
 	onToggle,
 	onAction,
+	completion,
+	highlighted = false,
+	firstHabit = false,
 }: {
 	item: DayItem;
 	date: CalendarDate;
 	/** The user's today (for "Adiar" and the badges' years). */
 	today: CalendarDate;
 	editable: boolean;
-	onToggle: (habit: Habit, completed: boolean) => void;
+	onToggle: (change: ToggleVariables) => void;
+	completion: ReturnType<CompletionToggle["rows"]["get"]>;
+	highlighted?: boolean;
+	firstHabit?: boolean;
 	/** The actions menu (`/today` and `/day/*`); absent on the home panel. */
 	onAction?: HabitActionHandler;
 }) {
@@ -101,14 +113,26 @@ export const DayHabitItem = memo(function DayHabitItem({
 			: deadlineDoneLabel(item.completedOn, date);
 	const id = useId();
 	const lineId = useId();
+	const statusId = useId();
+	const firstHintId = useId();
 	// 2.12.0: the description's first line under the name.
 	const firstLine = descriptionFirstLine(habit.description);
 	const box = useRef<HTMLButtonElement>(null);
 	const reducedMotion = usePrefersReducedMotion();
 	const archived = habit.archived_at !== null;
+	const pending = completion?.pending === true;
+	const failure = completion?.error;
+	useEffect(() => {
+		if (firstHabit) box.current?.focus();
+	}, [firstHabit]);
 
 	const row = (
-		<li className="flex items-center gap-1">
+		<li
+			className={cn(
+				"flex flex-wrap items-center gap-x-1 rounded-lg",
+				highlighted && "bg-night-accent/15"
+			)}
+		>
 			<label
 				htmlFor={id}
 				className={cn(
@@ -134,13 +158,27 @@ export const DayHabitItem = memo(function DayHabitItem({
 					]
 						.filter(Boolean)
 						.join(", ")}
-					aria-describedby={firstLine ? lineId : undefined}
+					aria-describedby={
+						[
+							firstLine && lineId,
+							(pending || failure) && statusId,
+							firstHabit && !completed && firstHintId,
+						]
+							.filter(Boolean)
+							.join(" ") || undefined
+					}
+					aria-disabled={pending || undefined}
 					checked={completed || doneOn !== null}
 					disabled={!editable || doneOn !== null}
 					onCheckedChange={(checked) => {
+						if (pending) return;
 						const value = checked === true;
 						if (!reducedMotion) (value ? pulse : release)(box.current);
-						onToggle(habit, value);
+						onToggle({
+							habitId: habit.id,
+							habitName: habit.name,
+							completed: value,
+						});
 					}}
 				/>
 				<span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -211,6 +249,11 @@ export const DayHabitItem = memo(function DayHabitItem({
 							{firstLine}
 						</span>
 					)}
+					{firstHabit && !completed && (
+						<span id={firstHintId} className="text-sm text-night-muted">
+							Marque para registrar o primeiro dia.
+						</span>
+					)}
 				</span>
 			</label>
 			{/* Its own target, outside the label: marking stays a click on the row. */}
@@ -222,6 +265,36 @@ export const DayHabitItem = memo(function DayHabitItem({
 					onAction={onAction}
 				/>
 			)}
+			{pending && (
+				<p
+					id={statusId}
+					role="status"
+					className="w-full px-2 pb-1 text-sm text-night-muted"
+				>
+					Salvando…
+				</p>
+			)}
+			{failure && completion && (
+				<div className="flex w-full flex-wrap items-center gap-x-3 px-2 pb-1 text-sm">
+					<div id={statusId} role="alert" className="text-night-danger">
+						<p>Não foi possível salvar</p>
+						<p>{errorMessage(failure)}</p>
+					</div>
+					{editable && (
+						<Button
+							variant="ghost"
+							size="sm"
+							aria-label={`Tentar novamente: ${habit.name}`}
+							onClick={() => {
+								box.current?.focus();
+								onToggle(completion.change);
+							}}
+						>
+							Tentar novamente
+						</Button>
+					)}
+				</div>
+			)}
 		</li>
 	);
 	return onAction ? (
@@ -231,4 +304,4 @@ export const DayHabitItem = memo(function DayHabitItem({
 	) : (
 		row
 	);
-});
+}

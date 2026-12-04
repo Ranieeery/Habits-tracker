@@ -123,3 +123,42 @@ describe("GET /v1/summary", () => {
 		expect(await getSummary(year + 1)).toEqual({ year: year + 1, days: [] });
 	});
 });
+
+it("filters a summary by an owned habit without changing the aggregate", async () => {
+	const year = Number(seed.today.slice(0, 4));
+	const habit = seed.habits[0]!;
+	const response = await api.request(
+		`/v1/summary?year=${year}&habit_id=${habit.id}`,
+		{ headers }
+	);
+	expect(response.status).toBe(200);
+	const summary = (await response.json()) as SummaryResponse;
+	const expected = eachDay(`${year}-01-01`, seed.today)
+		.map((date) => ({
+			date,
+			...summarizeDay([habit], seed.completions, date, options),
+		}))
+		.filter((day) => day.possible > 0);
+	expect(summary.days).toEqual(expected);
+	expect((await getSummary(year)).days).not.toEqual(summary.days);
+});
+
+it("combines owned selections once per ID before computing heat levels", async () => {
+	const year = Number(seed.today.slice(0, 4));
+	const chosen = seed.habits.slice(0, 2);
+	const ids = [...chosen, chosen[0]!].map((h) => h.id).join(",");
+	const response = await api.request(
+		"/v1/summary?year=" + year + "&habit_id=" + ids,
+		{ headers }
+	);
+	expect(response.status).toBe(200);
+	const summary = (await response.json()) as SummaryResponse;
+	expect(summary.days).toEqual(
+		eachDay(year + "-01-01", seed.today)
+			.map((date) => ({
+				date,
+				...summarizeDay(chosen, seed.completions, date, options),
+			}))
+			.filter((d) => d.possible > 0)
+	);
+});

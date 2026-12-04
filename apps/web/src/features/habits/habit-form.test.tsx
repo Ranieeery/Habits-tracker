@@ -44,7 +44,7 @@ async function pickDate(
 describe("HabitForm: weekdays (default)", () => {
 	it("offers the seven weekdays from Sunday to Saturday, all selected", () => {
 		setup();
-		expect(kind("Dias da semana")).toHaveAttribute("aria-checked", "true");
+		expect(kind("Dias da semana")).toBeChecked();
 		const days = screen.getAllByRole("button", { pressed: true });
 		expect(days.map((day) => day.getAttribute("aria-label"))).toEqual([
 			"domingo",
@@ -100,6 +100,7 @@ describe("HabitForm: weekdays (default)", () => {
 			screen.getByText("Escolha pelo menos um dia da semana.")
 		).toBeInTheDocument();
 		expect(nameField()).toHaveAttribute("aria-invalid", "true");
+		expect(nameField()).toHaveFocus();
 	});
 
 	it("prefills name and days when editing", () => {
@@ -164,7 +165,10 @@ describe("HabitForm: other repetitions", () => {
 	it("a single date: past days cannot be picked", async () => {
 		const { onSubmit, user } = setup();
 		await user.type(nameField(), "Consulta no dermatologista");
-		await user.click(kind("Uma data"));
+		kind("Rotina").focus();
+		await user.keyboard("{ArrowRight}");
+		expect(kind("Tarefa")).toBeChecked();
+		expect(kind("Em uma data")).toBeChecked();
 		expect(
 			screen.queryByRole("button", { name: /^Começa em/ })
 		).not.toBeInTheDocument();
@@ -262,3 +266,24 @@ describe("HabitForm: editing", () => {
 		});
 	});
 });
+
+it.each([false, true])(
+	"Ctrl+Enter submits the validated form (edit=%s)",
+	async (editing) => {
+		const { user, onSubmit } = setup(
+			editing
+				? {
+						name: "Ler",
+						schedule: { type: "weekdays", days: [2, 4] },
+						start_date: TODAY,
+					}
+				: undefined
+		);
+		await user.clear(nameField());
+		await user.keyboard("{Control>}{Enter}{/Control}");
+		expect(onSubmit).not.toHaveBeenCalled();
+		await user.type(nameField(), "Estudar");
+		await user.keyboard("{Control>}{Enter}{/Control}");
+		expect(onSubmit).toHaveBeenCalledTimes(1);
+	}
+);

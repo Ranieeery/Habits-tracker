@@ -124,6 +124,14 @@ A leitura usa `StoredSchedule`, que guarda um tipo desconhecido como `Unsupporte
 
 ### Atrasados
 
+#### Extensão opcional para desktop
+
+O web solicita `overdue_policy=recurring` em `GET /v1/day`. Só Hoje usa a extensão. A API exige uma data válida de ativação em `RECURRING_OVERDUE_FROM` (AAAA-MM-DD, calendário local da conta). Em desenvolvimento o padrão é 01/12/2026. Em produção, sem configuração, continua valendo a regra anterior. O aplicativo nativo e os lembretes continuam na regra anterior.
+
+A partir da ativação, dias específicos da semana, do mês e do ano carregam a última ocorrência perdida até a próxima. A tarefa única ou com prazo mantém os 15 dias. O cálculo respeita adiamentos e o limite da próxima ocorrência nominal. A API inclui conclusões antigas de agendas mensais e anuais em uma janela limitada. Não há escrita ao consultar pendências. O mapa mantém a falha na data original e conta a conclusão tardia na data efetiva.
+
+#### Regra anterior e clientes sem ativação
+
 `packages/core/src/overdue.ts`. Só hábitos de dia fixo (`monthly_days`, `once`, `yearly` e `deadline`), nunca arquivados ou apagados.
 
 - Uma ocorrência O perdida fica "Atrasado desde DD/MM" no topo da lista de **hoje** de O+1 até O + `OVERDUE_DAYS` (15).
@@ -133,6 +141,10 @@ A leitura usa `StoredSchedule`, que guarda um tipo desconhecido como `Unsupporte
 - `GET /v1/day` traz `overdue` só para o hoje do usuário; o mobile calcula o mesmo localmente (`todayView`).
 
 ### Tarefas com prazo
+
+No desktop, `once` e `deadline` são apresentados como tarefas. A classificação é derivada e não altera a agenda armazenada. `GET /v1/habits/archived-tasks` lista origens elegíveis da conta. `POST` no mesmo caminho cria outra tarefa, com ID próprio e verificação da versão da origem. A migração aditiva 0009 guarda recibos em `archived_task_reuses`. A origem e suas conclusões permanecem intactas. O recibo não participa do mapa nem do protocolo de sincronização. A nova tarefa segue a sincronização normal.
+
+O filtro opcional `habit_id` de `GET /v1/summary` aceita um UUID ou uma lista de UUIDs separados por vírgula. A API restringe o cálculo aos itens da conta, sem duplicar IDs. A proporção usa a soma das conclusões e dos itens contados por dia. `GET /v1/insights` fornece fatos para comparar dois períodos de até 84 dias, com exceções para prazos e adiamentos. O web aplica as regras de contagem do núcleo. Nenhuma dessas leituras reclassifica registros.
 
 `packages/core/src/deadline.ts`. D = prazo, S = início, F = **primeira** conclusão viva.
 

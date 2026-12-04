@@ -3,15 +3,18 @@ import {
 	DayResponse,
 	SummaryQuery,
 	SummaryResponse,
+	InsightsFactsResponse,
 } from "@habits/contracts";
 import {
 	dayView,
 	firstDayOfYear,
+	isCalendarDate,
 	lastDayOfYear,
 	overdueRange,
 	rescheduleIndex,
 	summarizeYear,
 	todayView,
+	addDays,
 } from "@habits/core";
 import { createRoute } from "@hono/zod-openapi";
 import { router } from "../http/context.ts";
@@ -42,35 +45,81 @@ const summaryRoute = createRoute({
 	responses: { 200: jsonResponse(SummaryResponse, "Summary"), ...commonErrors },
 });
 
+const insightsRoute = createRoute({
+	method: "get",
+	path: "/insights",
+	tags,
+	summary:
+		"Facts for the last 24 weeks and deadline or postponement exceptions",
+	responses: {
+		200: jsonResponse(InsightsFactsResponse, "Insights facts"),
+		...commonErrors,
+	},
+});
+
 // One query per table; "possible" and the counts come from core, the same
 // functions the mobile app runs on its local database.
 export const statsRoutes = router()
+	.openapi(insightsRoute, async (c) => {
+		const { db, userId } = c.var;
+		const { today } = await userToday(c);
+		const [habits, completions, reschedules] = await Promise.all([
+			listHabits(db, userId),
+			listLiveCompletions(db, userId, addDays(today, -168), addDays(today, -1)),
+			listLiveReschedules(db, userId),
+		]);
+		return c.json(
+			{
+				habits,
+				completions: completions.map((item) => ({ ...item, deleted_at: null })),
+				reschedules,
+			},
+			200
+		);
+	})
 	.openapi(dayRoute, async (c) => {
-		const { date } = c.req.valid("query");
+		const { date, overdue_policy } = c.req.valid("query");
 		const { db, userId } = c.var;
 		const { timeZone, today } = await userToday(c);
 		// Today also lists the overdue fixed-day habits (2.8.0), which need the
 		// completions of the last OVERDUE_DAYS: same query, wider range.
 		const isToday = date === today;
+		const rollout =
+			c.env.RECURRING_OVERDUE_FROM ??
+			(c.env.ENVIRONMENT === "development" ? "2026-12-01" : "");
+		const recurringOverdueFrom =
+			isToday &&
+			overdue_policy === "recurring" &&
+			isCalendarDate(rollout) &&
+			rollout <= today
+				? rollout
+				: undefined;
 		const range = isToday ? overdueRange(today) : { from: date, to: date };
 		// 2.16.0: the postponed occurrences (the completions of their habits
 		// come with the same statement).
 		const [habits, completions, reschedules] = await Promise.all([
 			listHabits(db, userId),
-			listLiveCompletions(db, userId, range.from, range.to),
+			listLiveCompletions(
+				db,
+				userId,
+				range.from,
+				range.to,
+				recurringOverdueFrom
+			),
 			listLiveReschedules(db, userId),
 		]);
 		const view = isToday ? todayView : dayView;
 		return c.json(
 			view(habits, completions, date, {
 				timeZone,
+				...(recurringOverdueFrom && { recurringOverdueFrom }),
 				reschedules: rescheduleIndex(reschedules, completions),
 			}),
 			200
 		);
 	})
 	.openapi(summaryRoute, async (c) => {
-		const { year } = c.req.valid("query");
+		const { year, habit_id } = c.req.valid("query");
 		const { db, userId } = c.var;
 		const { timeZone, today } = await userToday(c);
 		const from = firstDayOfYear(year);
@@ -83,11 +132,16 @@ export const statsRoutes = router()
 			listLiveCompletions(db, userId, from, to),
 			listLiveReschedules(db, userId),
 		]);
-		const days = summarizeYear(habits, completions, {
-			year,
-			today,
-			timeZone,
-			reschedules: rescheduleIndex(reschedules, completions),
-		});
+		const scope = habit_id ? new Set(habit_id.split(",")) : null;
+		const days = summarizeYear(
+			scope ? habits.filter((habit) => scope.has(habit.id)) : habits,
+			completions,
+			{
+				year,
+				today,
+				timeZone,
+				reschedules: rescheduleIndex(reschedules, completions),
+			}
+		);
 		return c.json({ year, days }, 200);
 	});

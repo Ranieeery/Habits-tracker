@@ -14,12 +14,99 @@ import {
 } from "./overdue.ts";
 import { heatmapLevel, completionRatio } from "./progress.ts";
 import { habitStreaks } from "./streaks.ts";
-import { summarizeYear } from "./views.ts";
+import { dayView, summarizeYear } from "./views.ts";
+import { overviewStats } from "./overview.ts";
 import { NO_RESCHEDULES } from "./reschedule-index.ts";
 
 const SP = "America/Sao_Paulo"; // UTC-3, no DST
 const TOKYO = "Asia/Tokyo"; // UTC+9
 const sp = { reschedules: NO_RESCHEDULES, timeZone: SP };
+
+describe("desktop historical integrity", () => {
+	const options = { ...sp, recurringOverdueFrom: "2026-01-01" };
+	it.each([SP, TOKYO])(
+		"preserves every historical ID and score in %s",
+		(timeZone) => {
+			const yesterday = "2026-12-03";
+			const today = addDays(yesterday, 1);
+			const original = habit("old", {
+				schedule: { type: "deadline", due_date: "2026-01-25" },
+				archived_at: spAt("2026-02-01", "23:50"),
+			});
+			const weekly = habit("weekly", {
+				schedule: { type: "weekdays", days: [2, 6] },
+			});
+			const existing = [original, { ...original, id: "duplicate" }, weekly];
+			const records = [
+				done("old", "2026-01-24"),
+				done("duplicate", "2026-01-24"),
+			];
+			const snapshot = (hs: Habit[], cs: Facts[]) => {
+				const input = { ...options, timeZone, year: 2026, today: yesterday };
+				const days = summarizeYear(hs, cs, input);
+				return {
+					days: days.map((day) => {
+						const view = dayView(hs, cs, day.date, input);
+						const ratio = completionRatio(day.completed, day.possible);
+						return {
+							...day,
+							ratio,
+							level: heatmapLevel(ratio),
+							ids: view.possible_habits.map((h) => h.id),
+							done: view.completed_habit_ids,
+						};
+					}),
+					overview: overviewStats({ ...input, days }),
+				};
+			};
+			const before = snapshot(existing, records);
+			const copy = habit("new", {
+				name: original.name,
+				start_date: today,
+				schedule: { type: "deadline", due_date: "2027-01-01" },
+			});
+			expect(
+				snapshot(
+					[...existing, copy],
+					[...records, done("weekly", today), done("new", today)]
+				)
+			).toEqual(before);
+		}
+	);
+	it("carries Tuesday to Friday without counting twice, resets Saturday, preserves legacy clients", () => {
+		const h = habit("w", { schedule: { type: "weekdays", days: [2, 6] } });
+		const today = "2026-12-04";
+		expect(todayView([h], [], today, sp).overdue).toEqual([]);
+		const view = (date: string, cs: Facts[] = []) =>
+			dayItems(todayView([h], cs, date, options));
+		expect(view(today).items[0]?.overdueSince).toBe("2026-12-01");
+		expect(view(today).progress.possible).toBe(0);
+		expect(view(today, [done(h.id, today)]).progress).toEqual({
+			possible: 1,
+			completed: 1,
+		});
+		expect(view(today, [done(h.id, "2026-12-02")]).items).toEqual([]);
+		expect(view("2026-12-05").items.map((i) => i.overdueSince)).toEqual([null]);
+	});
+	it("respects activation, leap-day fallback and long completion windows", () => {
+		const h = habit("annual", {
+			schedule: { type: "yearly", month: 2, day: 29 },
+		});
+		const today = "2027-02-27";
+		expect(overdueOccurrence(h, new Set(), today, options)?.since).toBe(
+			"2026-02-28"
+		);
+		expect(
+			overdueOccurrence(h, new Set(["2026-04-01"]), today, options)
+		).toBeNull();
+		expect(
+			overdueOccurrence(h, new Set(), today, {
+				...options,
+				recurringOverdueFrom: "2026-03-01",
+			})
+		).toBeNull();
+	});
+});
 
 /** An instant given as São Paulo wall-clock time. */
 const spAt = (date: string, time = "12:00") =>
@@ -513,4 +600,18 @@ describe("counting with overdue habits (no double counting)", () => {
 		expect(days.get("2026-10-15")).toMatchObject({ possible: 3, completed: 2 });
 		expect(overdueOn(habits, completions, "2026-10-31", sp)).toEqual([]);
 	});
+});
+
+it("carries a missed month end past 15 days but never across the next month end", () => {
+	const options = { ...sp, recurringOverdueFrom: "2026-01-01" };
+	const h = habit("rent", { schedule: { type: "monthly_days", days: [31] } });
+	const today = "2026-03-30";
+	expect(overdueOccurrence(h, new Set(), today, options)?.since).toBe(
+		"2026-02-28"
+	);
+	expect(
+		overdueOccurrence(h, new Set(["2026-03-01"]), today, options)
+	).toBeNull();
+	expect(overdueOccurrence(h, new Set(), "2026-03-31", options)).toBeNull();
+	expect(overdueOccurrence(h, new Set(), today, sp)).toBeNull();
 });

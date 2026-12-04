@@ -51,41 +51,31 @@ export function OverviewStrip({
 	stats: OverviewStats | null;
 	year: number;
 }) {
-	if (!stats) {
-		return (
-			<div
-				aria-hidden="true"
-				className="flex flex-wrap gap-x-10 gap-y-4"
-				data-overview-loading=""
-			>
-				{[0, 1, 2, 3].map((i) => (
-					<div key={i} className="flex flex-col gap-2">
-						<div className="h-4 w-24 rounded-sm bg-night-surface-raised" />
-						<div className="h-7 w-16 rounded-sm bg-night-surface-raised" />
-					</div>
-				))}
-			</div>
-		);
-	}
-
 	return (
 		<div className="flex flex-col gap-2">
 			<dl
 				aria-label="Resumo"
+				aria-busy={!stats}
 				className="grid grid-cols-2 gap-x-10 gap-y-4 sm:flex sm:flex-wrap"
 			>
 				<Stat
 					label="Sequência atual"
-					value={String(stats.current_streak)}
-					unit={days(stats.current_streak)}
+					value={String(stats?.current_streak ?? "—")}
+					unit={stats ? days(stats.current_streak) : undefined}
 				/>
 				<Stat
 					label={`Melhor em ${year}`}
-					value={String(stats.longest_streak)}
-					unit={days(stats.longest_streak)}
+					value={String(stats?.longest_streak ?? "—")}
+					unit={stats ? days(stats.longest_streak) : undefined}
 				/>
-				<Stat label="Esta semana" {...percent(stats.week)} />
-				<Stat label="Este mês" {...percent(stats.month)} />
+				<Stat
+					label="Esta semana"
+					{...(stats ? percent(stats.week) : { value: "—" })}
+				/>
+				<Stat
+					label="Este mês"
+					{...(stats ? percent(stats.month) : { value: "—" })}
+				/>
 			</dl>
 			<p className="text-xs text-night-subtle">
 				Sequência: dias seguidos com 80% ou mais dos hábitos feitos.

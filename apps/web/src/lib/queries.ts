@@ -6,6 +6,7 @@ import type {
 	CreateHabitRequest,
 	CreateRescheduleRequest,
 	DayResponse,
+	ReuseArchivedTaskRequest,
 	UpdateHabitRequest,
 	UpdateUserSettingsRequest,
 } from "@habits/contracts";
@@ -17,12 +18,15 @@ export const queryKeys = {
 	session: ["session"] as const,
 	settings: ["settings"] as const,
 	habits: ["habits"] as const,
+	archivedTasks: ["habits", "archived-tasks"] as const,
 	days: ["day"] as const,
 	day: (date: CalendarDate) => ["day", date] as const,
 	summaries: ["summary"] as const,
 	/** First completion of each deadline task (2.13.0, "Passados"). */
 	deadlineFirsts: ["habits", "deadline-firsts"] as const,
 	summary: (year: number) => ["summary", year] as const,
+	habitSummary: (year: number, habitId: string) =>
+		["summary", year, habitId] as const,
 	/** Live postponed occurrences (2.16.0) and their habits' completions. */
 	reschedules: ["reschedules"] as const,
 };
@@ -47,6 +51,21 @@ export function habitsQuery(api: ApiClient) {
 		queryKey: queryKeys.habits,
 		queryFn: async () => (await unwrap(api.v1.habits.$get())).habits,
 	});
+}
+
+export function archivedTasksQuery(api: ApiClient) {
+	return queryOptions({
+		queryKey: queryKeys.archivedTasks,
+		queryFn: async () =>
+			(await unwrap(api.v1.habits["archived-tasks"].$get())).tasks,
+	});
+}
+
+export function reuseArchivedTask(
+	api: ApiClient,
+	body: ReuseArchivedTaskRequest
+) {
+	return unwrap(api.v1.habits["archived-tasks"].$post({ json: body }));
 }
 
 /** First completion of each deadline task, by habit id (2.13.0). */
@@ -77,16 +96,32 @@ export function dayQuery(api: ApiClient, date: CalendarDate) {
 	return queryOptions({
 		queryKey: queryKeys.day(date),
 		queryFn: (): Promise<DayResponse> =>
-			unwrap(api.v1.day.$get({ query: { date } })),
+			unwrap(api.v1.day.$get({ query: { date, overdue_policy: "recurring" } })),
 	});
 }
 
-export function summaryQuery(api: ApiClient, year: number) {
+export function summaryQuery(api: ApiClient, year: number, habitId?: string) {
 	return queryOptions({
-		queryKey: queryKeys.summary(year),
+		queryKey: habitId ? queryKeys.habitSummary(year, habitId) : queryKeys.summary(year),
 		queryFn: async () =>
-			(await unwrap(api.v1.summary.$get({ query: { year: String(year) } })))
-				.days,
+			(await unwrap(api.v1.summary.$get({
+				query: { year: String(year), ...(habitId && { habit_id: habitId }) },
+			}))).days,
+	});
+}
+
+export function habitSummaryQuery(
+	api: ApiClient,
+	year: number,
+	habitId: string
+) {
+	return summaryQuery(api, year, habitId);
+}
+
+export function insightsFactsQuery(api: ApiClient, today: CalendarDate) {
+	return queryOptions({
+		queryKey: [...queryKeys.summaries, "insights", today] as const,
+		queryFn: () => unwrap(api.v1.insights.$get()),
 	});
 }
 

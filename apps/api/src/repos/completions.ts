@@ -1,5 +1,5 @@
 import type { CalendarDate, Completion } from "@habits/contracts";
-import { applyCompletionSet } from "@habits/core";
+import { addDays, applyCompletionSet } from "@habits/core";
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { fromCompletionRow, toCompletionRow } from "../db/records.ts";
@@ -137,8 +137,33 @@ export async function listLiveCompletions(
 	db: Db,
 	userId: string,
 	from: CalendarDate,
-	to: CalendarDate
+	to: CalendarDate,
+	recurringFrom?: CalendarDate
 ): Promise<Pick<Completion, "habit_id" | "date" | "deleted_at">[]> {
+	// Weekly completions already fit the legacy range. Read older facts only
+	// for active annual/monthly schedules and only since their rollout.
+	const extra = (type: "yearly" | "monthly_days", days: number) =>
+		recurringFrom
+			? and(
+					gte(completions.date, recurringFrom),
+					gte(completions.date, addDays(to, -days - 1)),
+					lte(completions.date, from),
+					inArray(
+						completions.habit_id,
+						db
+							.select({ id: habits.id })
+							.from(habits)
+							.where(
+								and(
+									eq(habits.user_id, userId),
+									isNull(habits.deleted_at),
+									isNull(habits.archived_at),
+									sql`json_extract(${habits.schedule}, '$.type') = ${type}`
+								)
+							)
+					)
+				)
+			: undefined;
 	return db
 		.select({
 			habit_id: completions.habit_id,
@@ -152,6 +177,8 @@ export async function listLiveCompletions(
 				isNull(completions.deleted_at),
 				or(
 					and(gte(completions.date, from), lte(completions.date, to)),
+					extra("yearly", 366),
+					extra("monthly_days", 31),
 					inArray(
 						completions.habit_id,
 						db

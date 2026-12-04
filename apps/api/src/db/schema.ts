@@ -94,6 +94,19 @@ export const habits = sqliteTable(
 	]
 );
 
+/** Reuse receipts survive purging either task and are removed with the account. */
+export const archivedTaskReuses = sqliteTable(
+	"archived_task_reuses",
+	{
+		user_id: userId(),
+		habit_id: text().notNull(),
+		source_id: text().notNull(),
+		fingerprint: text().notNull(),
+		created_at: timestampMs().notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.user_id, t.habit_id] })]
+);
+
 /** A row means "done"; un-checking sets `deleted_at` so the change syncs. */
 export const completions = sqliteTable(
 	"completions",

@@ -4,6 +4,12 @@ Referência visual do Habits desde a 2.4.0. Os valores ficam só em `packages/de
 
 ## Identidade e tom
 
+### Desktop em validação
+
+No web, **Hoje** reúne a grade anual do Histórico e o painel do dia selecionado. A navegação passa a Hoje, Insights, Hábitos e Ajustes. O filtro ao lado do ano abre uma lista com busca e seleção múltipla. Sem seleção, o mapa inclui todos os hábitos. O painel destaca os itens selecionados e preserva a lista completa. As setas ficam fixas no topo do card. Voltar para hoje aparece abaixo do cabeçalho. Ao buscar uma tarefa arquivada, o campo de nome mostra resultados datados e permite cancelar sem perder o rascunho. O painel reutiliza a lista e as ações da tela de dia. Insights usa a tipografia, as barras e as superfícies existentes. No formulário, Rotina reúne as repetições e Tarefa reúne data única e prazo. Usar uma tarefa arquivada inicia uma nova execução.
+
+Estas regras substituem as referências anteriores à navegação e ao painel web neste documento. As regras visuais, os tokens e as telas nativas continuam vigentes. A implementação mobile aguarda validação do desktop.
+
 **Noite calma.** Um instrumento silencioso que mostra constância. O fundo é quase preto com leve tom violeta, as superfícies sobem em camadas discretas e o roxo fica reservado para **dado e ação**: o heatmap é a única coisa que brilha. Só tema escuro. Texto direto, em pt-BR, na segunda pessoa, sem exclamações.
 
 ## Princípios

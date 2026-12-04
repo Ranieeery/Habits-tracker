@@ -36,6 +36,7 @@ import {
 	deadlineFirstsQuery,
 	habitsQuery,
 	invalidateHabitData,
+	reuseArchivedTask,
 	updateHabit,
 } from "@/lib/queries.ts";
 import { isUnauthorized } from "@/lib/query-client.ts";
@@ -81,15 +82,14 @@ export function HabitsPage() {
 	const habits = useQuery(habitsQuery(api));
 	const firsts = useQuery(deadlineFirstsQuery(api));
 	const [editing, setEditing] = useState<Editing>(null);
-	// 2.16.2: Esc, a click outside or "Fechar" with unsaved changes ask first.
-	const guard = useDiscardGuard(() => setEditing(null));
-
+	const saving = useRef(false);
 	const save = useMutation({
-		mutationFn: ({
+		mutationFn: async ({
 			name,
 			description,
 			schedule,
 			start_date,
+			reuse,
 		}: HabitFormValues) => {
 			if (editing?.mode === "edit") {
 				return updateHabit(api, editing.habit.id, {
@@ -99,6 +99,15 @@ export function HabitsPage() {
 				});
 			}
 			if (!schedule || !editing) throw new Error("Missing schedule");
+			if (reuse) {
+				await reuseArchivedTask(api, {
+					id: editing.id,
+					name,
+					description,
+					...reuse,
+				});
+				return;
+			}
 			return createHabit(api, {
 				id: editing.id,
 				name,
@@ -113,8 +122,16 @@ export function HabitsPage() {
 			);
 			setEditing(null);
 		},
-		onError: notifyError("Não foi possível salvar o hábito"),
-		onSettled: () => invalidateHabitData(queryClient),
+		onSettled: () => {
+			saving.current = false;
+			return invalidateHabitData(queryClient);
+		},
+	});
+
+	// 2.16.2: Esc, a click outside or "Fechar" with unsaved changes ask first.
+	const guard = useDiscardGuard(() => {
+		save.reset();
+		setEditing(null);
 	});
 
 	const archive = useMutation({
@@ -272,7 +289,7 @@ export function HabitsPage() {
 			<Dialog
 				open={editing !== null}
 				onOpenChange={(open) => {
-					if (!open) guard.onOpenChange(false);
+					if (!open && !saving.current) guard.onOpenChange(false);
 				}}
 			>
 				<DialogContent>
@@ -298,10 +315,21 @@ export function HabitsPage() {
 									: undefined
 							}
 							autoFocusName={editing.mode === "create"}
+							allowArchivedReuse={editing.mode === "create"}
 							submitLabel={editing.mode === "edit" ? "Salvar" : "Criar"}
 							pending={save.isPending}
+							error={
+								save.error && !isUnauthorized(save.error)
+									? errorMessage(save.error)
+									: undefined
+							}
+							saveError={save.error}
 							onDirtyChange={guard.onDirtyChange}
-							onSubmit={(values) => save.mutate(values)}
+							onSubmit={(values) => {
+								if (saving.current) return;
+								saving.current = true;
+								save.mutate(values);
+							}}
 						/>
 					)}
 					<DiscardChangesDialog {...guard.confirm} />

@@ -1,6 +1,7 @@
 import type { CalendarDate } from "@habits/contracts";
+import { newHabitNotice, NO_RESCHEDULES } from "@habits/core";
 import { PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { DiscardChangesDialog } from "@/components/discard-changes-dialog.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import {
@@ -28,15 +29,21 @@ import { useCreateHabitToday } from "./use-create-habit-today.ts";
 export function NewHabitDialog({
 	today,
 	className,
+	firstHabit = false,
+	onFirstCreated,
 }: {
 	today: CalendarDate;
 	className?: string;
+	firstHabit?: boolean;
+	onFirstCreated?: (habitId: string) => void;
 }) {
 	const { newId } = useServices();
 	const timeZone = useUserTimeZone();
 	const create = useCreateHabitToday(today);
 	// The id of the habit being created: one per opening, null when closed.
 	const [habitId, setHabitId] = useState<string | null>(null);
+	const [compact, setCompact] = useState(firstHabit);
+	const focusFirst = useRef<string | null>(null);
 
 	const close = () => {
 		if (!create.isPending) setHabitId(null);
@@ -45,7 +52,9 @@ export function NewHabitDialog({
 
 	const onOpenChange = (open: boolean) => {
 		if (open) {
+			focusFirst.current = null;
 			create.reset();
+			setCompact(firstHabit);
 			setHabitId(newId());
 		} else if (!create.isPending) {
 			guard.onOpenChange(false);
@@ -62,10 +71,16 @@ export function NewHabitDialog({
 			<DialogTrigger asChild>
 				<Button variant="outline" className={className}>
 					<PlusIcon className="text-night-accent-text" aria-hidden="true" />
-					Novo hábito
+					{firstHabit ? "Criar primeiro hábito" : "Novo hábito"}
 				</Button>
 			</DialogTrigger>
-			<DialogContent>
+			<DialogContent
+				onCloseAutoFocus={(event) => {
+					if (!focusFirst.current || !onFirstCreated) return;
+					event.preventDefault();
+					onFirstCreated(focusFirst.current);
+				}}
+			>
 				<DialogHeader>
 					<DialogTitle>Novo hábito</DialogTitle>
 					<DialogDescription>
@@ -79,14 +94,30 @@ export function NewHabitDialog({
 						timeZone={timeZone}
 						submitLabel="Criar"
 						autoFocusName
+						firstHabit={compact}
+						allowArchivedReuse
 						onDirtyChange={guard.onDirtyChange}
 						pending={create.isPending}
 						error={error}
+						saveError={create.error}
 						onSubmit={(values) =>
 							values.schedule &&
 							create.submit(
 								{ id: habitId, ...values, schedule: values.schedule },
-								() => setHabitId(null)
+								(habit) => {
+									if (
+										compact &&
+										habit &&
+										onFirstCreated &&
+										newHabitNotice(habit, today, {
+											timeZone,
+											reschedules: NO_RESCHEDULES,
+										}) === null
+									) {
+										focusFirst.current = habit.id;
+									}
+									setHabitId(null);
+								}
 							)
 						}
 					/>

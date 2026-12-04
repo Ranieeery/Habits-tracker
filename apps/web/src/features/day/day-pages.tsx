@@ -22,12 +22,6 @@ import { DayView } from "./day-view.tsx";
 import { FutureDayView } from "./future-day-view.tsx";
 import { useDayShortcuts } from "./use-day-shortcuts.ts";
 
-/** Always shows the user's current day, and follows it when the date turns. */
-export function TodayPage() {
-	const today = useToday();
-	return <DayView date={today} today={today} actions />;
-}
-
 /**
  * A specific day, opened from the heatmap. Keyed by date: another day starts
  * locked again (the past-day unlock is state of one visit only).

@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { CalendarDate, TimestampMs, Uuid } from "./primitives.ts";
-import { Schedule, StoredSchedule } from "./schedule.ts";
+import {
+	DeadlineSchedule,
+	OnceSchedule,
+	Schedule,
+	StoredSchedule,
+} from "./schedule.ts";
 import { SyncableFields } from "./syncable.ts";
 
 export const HabitName = z.string().trim().min(1).max(120);
@@ -91,3 +96,24 @@ export const HabitListResponse = z.object({
 		.optional(),
 });
 export type HabitListResponse = z.infer<typeof HabitListResponse>;
+
+export const ArchivedTasksResponse = z.object({
+	tasks: z.array(
+		z.object({ habit: Habit, version: z.number().int().nonnegative() })
+	),
+});
+export type ArchivedTask = z.infer<
+	typeof ArchivedTasksResponse
+>["tasks"][number];
+
+export const ReuseArchivedTaskRequest = z.object({
+	id: Uuid,
+	source_id: Uuid,
+	source_version: z.number().int().nonnegative(),
+	name: HabitName,
+	description: HabitDescription,
+	schedule: z.discriminatedUnion("type", [OnceSchedule, DeadlineSchedule]),
+});
+export type ReuseArchivedTaskRequest = z.infer<typeof ReuseArchivedTaskRequest>;
+
+export const ReuseArchivedTaskResponse = z.object({ id: Uuid });

@@ -86,6 +86,7 @@ describe("the form", () => {
 			/>
 		);
 		await user.type(screen.getByLabelText("Qual é o hábito?"), "Relatório");
+		await user.click(screen.getByRole("radio", { name: "Tarefa" }));
 		await user.click(screen.getByRole("radio", { name: "Até uma data" }));
 		expect(screen.queryByRole("button", { name: /^Começa em/ })).toBeNull();
 		await user.click(screen.getByRole("button", { name: /^Até quando\?/ }));

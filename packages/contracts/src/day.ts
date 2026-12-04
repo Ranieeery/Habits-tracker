@@ -3,7 +3,10 @@ import { Habit } from "./habit.ts";
 import { CalendarDate, Uuid } from "./primitives.ts";
 import { MovedIn, MovedOut } from "./reschedule.ts";
 
-export const DayQuery = z.object({ date: CalendarDate });
+export const DayQuery = z.object({
+	date: CalendarDate,
+	overdue_policy: z.literal("recurring").optional(),
+});
 export type DayQuery = z.infer<typeof DayQuery>;
 
 /**

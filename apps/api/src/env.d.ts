@@ -1,6 +1,8 @@
 // Bindings that `wrangler types` cannot see because they are secrets (set in
 // `.dev.vars` locally and with `wrangler secret put` in production).
 interface AppSecrets {
+	/** Optional rollout date in account calendar time, desktop only. */
+	RECURRING_OVERDUE_FROM?: string;
 	/** Signs sessions and cookies. */
 	BETTER_AUTH_SECRET: string;
 	/** Public URL of the API, e.g. `http://localhost:8787`. */

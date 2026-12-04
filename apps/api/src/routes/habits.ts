@@ -1,8 +1,11 @@
 import {
+	ArchivedTasksResponse,
 	CreateHabitRequest,
 	HabitListResponse,
 	HabitParams,
 	HabitResponse,
+	ReuseArchivedTaskRequest,
+	ReuseArchivedTaskResponse,
 	UpdateHabitRequest,
 } from "@habits/contracts";
 import {
@@ -31,6 +34,11 @@ import {
 	isReadableBy,
 } from "../http/schedule-version.ts";
 import { userToday } from "../http/today.ts";
+import {
+	archivedTaskReuse,
+	listArchivedTasks,
+	reuseArchivedTask,
+} from "../repos/archived-tasks.ts";
 import { listDeadlineFirsts } from "../repos/completions.ts";
 import { uuidV7 } from "../lib/ids.ts";
 import {
@@ -42,6 +50,38 @@ import {
 } from "../repos/habits.ts";
 
 const tags = ["habits"];
+
+const archivedTasksRoute = createRoute({
+	method: "get",
+	path: "/habits/archived-tasks",
+	tags,
+	summary: "List the account's archived tasks eligible for reuse",
+	responses: {
+		200: jsonResponse(
+			ArchivedTasksResponse,
+			"Archived tasks and their versions"
+		),
+		...commonErrors,
+	},
+});
+
+const reuseArchivedTaskRoute = createRoute({
+	method: "post",
+	path: "/habits/archived-tasks",
+	tags,
+	summary: "Create a new task from an archived task",
+	request: { body: jsonBody(ReuseArchivedTaskRequest) },
+	responses: {
+		200: jsonResponse(ReuseArchivedTaskResponse, "Previously created"),
+		201: jsonResponse(ReuseArchivedTaskResponse, "Created"),
+		...commonErrors,
+		...dateErrors,
+		...notFoundError,
+		409: errorResponse(
+			"The source changed or the execution id is already in use"
+		),
+	},
+});
 
 const listRoute = createRoute({
 	method: "get",
@@ -119,6 +159,58 @@ const restoreRoute = createRoute({
 });
 
 export const habitRoutes = router()
+	.openapi(archivedTasksRoute, async (c) =>
+		c.json({ tasks: await listArchivedTasks(c.var.db, c.var.userId) }, 200)
+	)
+	.openapi(reuseArchivedTaskRoute, async (c) => {
+		const body = c.req.valid("json");
+		const { db, userId } = c.var;
+		const { id, source_id, source_version } = body;
+		const hash = await crypto.subtle.digest(
+			"SHA-256",
+			new TextEncoder().encode(JSON.stringify(body))
+		);
+		const fingerprint = Array.from(new Uint8Array(hash), (byte) =>
+			byte.toString(16).padStart(2, "0")
+		).join("");
+		const conflict = () =>
+			c.json(
+				errorBody("conflict", "The request or archived task changed"),
+				409
+			);
+		const prior = await archivedTaskReuse(db, userId, id);
+		if (prior)
+			return prior.fingerprint === fingerprint
+				? c.json({ id }, 200)
+				: conflict();
+
+		const { now, today } = await userToday(c);
+		const problem = checkHabitDates(
+			{ schedule: body.schedule, start_date: today },
+			today,
+			{ today }
+		);
+		if (problem)
+			return c.json({ error: habitDatesError(problem, today, today) }, 422);
+		const sort_key = keyAfterLast(await listHabits(db, userId));
+		const start_date = body.schedule.type === "once" ? body.schedule.date : today;
+		const habit = newHabit({ ...body, start_date, sort_key }, now);
+		const { receipt, created, sourceExists } = await reuseArchivedTask(
+			db,
+			userId,
+			habit,
+			source_id,
+			source_version,
+			fingerprint
+		);
+		if (receipt) {
+			if (receipt.fingerprint !== fingerprint) return conflict();
+			return created ? c.json({ id }, 201) : c.json({ id }, 200);
+		}
+		if (!sourceExists)
+			return c.json(errorBody("not_found", "Archived task not found"), 404);
+		return conflict();
+	})
 	.openapi(listRoute, async (c) => {
 		const version = clientScheduleVersion(c);
 		const habits = (await listHabits(c.var.db, c.var.userId)).filter((habit) =>

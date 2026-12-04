@@ -16,6 +16,8 @@ import {
 } from "@habits/contracts";
 import {
 	addDays,
+	daysInMonth,
+	formatCalendarDate,
 	epochDayOf,
 	localDateAt,
 	parseCalendarDate,
@@ -36,6 +38,17 @@ import { dayView } from "./views.ts";
 
 /** Days after a missed occurrence during which it shows as overdue. */
 export const OVERDUE_DAYS = 15;
+
+/** Opt-in for desktop. Older clients and reminders keep the original window. */
+type OverdueOptions = ScheduleOptions & { recurringOverdueFrom?: CalendarDate };
+
+function annualDate(year: number, month: number, day: number): CalendarDate {
+	return formatCalendarDate({
+		year,
+		month,
+		day: Math.min(day, daysInMonth(year, month)),
+	});
+}
 
 /**
  * Schedules on fixed days: days of the month, a single date, yearly, and
@@ -101,15 +114,36 @@ export function overdueOccurrence(
 	habit: OverdueCandidate,
 	completedDates: ReadonlySet<CalendarDate>,
 	today: CalendarDate,
-	options: ScheduleOptions
+	options: OverdueOptions
 ): OverdueOccurrence | null {
 	if (habit.deleted_at !== null || habit.archived_at !== null) return null;
-	if (!isFixedDaySchedule(habit.schedule)) return null;
+	const schedule = habit.schedule;
+	if (!isSupportedSchedule(schedule)) return null;
+	const from = options.recurringOverdueFrom;
+	const weekly = schedule.type === "weekdays" && schedule.days.length < 7;
+	if (!(from && weekly) && !isFixedDaySchedule(schedule)) return null;
 	if (isHabitPossibleOn(habit, today, options)) return null;
 
 	let since: CalendarDate | null = null;
-	for (let back = 1; back <= OVERDUE_DAYS; back++) {
+	let nextAnnual: CalendarDate | null = null;
+	if (from && schedule.type === "yearly") {
+		const { year } = parseCalendarDate(today);
+		const on = (y: number) => annualDate(y, schedule.month, schedule.day);
+		const previous = on(year) < today ? year : year - 1;
+		const candidate = on(previous);
+		if (candidate >= from && isHabitPossibleOn(habit, candidate, options)) {
+			since = candidate;
+			nextAnnual = on(previous + 1);
+		}
+	}
+	const limit = weekly
+		? 7
+		: from && schedule.type === "monthly_days"
+			? 31
+			: OVERDUE_DAYS;
+	for (let back = 1; since === null && back <= limit; back++) {
 		const date = addDays(today, -back);
+		if (from && date < from && (weekly || back > OVERDUE_DAYS)) break;
 		if (isHabitPossibleOn(habit, date, options)) {
 			since = date;
 			break;
@@ -153,11 +187,13 @@ export function overdueOccurrence(
 	// next occurrence (after today, since today is not possible). Rare, so the
 	// next occurrence is only looked for then (CPU in the cron).
 	if (later) {
-		let windowEnd = addDays(since, OVERDUE_DAYS);
+		let windowEnd = nextAnnual
+			? addDays(nextAnnual, -1)
+			: addDays(since, from && since >= from ? limit : OVERDUE_DAYS);
 		if (boundary !== null && boundary <= windowEnd) {
 			windowEnd = addDays(boundary, -1);
 		}
-		for (let date = addDays(today, 1); date <= windowEnd;) {
+		for (let date = addDays(today, 1); !nextAnnual && date <= windowEnd;) {
 			if (isHabitPossibleOn(habit, date, options)) {
 				windowEnd = addDays(date, -1);
 				break;
@@ -208,7 +244,7 @@ export function overdueOn<H extends OverdueCandidate & Pick<Habit, "sort_key">>(
 	habits: readonly H[],
 	completions: readonly CompletionFacts[],
 	today: CalendarDate,
-	options: ScheduleOptions
+	options: OverdueOptions
 ): OverdueItem<H>[] {
 	const datesByHabit = new Map<string, Set<CalendarDate>>();
 	for (const completion of completions) {
@@ -239,7 +275,7 @@ export function todayView(
 	habits: readonly Habit[],
 	completions: readonly CompletionFacts[],
 	today: CalendarDate,
-	options: ScheduleOptions
+	options: OverdueOptions
 ): DayResponse {
 	return {
 		...dayView(habits, completions, today, options),
