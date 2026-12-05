@@ -54,11 +54,14 @@ export function TodayStateProvider({ children }: { children: ReactNode }) {
 		setHistoryExpanded(true);
 	}, []);
 
-	const openHabitInHistory = useCallback((habitId: string, nextYear?: number) => {
-		setFilterIds([habitId]);
-		if (nextYear !== undefined) setYear(nextYear);
-		setHistoryExpanded(true);
-	}, []);
+	const openHabitInHistory = useCallback(
+		(habitId: string, nextYear?: number) => {
+			setFilterIds([habitId]);
+			if (nextYear !== undefined) setYear(nextYear);
+			setHistoryExpanded(true);
+		},
+		[]
+	);
 
 	const returnToToday = useCallback((today: CalendarDate) => {
 		setSelectedDate(null);

@@ -435,7 +435,9 @@ it("matches @habits/core across two time zones and merge/undo edge cases", async
 		await resetDb();
 		tzApi.setNow(instant);
 		const user = await createUser(tzApi, `tz${index}@example.com`);
-		expect((await req(user, "/v1/settings", "PATCH", { timezone: timeZone })).status).toBe(200);
+		expect(
+			(await req(user, "/v1/settings", "PATCH", { timezone: timeZone })).status
+		).toBe(200);
 
 		tzApi.setNow("2026-01-01T10:00:00Z");
 		const primaryRes = await req(user, "/v1/habits", "POST", {
@@ -463,9 +465,14 @@ it("matches @habits/core across two time zones and merge/undo edge cases", async
 		tzApi.setNow("2026-01-10T10:00:00Z");
 		expect(
 			(
-				await req(user, `/v1/habits/${source.id}/completions/2026-01-10`, "PUT", {
-					completed: true,
-				})
+				await req(
+					user,
+					`/v1/habits/${source.id}/completions/2026-01-10`,
+					"PUT",
+					{
+						completed: true,
+					}
+				)
 			).status
 		).toBe(200);
 		tzApi.setNow("2026-02-10T10:00:00Z");
@@ -483,9 +490,14 @@ it("matches @habits/core across two time zones and merge/undo edge cases", async
 		).toBe(200);
 		expect(
 			(
-				await req(user, `/v1/habits/${source.id}/completions/2026-02-10`, "PUT", {
-					completed: true,
-				})
+				await req(
+					user,
+					`/v1/habits/${source.id}/completions/2026-02-10`,
+					"PUT",
+					{
+						completed: true,
+					}
+				)
 			).status
 		).toBe(200);
 
@@ -522,9 +534,33 @@ it("matches @habits/core across two time zones and merge/undo edge cases", async
 
 		const allHabits = [primary, source, other];
 		const allCompletions = [
-			{ id: "c1", habit_id: source.id, date: "2026-01-10", completed_at: 1, created_at: 1, updated_at: 1, deleted_at: null },
-			{ id: "c2", habit_id: primary.id, date: "2026-02-10", completed_at: 1, created_at: 1, updated_at: 1, deleted_at: null },
-			{ id: "c3", habit_id: source.id, date: "2026-02-10", completed_at: 1, created_at: 1, updated_at: 1, deleted_at: null },
+			{
+				id: "c1",
+				habit_id: source.id,
+				date: "2026-01-10",
+				completed_at: 1,
+				created_at: 1,
+				updated_at: 1,
+				deleted_at: null,
+			},
+			{
+				id: "c2",
+				habit_id: primary.id,
+				date: "2026-02-10",
+				completed_at: 1,
+				created_at: 1,
+				updated_at: 1,
+				deleted_at: null,
+			},
+			{
+				id: "c3",
+				habit_id: source.id,
+				date: "2026-02-10",
+				completed_at: 1,
+				created_at: 1,
+				updated_at: 1,
+				deleted_at: null,
+			},
 		];
 		const coreToday = mergedDay(
 			todayView(allHabits, allCompletions, today, {

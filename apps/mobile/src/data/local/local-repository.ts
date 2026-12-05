@@ -49,10 +49,7 @@ import {
 	todayView,
 } from "@habits/core";
 import { DataError } from "../errors.ts";
-import type {
-	HabitsRepository,
-	InsightHabitRow,
-} from "../repository.ts";
+import type { HabitsRepository, InsightHabitRow } from "../repository.ts";
 import type { DateRange, LocalStore } from "./store.ts";
 
 export interface LocalRepositoryDeps {

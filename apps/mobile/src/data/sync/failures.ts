@@ -180,8 +180,7 @@ export function describeFailures(
 			dependents: failed
 				.filter((other) => {
 					const details = other.lastError?.details as
-						| { mutation_id?: string }
-						| undefined;
+						{ mutation_id?: string } | undefined;
 					return (
 						other.lastError?.code === DEPENDENCY_FAILED_CODE &&
 						details?.mutation_id === entry.mutation.mutation_id

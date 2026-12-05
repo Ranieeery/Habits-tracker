@@ -431,10 +431,7 @@ describe("reminder cron", () => {
 		api.setNow("2026-10-10T11:00:00Z"); // 08:00 São Paulo
 		const previewRes = await api.request(
 			"/v1/desktop-organization/merge-preview",
-			json(
-				{ primaryId, sourceIds: [sourceId] },
-				{ method: "POST", headers }
-			)
+			json({ primaryId, sourceIds: [sourceId] }, { method: "POST", headers })
 		);
 		expect(previewRes.status).toBe(200);
 		const plan = DesktopTaskMergePreview.parse(await previewRes.json());
@@ -442,7 +439,10 @@ describe("reminder cron", () => {
 			(
 				await api.request(
 					"/v1/desktop-organization/merges",
-					json({ ...plan, id: crypto.randomUUID() }, { method: "POST", headers })
+					json(
+						{ ...plan, id: crypto.randomUUID() },
+						{ method: "POST", headers }
+					)
 				)
 			).status
 		).toBe(200);

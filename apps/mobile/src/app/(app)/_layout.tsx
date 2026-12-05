@@ -27,7 +27,11 @@ function TodayStateSessionSync() {
 			return;
 		}
 		const userId = data.user?.id ?? null;
-		if (userId !== null && lastUserId.current !== null && lastUserId.current !== userId) {
+		if (
+			userId !== null &&
+			lastUserId.current !== null &&
+			lastUserId.current !== userId
+		) {
 			resetAll();
 		}
 		if (userId !== null) {
@@ -68,7 +72,10 @@ export default function AppLayout() {
 							name="habit/[id]"
 							options={{ title: "Editar hábito", presentation: "modal" }}
 						/>
-						<Stack.Screen name="habit/about/[id]" options={{ title: "Hábito" }} />
+						<Stack.Screen
+							name="habit/about/[id]"
+							options={{ title: "Hábito" }}
+						/>
 						<Stack.Screen name="settings" options={{ title: "Ajustes" }} />
 						<Stack.Screen
 							name="sync"

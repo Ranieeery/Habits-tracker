@@ -193,7 +193,8 @@ export const habitRoutes = router()
 		if (problem)
 			return c.json({ error: habitDatesError(problem, today, today) }, 422);
 		const sort_key = keyAfterLast(await listHabits(db, userId));
-		const start_date = body.schedule.type === "once" ? body.schedule.date : today;
+		const start_date =
+			body.schedule.type === "once" ? body.schedule.date : today;
 		const habit = newHabit({ ...body, start_date, sort_key }, now);
 		const { receipt, created, sourceExists } = await reuseArchivedTask(
 			db,

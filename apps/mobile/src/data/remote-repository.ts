@@ -70,8 +70,7 @@ export function createRemoteRepository(api: ApiClient): RemoteRepository {
 			),
 		listArchivedTasks: () =>
 			call(
-				async () =>
-					(await unwrap(api.v1.habits["archived-tasks"].$get())).tasks
+				async () => (await unwrap(api.v1.habits["archived-tasks"].$get())).tasks
 			),
 		reuseArchivedTask: (body) =>
 			call(() => unwrap(api.v1.habits["archived-tasks"].$post({ json: body }))),

@@ -82,7 +82,9 @@ async function setup() {
 		getDesktopOrganization: () => server.getDesktopOrganization(),
 		updateDesktopOrganization: async ({ version, classifications }) => {
 			if (server.organization.version !== version) {
-				throw new DataError("conflict", "Version mismatch", { code: "conflict" });
+				throw new DataError("conflict", "Version mismatch", {
+					code: "conflict",
+				});
 			}
 			server.organization = {
 				...server.organization,
@@ -94,7 +96,9 @@ async function setup() {
 		previewTaskMerge: async () => makePreview(server.organization.version),
 		confirmTaskMerge: async (req) => {
 			if (server.organization.version !== req.version) {
-				throw new DataError("conflict", "Version mismatch", { code: "conflict" });
+				throw new DataError("conflict", "Version mismatch", {
+					code: "conflict",
+				});
 			}
 			server.organization = {
 				...server.organization,
@@ -114,7 +118,9 @@ async function setup() {
 		},
 		undoTaskMerge: async (mergeId, version) => {
 			if (server.organization.version !== version) {
-				throw new DataError("conflict", "Version mismatch", { code: "conflict" });
+				throw new DataError("conflict", "Version mismatch", {
+					code: "conflict",
+				});
 			}
 			const next = server.organization.merges.filter((m) => m.id !== mergeId);
 			if (next.length === server.organization.merges.length) {

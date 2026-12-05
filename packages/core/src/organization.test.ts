@@ -8,10 +8,7 @@ import {
 	mergedSourceIds,
 } from "./organization.ts";
 
-function makeHabit(
-	id: string,
-	overrides: Partial<Habit> = {}
-): Habit {
+function makeHabit(id: string, overrides: Partial<Habit> = {}): Habit {
 	return {
 		id,
 		name: "Hábito",

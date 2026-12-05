@@ -22,7 +22,12 @@ import {
 	weekdayOf,
 } from "@habits/core";
 import { nightColors } from "@habits/design-tokens";
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import {
+	Stack,
+	useFocusEffect,
+	useLocalSearchParams,
+	useRouter,
+} from "expo-router";
 import {
 	type ReactNode,
 	useCallback,
@@ -154,11 +159,8 @@ export function DayView({
 	const allHabits = useAllHabits();
 	const habits = useHabits();
 	const organization = useDesktopOrganization();
-	const {
-		highlightedNewHabitId,
-		setHighlightedNewHabitId,
-		returnToToday,
-	} = useTodayState();
+	const { highlightedNewHabitId, setHighlightedNewHabitId, returnToToday } =
+		useTodayState();
 
 	const bounds = useMemo(() => {
 		if (earliestDate && latestDate) {
@@ -339,10 +341,7 @@ export function DayView({
 					day.isPending && day.fetchStatus === "paused" ? (
 						<OfflineState />
 					) : day.error ? (
-						<ErrorState
-							error={day.error}
-							onRetry={() => void day.refetch()}
-						/>
+						<ErrorState error={day.error} onRetry={() => void day.refetch()} />
 					) : (
 						<LoadingState label="Carregando o dia…" />
 					)
@@ -352,7 +351,9 @@ export function DayView({
 					<TodayEmptyState
 						confirmedEmpty={confirmedEmpty}
 						habitsLoading={allHabits.isPending && allHabits.data === undefined}
-						habitsError={allHabits.isError && !allHabits.data ? allHabits.error : null}
+						habitsError={
+							allHabits.isError && !allHabits.data ? allHabits.error : null
+						}
 						onRetryHabits={() => void allHabits.refetch()}
 					/>
 				) : view.items.length === 0 ? (
@@ -379,7 +380,8 @@ export function DayView({
 		</View>
 	);
 
-	const showMovedOut = (isToday || preview) && (view?.movedOut?.length ?? 0) > 0;
+	const showMovedOut =
+		(isToday || preview) && (view?.movedOut?.length ?? 0) > 0;
 	const listFooter =
 		showMovedOut || isToday ? (
 			<View className="gap-6 pt-6">

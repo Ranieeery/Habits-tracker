@@ -63,10 +63,7 @@ export interface ReminderJobDeps {
 	db: Db;
 	fetch: typeof fetch;
 	now: number;
-	config: Pick<
-		AppConfig,
-		"vapid" | "expoAccessToken" | "recurringOverdueFrom"
-	>;
+	config: Pick<AppConfig, "vapid" | "expoAccessToken" | "recurringOverdueFrom">;
 }
 
 export interface ReminderJobReport {

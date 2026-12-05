@@ -135,11 +135,20 @@ export const HabitRow = memo(function HabitRow({
 				count: rescheduleCount,
 			},
 		}),
-		[habit, date, today, overdueSince, checked, rescheduledFrom, rescheduleCount]
+		[
+			habit,
+			date,
+			today,
+			overdueSince,
+			checked,
+			rescheduledFrom,
+			rescheduleCount,
+		]
 	);
 
 	const locked = disabled || doneOn !== null || mergedHistory;
-	const canShowActions = actionsEnabled && !mergedHistory && onShowActions !== undefined;
+	const canShowActions =
+		actionsEnabled && !mergedHistory && onShowActions !== undefined;
 
 	const showActions = (fromHold: boolean) => {
 		if (!canShowActions) return;

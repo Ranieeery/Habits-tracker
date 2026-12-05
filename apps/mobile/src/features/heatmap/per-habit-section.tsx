@@ -44,18 +44,12 @@ export function PerHabitSection({
 	);
 	const { year, month } = parseCalendarDate(today);
 	const monthLabel = monthShortName(month);
-	const years = useMemo(
-		() => perHabitSummaryYears(today, STRIP_DAYS),
-		[today]
-	);
+	const years = useMemo(() => perHabitSummaryYears(today, STRIP_DAYS), [today]);
 	const shown = useMemo(
 		() => (showAll ? resolvedHabits : resolvedHabits.slice(0, VISIBLE)),
 		[showAll, resolvedHabits]
 	);
-	const visibleIds = useMemo(
-		() => shown.map((habit) => habit.id),
-		[shown]
-	);
+	const visibleIds = useMemo(() => shown.map((habit) => habit.id), [shown]);
 	const summaries = useHabitYearSummaries(years, visibleIds);
 	const rows = useMemo(
 		() =>
@@ -147,9 +141,7 @@ const HabitRow = memo(function HabitRow({
 		stats && stats.month.possible > 0 ? formatPercent(stats.month.ratio) : "—";
 	const run = stats?.current_streak ?? 0;
 	const runText =
-		run === 0
-			? null
-			: `Sequência: ${run} ${run === 1 ? "dia" : "dias"}`;
+		run === 0 ? null : `Sequência: ${run} ${run === 1 ? "dia" : "dias"}`;
 	const monthText = !days
 		? "—"
 		: month === "—"

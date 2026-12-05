@@ -70,7 +70,11 @@ function outboxEntriesForParticipants(
 }
 
 export async function updateClassificationAction(
-	{ remote, local, queryClient }: Pick<OnlineOrgDeps, "remote" | "local" | "queryClient">,
+	{
+		remote,
+		local,
+		queryClient,
+	}: Pick<OnlineOrgDeps, "remote" | "local" | "queryClient">,
 	{
 		habitId,
 		classification,
@@ -181,7 +185,11 @@ export async function previewTaskMergeAction(
 }
 
 export async function confirmTaskMergeAction(
-	{ remote, local, queryClient }: Pick<OnlineOrgDeps, "remote" | "local" | "queryClient">,
+	{
+		remote,
+		local,
+		queryClient,
+	}: Pick<OnlineOrgDeps, "remote" | "local" | "queryClient">,
 	request: ConfirmDesktopTaskMergeRequest
 ) {
 	try {
@@ -217,7 +225,11 @@ export async function confirmTaskMergeAction(
 }
 
 export async function undoTaskMergeAction(
-	{ remote, local, queryClient }: Pick<OnlineOrgDeps, "remote" | "local" | "queryClient">,
+	{
+		remote,
+		local,
+		queryClient,
+	}: Pick<OnlineOrgDeps, "remote" | "local" | "queryClient">,
 	{ mergeId, version }: { mergeId: string; version?: number }
 ) {
 	const targetVersion =

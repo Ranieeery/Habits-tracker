@@ -4,13 +4,7 @@ import { habitClassification, isDeadlineSettled } from "@habits/core";
 import { nightColors } from "@habits/design-tokens";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
-import {
-	FlatList,
-	Pressable,
-	RefreshControl,
-	Text,
-	View,
-} from "react-native";
+import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { errorMessage, isUnauthorized } from "@/data/errors.ts";
 import {
@@ -184,9 +178,7 @@ export function HabitsScreen() {
 		({ item }: { item: ListRow }) => {
 			switch (item.type) {
 				case "note":
-					return (
-						<Text className="pb-4 text-night-muted">{item.text}</Text>
-					);
+					return <Text className="pb-4 text-night-muted">{item.text}</Text>;
 				case "past-toggle":
 					return (
 						<View className="pt-5 pb-2">
@@ -257,16 +249,7 @@ export function HabitsScreen() {
 				}
 			}
 		},
-		[
-			organization,
-			primaryIds,
-			reordering,
-			today,
-			showPast,
-			open,
-			move,
-			active,
-		]
+		[organization, primaryIds, reordering, today, showPast, open, move, active]
 	);
 
 	const header = (
@@ -350,7 +333,11 @@ export function HabitsScreen() {
 						)}
 					</QueryState>
 				}
-				contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 40 }}
+				contentContainerStyle={{
+					paddingHorizontal: 16,
+					paddingTop: 16,
+					paddingBottom: 40,
+				}}
 				initialNumToRender={15}
 				maxToRenderPerBatch={15}
 				windowSize={7}

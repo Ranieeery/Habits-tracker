@@ -144,7 +144,12 @@ export function useCompletionChange(date: CalendarDate) {
 							action: {
 								label: "Desfazer",
 								onPress: () =>
-									void executeRef.current?.(habit, targetDate, !completed, true),
+									void executeRef.current?.(
+										habit,
+										targetDate,
+										!completed,
+										true
+									),
 							},
 						}
 					);

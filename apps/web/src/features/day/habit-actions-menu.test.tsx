@@ -306,9 +306,7 @@ describe("the habit actions menu", () => {
 			await screen.findByText("Não foi possível salvar o hábito")
 		).toBeInTheDocument();
 		expect(screen.getByRole("dialog")).toBeInTheDocument();
-		expect(within(dialog).getByLabelText("Nome")).toHaveValue(
-			"Ler livros"
-		);
+		expect(within(dialog).getByLabelText("Nome")).toHaveValue("Ler livros");
 		// The optimistic name was put back (behind the modal dialog).
 		await waitFor(() =>
 			expect(

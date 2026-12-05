@@ -490,8 +490,7 @@ export function useHabitYearSummaries(
 			yearList.length === 1
 				? {
 						queryKey: queryKeys.summary(yearList[0]!, habitId),
-						queryFn: () =>
-							repository.getYearSummary(yearList[0]!, { habitId }),
+						queryFn: () => repository.getYearSummary(yearList[0]!, { habitId }),
 					}
 				: {
 						queryKey: ["summary", [...yearList], habitId] as const,
@@ -520,7 +519,8 @@ export function useDaySyncStates(date: CalendarDate) {
 	}, [pending, failed, date, queryClient]);
 	return useQuery({
 		queryKey: queryKeys.daySyncStates(date),
-		queryFn: async () => daySyncStatesFromOutbox(await local.readOutbox(), date),
+		queryFn: async () =>
+			daySyncStatesFromOutbox(await local.readOutbox(), date),
 	});
 }
 

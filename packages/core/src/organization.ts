@@ -72,7 +72,10 @@ export function habitClassification(
 }
 
 function normalizeForSearch(text: string): string {
-	return text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR");
+	return text
+		.normalize("NFD")
+		.replace(/\p{M}/gu, "")
+		.toLocaleLowerCase("pt-BR");
 }
 
 /** Accent-insensitive pt-BR substring match for habit search fields. */

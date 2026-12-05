@@ -213,7 +213,8 @@ export function EditHabitScreen() {
 					const merge = organization?.merges.find(
 						(m) => m.primaryId === habit.id || m.sourceIds.includes(habit.id)
 					);
-					const explicitClassification = organization?.classifications[habit.id];
+					const explicitClassification =
+						organization?.classifications[habit.id];
 
 					const setArchived = (value: boolean) =>
 						update.mutate(

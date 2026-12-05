@@ -128,10 +128,7 @@ export interface RemoteRepository {
 	confirmTaskMerge(
 		request: ConfirmDesktopTaskMergeRequest
 	): Promise<DesktopOrganization>;
-	undoTaskMerge(
-		mergeId: string,
-		version: number
-	): Promise<DesktopOrganization>;
+	undoTaskMerge(mergeId: string, version: number): Promise<DesktopOrganization>;
 	listArchivedTasks(): Promise<ArchivedTask[]>;
 	reuseArchivedTask(body: ReuseArchivedTaskRequest): Promise<{ id: string }>;
 }

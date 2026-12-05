@@ -1096,9 +1096,21 @@ describe("desktop organization and Phase 3 sync", () => {
 		const sourceId = uuidV7(oct1, randomBytes());
 		const weeklyId = uuidV7(oct1, randomBytes());
 		const items = [
-			{ id: primaryId, name: "Conta", schedule: { type: "once" as const, date: TODAY } },
-			{ id: sourceId, name: "Conta antiga", schedule: { type: "once" as const, date: "2026-10-05" } },
-			{ id: weeklyId, name: "Semanal", schedule: { type: "weekdays" as const, days: [2] } }, // Tue 2026-10-06
+			{
+				id: primaryId,
+				name: "Conta",
+				schedule: { type: "once" as const, date: TODAY },
+			},
+			{
+				id: sourceId,
+				name: "Conta antiga",
+				schedule: { type: "once" as const, date: "2026-10-05" },
+			},
+			{
+				id: weeklyId,
+				name: "Semanal",
+				schedule: { type: "weekdays" as const, days: [2] },
+			}, // Tue 2026-10-06
 		];
 		for (const { id, name, schedule } of items) {
 			server.write({

@@ -756,9 +756,7 @@ describe("merged tasks, insights, and recurring overdue (Phase 3)", () => {
 		// YEARLY was fulfilled on 2026-05-11 (loaded by extended readMirror),
 		// so only WEEKLY and MONTHLY show as overdue on 2026-10-09.
 		const day = await repository.getDay(TODAY);
-		expect(
-			day.overdue?.map((item) => [item.habit.id, item.since])
-		).toEqual([
+		expect(day.overdue?.map((item) => [item.habit.id, item.since])).toEqual([
 			[WEEKLY, "2026-10-07"],
 			[MONTHLY, "2026-09-12"],
 		]);
@@ -834,10 +832,7 @@ describe("merged tasks, insights, and recurring overdue (Phase 3)", () => {
 			})
 		).rejects.toMatchObject({ kind: "conflict" });
 		await expect(
-			repository.undoReschedule(
-				PRIMARY,
-				"00000000-0000-7000-8000-000000000801"
-			)
+			repository.undoReschedule(PRIMARY, "00000000-0000-7000-8000-000000000801")
 		).rejects.toMatchObject({ kind: "conflict" });
 		expect(await store.readOutbox()).toEqual([]);
 	});

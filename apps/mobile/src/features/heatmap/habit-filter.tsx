@@ -229,7 +229,9 @@ export function HabitFilter({
 							<Pressable
 								accessibilityRole="checkbox"
 								accessibilityState={{ checked }}
-								accessibilityLabel={[item.name, meta].filter(Boolean).join(", ")}
+								accessibilityLabel={[item.name, meta]
+									.filter(Boolean)
+									.join(", ")}
 								onPress={() => toggleHabit(item.id)}
 								className={`min-h-touch flex-row items-center justify-between gap-3 rounded-lg px-3 py-2.5 ${
 									checked

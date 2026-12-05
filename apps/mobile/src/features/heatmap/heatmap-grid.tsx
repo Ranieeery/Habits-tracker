@@ -221,10 +221,7 @@ export function HeatmapGrid({
 							hasRestoredOffset ? { x: initialScrollOffset, y: 0 } : undefined
 						}
 						onLayout={() => {
-							if (
-								hasRestoredOffset &&
-								restoredForYear.current !== grid.year
-							) {
+							if (hasRestoredOffset && restoredForYear.current !== grid.year) {
 								restoredForYear.current = grid.year;
 								scrollX.set(initialScrollOffset);
 								flatListRef.current?.scrollToOffset({
@@ -244,13 +241,19 @@ export function HeatmapGrid({
 							const x = event.nativeEvent.contentOffset.x;
 							scrollX.set(x);
 						}}
-						onScrollEndDrag={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
-							onScrollOffsetChangeRef.current?.(event.nativeEvent.contentOffset.x);
+						onScrollEndDrag={(
+							event: NativeSyntheticEvent<NativeScrollEvent>
+						) => {
+							onScrollOffsetChangeRef.current?.(
+								event.nativeEvent.contentOffset.x
+							);
 						}}
 						onMomentumScrollEnd={(
 							event: NativeSyntheticEvent<NativeScrollEvent>
 						) => {
-							onScrollOffsetChangeRef.current?.(event.nativeEvent.contentOffset.x);
+							onScrollOffsetChangeRef.current?.(
+								event.nativeEvent.contentOffset.x
+							);
 						}}
 						scrollEventThrottle={16}
 						// Holding a square sweeps days instead of scrolling.

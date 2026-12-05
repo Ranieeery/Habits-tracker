@@ -251,7 +251,9 @@ export function NewHabitSheet({
 							timeZone={timeZone}
 							firstHabit={firstHabit}
 							allowArchivedReuse
-							submitLabel={firstHabit ? "Criar primeiro hábito" : "Criar hábito"}
+							submitLabel={
+								firstHabit ? "Criar primeiro hábito" : "Criar hábito"
+							}
 							pending={pending}
 							error={error}
 							saveError={saveError}

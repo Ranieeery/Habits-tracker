@@ -51,11 +51,7 @@ function makeHabit(
 	};
 }
 
-function makeCompletion(
-	habit_id: string,
-	date: string,
-	n: number
-): Completion {
+function makeCompletion(habit_id: string, date: string, n: number): Completion {
 	return {
 		id: makeUuid(10_000 + n),
 		habit_id,
@@ -180,7 +176,13 @@ describe("Etapa 1 & 4: two-timezone parity and merge edge cases", () => {
 				makeCompletion(monthEnd.id, "2026-01-31", 5),
 			];
 			const reschedules = [
-				makeReschedule(monthEnd.id, "2026-02-28", "2026-02-28", "2026-03-02", 1),
+				makeReschedule(
+					monthEnd.id,
+					"2026-02-28",
+					"2026-02-28",
+					"2026-03-02",
+					1
+				),
 			];
 			const organization: DesktopOrganization = {
 				version: 2,
@@ -233,12 +235,8 @@ describe("Etapa 1 & 4: two-timezone parity and merge edge cases", () => {
 				expect(localDay.completed_habit_ids).toEqual(
 					coreDay.completed_habit_ids
 				);
-				expect(localDay.merged_history_ids).toEqual(
-					coreDay.merged_history_ids
-				);
-				expect(dayItems(localDay).progress).toEqual(
-					dayItems(coreDay).progress
-				);
+				expect(localDay.merged_history_ids).toEqual(coreDay.merged_history_ids);
+				expect(dayItems(localDay).progress).toEqual(dayItems(coreDay).progress);
 				expect(localDay.moved_out?.map((m) => m.habit.id)).toEqual(
 					coreDay.moved_out?.map((m) => m.habit.id)
 				);

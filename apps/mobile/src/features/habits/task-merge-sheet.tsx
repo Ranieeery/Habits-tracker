@@ -176,8 +176,10 @@ export function TaskMergeSheet({
 	const stale =
 		review !== undefined &&
 		confirm.error !== null &&
-		((confirm.error instanceof DataError && confirm.error.kind === "conflict") ||
-			(confirm.error instanceof ApiClientError && confirm.error.status === 409));
+		((confirm.error instanceof DataError &&
+			confirm.error.kind === "conflict") ||
+			(confirm.error instanceof ApiClientError &&
+				confirm.error.status === 409));
 
 	const toggleTask = (id: string) => {
 		if (busy) return;
@@ -209,9 +211,7 @@ export function TaskMergeSheet({
 		confirm.reset();
 		preview.mutate({
 			primaryId: primary.id,
-			sourceIds: chosen
-				.filter((h) => h.id !== primary.id)
-				.map((h) => h.id),
+			sourceIds: chosen.filter((h) => h.id !== primary.id).map((h) => h.id),
 		});
 	};
 
@@ -388,7 +388,8 @@ export function TaskMergeSheet({
 							</View>
 						) : null}
 
-						{review.impact.changedDays && review.impact.changedDays.length > 0 ? (
+						{review.impact.changedDays &&
+						review.impact.changedDays.length > 0 ? (
 							<View className="rounded-xl border border-night-border bg-night-bg">
 								<PressableScale
 									accessibilityRole="button"
@@ -436,15 +437,12 @@ export function TaskMergeSheet({
 						<Text className="text-sm text-night-muted">
 							Até a véspera da data efetiva, cada dia conta uma vez e basta uma
 							marcação. A partir da data efetiva, vale a programação da
-							principal e as demais saem da lista. Você pode desfazer depois em ⋮
-							→ Desfazer união no menu da tarefa principal.
+							principal e as demais saem da lista. Você pode desfazer depois em
+							⋮ → Desfazer união no menu da tarefa principal.
 						</Text>
 					</View>
 				) : (
-					<QueryState
-						query={allHabitsQuery}
-						loadingLabel="Carregando tarefas…"
-					>
+					<QueryState query={allHabitsQuery} loadingLabel="Carregando tarefas…">
 						{() => (
 							<View className="gap-4 pb-2">
 								{offline ? (
@@ -570,9 +568,7 @@ export function TaskMergeSheet({
 														</View>
 														<MaterialCommunityIcons
 															name={
-																selected
-																	? "radiobox-marked"
-																	: "radiobox-blank"
+																selected ? "radiobox-marked" : "radiobox-blank"
 															}
 															size={22}
 															color={
@@ -649,9 +645,7 @@ export function TaskMergeSheet({
 					)
 				) : (
 					<Button
-						label={
-							preview.isPending ? "Calculando prévia…" : "Prévia da união"
-						}
+						label={preview.isPending ? "Calculando prévia…" : "Prévia da união"}
 						pending={preview.isPending}
 						disabled={busy || offline || !primary || chosen.length < 2}
 						onPress={runPreview}

@@ -300,11 +300,7 @@ export function HabitForm({
 		start: number;
 	}>({ name: 0, description: 0, schedule: 0, start: 0 });
 
-	useImperativeHandle(
-		nameRef,
-		() => internalNameRef.current as TextInput,
-		[]
-	);
+	useImperativeHandle(nameRef, () => internalNameRef.current as TextInput, []);
 
 	const showConfirm = (request: HabitConfirmRequest | null) => {
 		if (onConfirmRequest) onConfirmRequest(request);
@@ -352,7 +348,11 @@ export function HabitForm({
 	}, [invalidTarget, draft?.kind, reduced, scrollRef]);
 
 	// Map server field rejections once so editing and retrying can clear them.
-	if (saveError !== undefined && saveError !== null && saveError !== lastError) {
+	if (
+		saveError !== undefined &&
+		saveError !== null &&
+		saveError !== lastError
+	) {
 		const { code, details } = errorCodeAndDetails(saveError);
 		if (code === "validation_error" || code === "date_out_of_range") {
 			setLastError(saveError);
@@ -766,7 +766,10 @@ export function HabitForm({
 				/>
 				{choosingSource ? (
 					<View className="gap-2">
-						<ArchivedTaskPicker search={archiveSearch} onChoose={chooseSource} />
+						<ArchivedTaskPicker
+							search={archiveSearch}
+							onChoose={chooseSource}
+						/>
 						<Button
 							variant="ghost"
 							label="Cancelar busca"

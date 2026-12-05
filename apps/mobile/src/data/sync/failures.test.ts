@@ -234,7 +234,9 @@ describe("merge conflict failures", () => {
 			}
 		);
 		const [view] = describeFailures([failed], mergeNames);
-		expect(view?.reason).toBe("Esta tarefa foi unida a outra tarefa principal.");
+		expect(view?.reason).toBe(
+			"Esta tarefa foi unida a outra tarefa principal."
+		);
 		expect(view?.resolution).toEqual({
 			kind: "apply_to_primary",
 			primaryId: PRIMARY,
@@ -283,7 +285,10 @@ describe("merge conflict failures", () => {
 				effective_date: "2026-10-08",
 			}
 		);
-		const views = describeFailures([preEffective, rescheduleOnSource], mergeNames);
+		const views = describeFailures(
+			[preEffective, rescheduleOnSource],
+			mergeNames
+		);
 		expect(views.map((v) => v.resolution)).toEqual([
 			{ kind: "discard_only" },
 			{ kind: "discard_only" },

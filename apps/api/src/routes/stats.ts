@@ -87,10 +87,7 @@ export const statsRoutes = router()
 		const isToday = date === today;
 		const { recurringOverdueFrom: rollout } = c.var.config;
 		const recurringOverdueFrom =
-			isToday &&
-			overdue_policy === "recurring" &&
-			rollout &&
-			rollout <= today
+			isToday && overdue_policy === "recurring" && rollout && rollout <= today
 				? rollout
 				: undefined;
 		const range = isToday ? overdueRange(today) : { from: date, to: date };
