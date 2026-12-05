@@ -382,6 +382,8 @@ it("steps from today to yesterday and forward to the read-only preview", async (
 	const previous = await screen.findByRole("button", { name: "Dia anterior" });
 	const next = screen.getByRole("button", { name: "Próximo dia" });
 	await user.click(previous);
+	const past = screen.getByRole("heading", { name: /^quinta-feira$/i });
+	expect(past.nextElementSibling).toHaveTextContent(/^8 de outubro$/);
 	expect(
 		await screen.findByRole("button", { name: "Voltar para hoje" })
 	).toBeInTheDocument();
@@ -389,6 +391,9 @@ it("steps from today to yesterday and forward to the read-only preview", async (
 	expect(
 		screen.queryByRole("button", { name: "Voltar para hoje" })
 	).not.toBeInTheDocument();
-	for (let n = 0; n < 7; n++) await user.click(next);
+	await user.click(next);
+	const future = screen.getByRole("heading", { name: /^sábado$/i });
+	expect(future.nextElementSibling).toHaveTextContent(/^10 de outubro$/);
+	for (let n = 1; n < 7; n++) await user.click(next);
 	expect(next).toBeDisabled();
 });

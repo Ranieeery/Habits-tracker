@@ -304,3 +304,5 @@ Usar uma base isolada com dados fictícios e a migração 0009. A referência vi
 
 - No painel de Hoje, navegar com Dia anterior e Próximo dia. Conferir a seleção no mapa, a virada do ano e o limite de sete dias futuros.
 - Testar Ctrl + Enter ao criar e editar, inclusive no campo de descrição. Manter validação, confirmação de impacto no histórico e bloqueio durante envio. Enter sozinho na descrição continua inserindo uma linha.
+- Unir duas tarefas de mesmo nome. Escolher a principal, conferir datas e totais e confirmar. Abrir um dia sobreposto e conferir uma única linha, concluída se qualquer participante foi marcado. Desfazer e comparar com o histórico anterior.
+- Na base isolada com a migração 0011, comparar o resumo anual e os registros originais após cada operação. Simular edições simultâneas, exclusão lógica, restauração e expurgo. A versão antiga deve produzir conflito e preservar a organização mais recente.

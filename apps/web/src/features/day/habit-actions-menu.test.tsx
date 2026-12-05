@@ -273,7 +273,7 @@ describe("the habit actions menu", () => {
 		const dialog = await screen.findByRole("dialog", {
 			name: "Editar hábito",
 		});
-		const name = within(dialog).getByLabelText("Qual é o hábito?");
+		const name = within(dialog).getByLabelText("Nome");
 		expect(name).toHaveValue("Ler");
 		await user.clear(name);
 		await user.type(name, "Ler livros");
@@ -297,7 +297,7 @@ describe("the habit actions menu", () => {
 			await screen.findByRole("menuitem", { name: /Editar hábito/ })
 		);
 		const dialog = await screen.findByRole("dialog");
-		const name = within(dialog).getByLabelText("Qual é o hábito?");
+		const name = within(dialog).getByLabelText("Nome");
 		await user.clear(name);
 		await user.type(name, "Ler livros");
 		await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
@@ -306,7 +306,7 @@ describe("the habit actions menu", () => {
 			await screen.findByText("Não foi possível salvar o hábito")
 		).toBeInTheDocument();
 		expect(screen.getByRole("dialog")).toBeInTheDocument();
-		expect(within(dialog).getByLabelText("Qual é o hábito?")).toHaveValue(
+		expect(within(dialog).getByLabelText("Nome")).toHaveValue(
 			"Ler livros"
 		);
 		// The optimistic name was put back (behind the modal dialog).

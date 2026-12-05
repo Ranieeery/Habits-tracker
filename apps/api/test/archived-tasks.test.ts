@@ -146,3 +146,39 @@ it("isola contas e rejeita versões antigas e origens desarquivadas", async () =
 	expect((await request(tasksPath, "POST", body)).status).toBe(409);
 	expect(await (await request(tasksPath)).json()).toEqual({ tasks: [] });
 });
+
+it("rechecks a manual category when reusing an archived source", async () => {
+	const { request, habit, body } = await setup();
+	const created = await request("/v1/habits", "POST", {
+		name: "Antiga",
+		start_date: "2026-10-09",
+		schedule: { type: "weekdays", days: [5] },
+	});
+	const { habit: legacy } = (await created.json()) as { habit: Habit };
+	expect(
+		(await request("/v1/habits/" + legacy.id, "PATCH", { archived: true }))
+			.status
+	).toBe(200);
+	expect(
+		(
+			await request("/v1/desktop-organization", "PUT", {
+				version: 0,
+				classifications: { [habit.id]: "routine", [legacy.id]: "task" },
+			})
+		).status
+	).toBe(200);
+	const { tasks } = (await (await request(tasksPath)).json()) as {
+		tasks: { habit: Habit; version: number }[];
+	};
+	expect(tasks.map((t) => t.habit.id)).toEqual([legacy.id]);
+	expect((await request(tasksPath, "POST", body)).status).toBe(409);
+	expect(
+		(
+			await request(tasksPath, "POST", {
+				...body,
+				source_id: legacy.id,
+				source_version: tasks[0]!.version,
+			})
+		).status
+	).toBe(201);
+});

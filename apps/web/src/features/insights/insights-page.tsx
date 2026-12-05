@@ -4,13 +4,17 @@ import {
 	formatDayMonthYear,
 	parseCalendarDate,
 	rescheduleIndex,
-	summarizeYear,
+	summarizeMergedYear,
 } from "@habits/core";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Progress } from "@/components/ui/progress.tsx";
-import { insightsFactsQuery } from "@/lib/queries.ts";
+import {
+	habitClassification,
+	mergedSourceIds,
+} from "@/lib/desktop-organization.ts";
+import { organizationQuery, insightsFactsQuery } from "@/lib/queries.ts";
 import { useServices } from "@/lib/services.ts";
 import { useToday, useUserTimeZone } from "@/lib/use-today.ts";
 import { insightPeriods } from "./insights-data.ts";
@@ -21,8 +25,9 @@ export function InsightsPage() {
 	const [weeks, setWeeks] = useState<4 | 12>(4);
 	const facts = useQuery(insightsFactsQuery(api, today));
 	const timeZone = useUserTimeZone();
-	const pending = facts.isPending;
-	const failed = facts.isError;
+	const organization = useQuery(organizationQuery(api));
+	const pending = facts.isPending || organization.isPending;
+	const failed = facts.isError || organization.isError;
 	const rows = useMemo(() => {
 		const years = Array.from(
 			new Set([
@@ -39,37 +44,51 @@ export function InsightsPage() {
 			group.push(completion);
 			byHabit.set(completion.habit_id, group);
 		}
-		return data.habits.map((habit) => ({
-			habit,
-			...insightPeriods(
-				years.flatMap((year) =>
-					summarizeYear([habit], byHabit.get(habit.id) ?? [], {
-						year,
-						today: addDays(today, -1),
-						timeZone,
-						reschedules: index,
-					})
-				),
-				today,
-				weeks
-			),
-		}));
-	}, [facts.data, today, timeZone, weeks]);
-	const routines = rows.filter(
-		(row) =>
-			isSupportedSchedule(row.habit.schedule) &&
-			["weekdays", "interval", "monthly_days", "yearly"].includes(
-				row.habit.schedule.type
-			)
-	);
-	const tasks = rows.filter(
-		(row) =>
-			isSupportedSchedule(row.habit.schedule) &&
-			["once", "deadline"].includes(row.habit.schedule.type)
-	);
-	const unknown = rows.filter(
-		(row) => !isSupportedSchedule(row.habit.schedule)
-	);
+		const hidden = mergedSourceIds(data.habits, organization.data);
+		const byId = new Map(data.habits.map((h) => [h.id, h]));
+		const merges = new Map(
+			organization.data?.merges.map((m) => [m.primaryId, m])
+		);
+		return data.habits
+			.filter((h) => !hidden.has(h.id))
+			.map((habit) => {
+				const merge = merges.get(habit.id);
+				const participants = [
+					habit,
+					...(merge?.sourceIds ?? []).flatMap((id) => byId.get(id) ?? []),
+				];
+				const records = participants.flatMap((h) => byHabit.get(h.id) ?? []);
+				return {
+					habit,
+					...insightPeriods(
+						years.flatMap((year) =>
+							summarizeMergedYear(
+								participants,
+								records,
+								{
+									year,
+									today: addDays(today, -1),
+									timeZone,
+									reschedules: index,
+								},
+								merge ? [merge] : []
+							)
+						),
+						today,
+						weeks
+					),
+				};
+			});
+	}, [organization.data, facts.data, today, timeZone, weeks]);
+	const routines: Row[] = [];
+	const tasks: Row[] = [];
+	const unknown: Row[] = [];
+	for (const row of rows) {
+		const category = habitClassification(row.habit, organization.data);
+		if (category === "routine") routines.push(row);
+		else if (category === "task") tasks.push(row);
+		else unknown.push(row);
+	}
 	const period = insightPeriods([], today, weeks);
 	const format = (date: string) => date.split("-").reverse().join("/");
 	return (
@@ -114,6 +133,7 @@ export function InsightsPage() {
 						variant="outline"
 						onClick={() => {
 							void facts.refetch();
+							void organization.refetch();
 						}}
 					>
 						Tentar novamente

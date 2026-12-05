@@ -4,6 +4,7 @@ import { Habit } from "./habit.ts";
 import { ReschedulesResponse } from "./reschedule.ts";
 
 export const SummaryQuery = z.object({
+	merged: z.literal("1").optional(),
 	year: z.coerce.number().int().min(1970).max(9999),
 	habit_id: z
 		.string()

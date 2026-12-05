@@ -322,6 +322,7 @@ export function pendingTodayCount(
 
 /** One row of a day's list. */
 export interface DayItem {
+	mergedHistory?: boolean;
 	habit: Habit;
 	done: boolean;
 	/** The missed occurrence when the habit is overdue (today only). */
@@ -416,6 +417,9 @@ export function dayItems(day: DayResponse): DayItems {
 				overdueSince: null,
 				dueDate: null,
 				completedOn: elsewhere.get(habit.id) ?? null,
+				...(day.merged_history_ids?.includes(habit.id) && {
+					mergedHistory: true,
+				}),
 				...movedInFields(movedIn.get(habit.id)),
 			})),
 		...deadline.map((item) => ({

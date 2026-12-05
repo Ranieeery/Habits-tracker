@@ -20,7 +20,7 @@ function setup(initial?: HabitFormInitial) {
 	return { onSubmit, user };
 }
 
-const nameField = () => screen.getByLabelText("Qual é o hábito?");
+const nameField = () => screen.getByLabelText("Nome");
 const submit = () =>
 	screen.getByRole("button", { name: /^(Criar|Salvar|Salvar mesmo assim)$/ });
 const kind = (label: string) => screen.getByRole("radio", { name: label });
@@ -181,6 +181,17 @@ describe("HabitForm: other repetitions", () => {
 		expect(screen.getByText("novembro de 2026")).toBeInTheDocument();
 		await user.click(screen.getByRole("button", { name: "20/11/2026" }));
 		expect(dateButton("Em qual data?")).toHaveTextContent("20/11/2026");
+		expect(
+			screen.queryByRole("button", { name: "Hoje" })
+		).not.toBeInTheDocument();
+		await user.click(dateButton("Em qual data?"));
+		await user.click(screen.getByRole("button", { name: "Hoje" }));
+		expect(
+			screen.queryByRole("button", { name: "Hoje" })
+		).not.toBeInTheDocument();
+		expect(dateButton("Em qual data?")).toHaveTextContent("09/10/2026");
+		expect(onSubmit).not.toHaveBeenCalled();
+		await pickDate(user, "Em qual data", "20/11/2026", 1);
 
 		await user.click(submit());
 		expect(onSubmit).toHaveBeenCalledWith({

@@ -223,6 +223,11 @@ export function DayHabitItem({
 								{moved.text}
 							</span>
 						)}
+						{item.mergedHistory && (
+							<span className="text-xs text-night-muted">
+								Histórico unificado · desfaça a união para editar
+							</span>
+						)}
 						{archived && (
 							<span
 								aria-hidden="true"

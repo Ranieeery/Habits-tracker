@@ -140,9 +140,17 @@ A partir da ativação, dias específicos da semana, do mês e do ano carregam a
 - Depois de 15 dias sai da lista e O mantém a falha. Não há "Dispensar".
 - `GET /v1/day` traz `overdue` só para o hoje do usuário; o mobile calcula o mesmo localmente (`todayView`).
 
+### Organização do histórico no desktop
+
+A migração 0010 guarda a classificação manual por conta. A 0011 acrescenta uniões reversíveis com ID principal, IDs substituídos e data efetiva no fuso da conta. Grupos antigos ficam inativos. A confirmação revalida versão, sequência de sincronização e participantes. A exclusão lógica da principal suspende a projeção, e o expurgo remove os vínculos inválidos.
+
+No desktop, as consultas de dia e resumo usam merged=1. Antes da data efetiva, a união conta uma oportunidade se algum participante contou e uma conclusão se qualquer um concluiu. Prazos e adiamentos são avaliados por ID antes da união. Desde a data efetiva vale a principal. A prévia apresenta os totais selecionados de até 25 anos e as datas com mudança. Uma marcação atual ou futura exclusiva da origem bloqueia a união. A edição de uma ocorrência histórica unificada exige desfazer a união primeiro.
+
+Os registros originais permanecem disponíveis para reversão. Insights aplica a mesma regra e o filtro da principal inclui a história unificada. Clientes antigos e lembretes continuam usando os registros individuais. Aplicar ambas as migrações antes da API correspondente. A ativação em produção depende da validação de compatibilidade entre clientes.
+
 ### Tarefas com prazo
 
-No desktop, `once` e `deadline` são apresentados como tarefas. A classificação é derivada e não altera a agenda armazenada. `GET /v1/habits/archived-tasks` lista origens elegíveis da conta. `POST` no mesmo caminho cria outra tarefa, com ID próprio e verificação da versão da origem. A migração aditiva 0009 guarda recibos em `archived_task_reuses`. A origem e suas conclusões permanecem intactas. O recibo não participa do mapa nem do protocolo de sincronização. A nova tarefa segue a sincronização normal.
+No desktop, `once` e `deadline` são apresentados como tarefas. A classificação padrão vem da agenda e pode ser substituída manualmente sem alterar a repetição. `GET /v1/habits/archived-tasks` lista origens elegíveis da conta. `POST` no mesmo caminho cria outra tarefa, com ID próprio e verificação da versão da origem. A migração aditiva 0009 guarda recibos em `archived_task_reuses`. A origem e suas conclusões permanecem intactas. O recibo não participa do mapa nem do protocolo de sincronização. A nova tarefa segue a sincronização normal.
 
 O filtro opcional `habit_id` de `GET /v1/summary` aceita um UUID ou uma lista de UUIDs separados por vírgula. A API restringe o cálculo aos itens da conta, sem duplicar IDs. A proporção usa a soma das conclusões e dos itens contados por dia. `GET /v1/insights` fornece fatos para comparar dois períodos de até 84 dias, com exceções para prazos e adiamentos. O web aplica as regras de contagem do núcleo. Nenhuma dessas leituras reclassifica registros.
 

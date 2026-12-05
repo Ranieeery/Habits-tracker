@@ -41,6 +41,7 @@ export function DateField({
 	value,
 	min,
 	max,
+	today,
 	invalid = false,
 	describedBy,
 	onChange,
@@ -50,12 +51,20 @@ export function DateField({
 	min: CalendarDate;
 	/** Latest date that can be picked (2.13.0: a task's due date). */
 	max?: CalendarDate;
+	today?: CalendarDate;
 	invalid?: boolean;
 	describedBy?: string;
 	onChange: (date: CalendarDate) => void;
 }) {
 	const ids = { label: useId(), trigger: useId(), title: useId() };
 	const [open, setOpen] = useState(false);
+	const outsideRange = (date: CalendarDate) =>
+		date < min || (max !== undefined && date > max);
+	const choose = (date: CalendarDate) => {
+		onChange(date);
+		setOpen(false);
+	};
+
 	const [shown, setShown] = useState(() => monthOf(value || min));
 	const grid = useRef<HTMLTableElement>(null);
 	const [focusDate, setFocusDate] = useState<CalendarDate | null>(null);
@@ -179,13 +188,8 @@ export function DateField({
 													data-date={date}
 													aria-label={formatDayMonthYear(date)}
 													aria-pressed={date === value}
-													disabled={
-														date < min || (max !== undefined && date > max)
-													}
-													onClick={() => {
-														onChange(date);
-														setOpen(false);
-													}}
+													disabled={outsideRange(date)}
+													onClick={() => choose(date)}
 													onKeyDown={(event) => moveDate(event, date)}
 													className={cn(
 														"flex size-touch w-full items-center justify-center rounded-md text-sm tabular-nums transition-colors disabled:cursor-not-allowed disabled:text-night-subtle disabled:opacity-50",
@@ -203,6 +207,19 @@ export function DateField({
 							))}
 						</tbody>
 					</table>
+					{today && (
+						<div className="mt-2 border-t border-night-border pt-1">
+							<Button
+								type="button"
+								variant="link"
+								className="w-full"
+								disabled={outsideRange(today)}
+								onClick={() => choose(today)}
+							>
+								Hoje
+							</Button>
+						</div>
+					)}
 				</PopoverContent>
 			</Popover>
 		</div>

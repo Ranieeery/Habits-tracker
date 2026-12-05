@@ -6,6 +6,10 @@ Referência visual do Habits desde a 2.4.0. Os valores ficam só em `packages/de
 
 ### Desktop em validação
 
+O card usa o dia da semana como título e a data por extenso abaixo, com o ano quando difere do atual. Em Hoje, a segunda linha inclui o dia da semana. O aviso de leitura fica separado. No formulário completo, Rotina / Tarefa precede Nome. A ação de usar uma tarefa arquivada fica junto ao rótulo do campo de busca.
+
+Hábitos permite classificar itens antigos e unir tarefas. Após selecionar a principal e conferir a prévia, uma única tarefa aparece em Hábitos, Insights e no filtro do mapa. Seu menu oferece Desfazer união.
+
 No web, **Hoje** reúne a grade anual do Histórico e o painel do dia selecionado. A navegação passa a Hoje, Insights, Hábitos e Ajustes. O filtro ao lado do ano abre uma lista com busca e seleção múltipla. Sem seleção, o mapa inclui todos os hábitos. O painel destaca os itens selecionados e preserva a lista completa. As setas ficam fixas no topo do card. Voltar para hoje aparece abaixo do cabeçalho. Ao buscar uma tarefa arquivada, o campo de nome mostra resultados datados e permite cancelar sem perder o rascunho. O painel reutiliza a lista e as ações da tela de dia. Insights usa a tipografia, as barras e as superfícies existentes. No formulário, Rotina reúne as repetições e Tarefa reúne data única e prazo. Usar uma tarefa arquivada inicia uma nova execução.
 
 Estas regras substituem as referências anteriores à navegação e ao painel web neste documento. As regras visuais, os tokens e as telas nativas continuam vigentes. A implementação mobile aguarda validação do desktop.

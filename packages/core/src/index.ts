@@ -30,3 +30,5 @@ export * from "./sync.ts";
 export * from "./upcoming.ts";
 export * from "./views.ts";
 export * from "./window.ts";
+
+export * from "./merged-history.ts";

@@ -1,3 +1,4 @@
+import { PanelDate } from "./panel-date.tsx";
 import type { CalendarDate } from "@habits/contracts";
 import {
 	extrasOnlyText,
@@ -89,17 +90,7 @@ export function DayView({
 		>
 			<header className="flex flex-wrap items-end justify-between gap-4">
 				{panel ? (
-					<div className="flex flex-col gap-0.5">
-						<h2
-							id="day-title"
-							className="min-h-9 pr-20 font-display text-xl font-bold first-letter:uppercase"
-						>
-							{isToday ? "Hoje" : weekday}
-						</h2>
-						<p className="text-sm text-night-muted first-letter:uppercase">
-							{formatLongDate(date)}
-						</p>
-					</div>
+					<PanelDate date={date} today={today} />
 				) : (
 					<div className="flex flex-col gap-1">
 						{/* first-letter, not capitalize: "5 de outubro", never "5 De Outubro". */}

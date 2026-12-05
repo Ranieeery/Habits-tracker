@@ -46,7 +46,12 @@ it("requires a fresh date and explicit confirmation, then retries the same reuse
 	const dialog = within(
 		await screen.findByRole("dialog", { name: "Criar hábito" })
 	);
-	await user.click(dialog.getByRole("radio", { name: "Tarefa" }));
+	const task = dialog.getByRole("radio", { name: "Tarefa" });
+	const name = dialog.getByLabelText("Nome");
+	expect(
+		task.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING
+	).toBeTruthy();
+	await user.click(task);
 	await user.click(
 		dialog.getByRole("button", { name: "Usar tarefa arquivada" })
 	);
@@ -59,7 +64,11 @@ it("requires a fresh date and explicit confirmation, then retries the same reuse
 	await user.click(
 		dialog.getByRole("button", { name: "Consulta · 20/09/2026" })
 	);
-	expect(dialog.getByLabelText("Qual é o hábito?")).toHaveValue("Consulta");
+	expect(dialog.getByLabelText("Nome")).toHaveValue("Consulta");
+	expect(dialog.getByText("Origem: Consulta")).toBeInTheDocument();
+	expect(
+		dialog.getByRole("button", { name: "Trocar tarefa de origem" })
+	).toBeInTheDocument();
 	expect(dialog.getByLabelText("Descrição (opcional)")).toHaveValue(
 		"Levar os exames"
 	);
@@ -122,7 +131,7 @@ it("focuses the field rejected by API validation", async () => {
 		await screen.findByRole("button", { name: /Novo hábito|Criar hábito/ })
 	);
 	const dialog = within(await screen.findByRole("dialog"));
-	const name = dialog.getByLabelText("Qual é o hábito?");
+	const name = dialog.getByLabelText("Nome");
 	await user.type(name, "Consulta");
 	await user.click(dialog.getByRole("button", { name: "Criar" }));
 	expect(

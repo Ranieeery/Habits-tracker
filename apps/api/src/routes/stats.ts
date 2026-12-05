@@ -1,3 +1,4 @@
+import { readDesktopOrganization } from "../repos/desktop-organization.ts";
 import {
 	DayQuery,
 	DayResponse,
@@ -12,7 +13,8 @@ import {
 	lastDayOfYear,
 	overdueRange,
 	rescheduleIndex,
-	summarizeYear,
+	mergedDay,
+	summarizeMergedYear,
 	todayView,
 	addDays,
 } from "@habits/core";
@@ -78,7 +80,7 @@ export const statsRoutes = router()
 		);
 	})
 	.openapi(dayRoute, async (c) => {
-		const { date, overdue_policy } = c.req.valid("query");
+		const { date, overdue_policy, merged } = c.req.valid("query");
 		const { db, userId } = c.var;
 		const { timeZone, today } = await userToday(c);
 		// Today also lists the overdue fixed-day habits (2.8.0), which need the
@@ -109,17 +111,24 @@ export const statsRoutes = router()
 			listLiveReschedules(db, userId),
 		]);
 		const view = isToday ? todayView : dayView;
+		const day = view(habits, completions, date, {
+			timeZone,
+			...(recurringOverdueFrom && { recurringOverdueFrom }),
+			reschedules: rescheduleIndex(reschedules, completions),
+		});
 		return c.json(
-			view(habits, completions, date, {
-				timeZone,
-				...(recurringOverdueFrom && { recurringOverdueFrom }),
-				reschedules: rescheduleIndex(reschedules, completions),
-			}),
+			merged
+				? mergedDay(
+						day,
+						habits,
+						(await readDesktopOrganization(db, userId)).merges
+					)
+				: day,
 			200
 		);
 	})
 	.openapi(summaryRoute, async (c) => {
-		const { year, habit_id } = c.req.valid("query");
+		const { year, habit_id, merged } = c.req.valid("query");
 		const { db, userId } = c.var;
 		const { timeZone, today } = await userToday(c);
 		const from = firstDayOfYear(year);
@@ -133,15 +142,17 @@ export const statsRoutes = router()
 			listLiveReschedules(db, userId),
 		]);
 		const scope = habit_id ? new Set(habit_id.split(",")) : null;
-		const days = summarizeYear(
-			scope ? habits.filter((habit) => scope.has(habit.id)) : habits,
+		const days = summarizeMergedYear(
+			habits,
 			completions,
 			{
 				year,
 				today,
 				timeZone,
 				reschedules: rescheduleIndex(reschedules, completions),
-			}
+			},
+			merged ? (await readDesktopOrganization(db, userId)).merges : [],
+			scope ?? undefined
 		);
 		return c.json({ year, days }, 200);
 	});

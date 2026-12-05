@@ -3,21 +3,27 @@
 import { type ApiClient, unwrap } from "@habits/api-client";
 import type {
 	CalendarDate,
+	ConfirmDesktopTaskMergeRequest,
 	CreateHabitRequest,
 	CreateRescheduleRequest,
 	DayResponse,
+	DesktopOrganization,
+	DesktopTaskMergePreviewRequest,
 	ReuseArchivedTaskRequest,
 	UpdateHabitRequest,
+	UpdateDesktopOrganizationRequest,
 	UpdateUserSettingsRequest,
 } from "@habits/contracts";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { AuthService } from "./auth.ts";
+import { mergedSourceIds } from "./desktop-organization.ts";
 import type { BrowserSubscription } from "./push.ts";
 
 export const queryKeys = {
 	session: ["session"] as const,
 	settings: ["settings"] as const,
 	habits: ["habits"] as const,
+	organization: ["desktop-organization"] as const,
 	archivedTasks: ["habits", "archived-tasks"] as const,
 	days: ["day"] as const,
 	day: (date: CalendarDate) => ["day", date] as const,
@@ -49,8 +55,62 @@ export function settingsQuery(api: ApiClient) {
 export function habitsQuery(api: ApiClient) {
 	return queryOptions({
 		queryKey: queryKeys.habits,
-		queryFn: async () => (await unwrap(api.v1.habits.$get())).habits,
+		queryFn: async ({ client }) => {
+			const [{ habits }, organization] = await Promise.all([
+				unwrap(api.v1.habits.$get()),
+				client
+					.fetchQuery(organizationQuery(api))
+					.catch(() =>
+						client.getQueryData<DesktopOrganization>(queryKeys.organization)
+					),
+			]);
+			const hidden = mergedSourceIds(habits, organization);
+			return habits.filter(({ id }) => !hidden.has(id));
+		},
 	});
+}
+
+export function organizationQuery(api: ApiClient) {
+	return queryOptions({
+		queryKey: queryKeys.organization,
+		queryFn: () => unwrap(api.v1["desktop-organization"].$get()),
+	});
+}
+
+export function putOrganization(
+	api: ApiClient,
+	organization: UpdateDesktopOrganizationRequest
+) {
+	return unwrap(api.v1["desktop-organization"].$put({ json: organization }));
+}
+
+export function previewTaskMerge(
+	api: ApiClient,
+	selection: DesktopTaskMergePreviewRequest
+) {
+	return unwrap(
+		api.v1["desktop-organization"]["merge-preview"].$post({ json: selection })
+	);
+}
+
+export function confirmTaskMerge(
+	api: ApiClient,
+	request: ConfirmDesktopTaskMergeRequest
+) {
+	return unwrap(api.v1["desktop-organization"].merges.$post({ json: request }));
+}
+
+export function undoTaskMerge(
+	api: ApiClient,
+	mergeId: string,
+	version: number
+) {
+	return unwrap(
+		api.v1["desktop-organization"].merges[":merge_id"].$delete({
+			param: { merge_id: mergeId },
+			query: { version: String(version) },
+		})
+	);
 }
 
 export function archivedTasksQuery(api: ApiClient) {
@@ -96,17 +156,31 @@ export function dayQuery(api: ApiClient, date: CalendarDate) {
 	return queryOptions({
 		queryKey: queryKeys.day(date),
 		queryFn: (): Promise<DayResponse> =>
-			unwrap(api.v1.day.$get({ query: { date, overdue_policy: "recurring" } })),
+			unwrap(
+				api.v1.day.$get({
+					query: { date, overdue_policy: "recurring", merged: "1" },
+				})
+			),
 	});
 }
 
 export function summaryQuery(api: ApiClient, year: number, habitId?: string) {
 	return queryOptions({
-		queryKey: habitId ? queryKeys.habitSummary(year, habitId) : queryKeys.summary(year),
+		queryKey: habitId
+			? queryKeys.habitSummary(year, habitId)
+			: queryKeys.summary(year),
 		queryFn: async () =>
-			(await unwrap(api.v1.summary.$get({
-				query: { year: String(year), ...(habitId && { habit_id: habitId }) },
-			}))).days,
+			(
+				await unwrap(
+					api.v1.summary.$get({
+						query: {
+							year: String(year),
+							merged: "1",
+							...(habitId && { habit_id: habitId }),
+						},
+					})
+				)
+			).days,
 	});
 }
 
@@ -220,6 +294,7 @@ export async function updateSettings(
 export function invalidateHabitData(queryClient: QueryClient) {
 	return Promise.all([
 		queryClient.invalidateQueries({ queryKey: queryKeys.habits }),
+		queryClient.invalidateQueries({ queryKey: queryKeys.organization }),
 		queryClient.invalidateQueries({ queryKey: queryKeys.days }),
 		queryClient.invalidateQueries({ queryKey: queryKeys.summaries }),
 		queryClient.invalidateQueries({ queryKey: queryKeys.reschedules }),

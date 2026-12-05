@@ -45,12 +45,12 @@ export function DayItemsList({
 			item={item}
 			date={date}
 			today={today}
-			editable={editable && !toggle.dateLocked}
+			editable={editable && !toggle.dateLocked && !item.mergedHistory}
 			completion={toggle.rows.get(item.habit.id)}
 			onToggle={toggle.mutate}
 			highlighted={highlightedHabits?.includes(item.habit.id) ?? false}
 			firstHabit={item.habit.id === firstHabit}
-			onAction={actions ? menu.onAction : undefined}
+			onAction={actions && !item.mergedHistory ? menu.onAction : undefined}
 		/>
 	);
 	const dayRows = items.filter((item) => item.dueDate === null);

@@ -89,7 +89,7 @@ async function openDialog(user: User) {
 }
 
 const nameInput = (dialog: HTMLElement) =>
-	within(dialog).getByLabelText("Qual é o hábito?");
+	within(dialog).getByLabelText("Nome");
 
 describe("new habit from today's view", () => {
 	it("opens with the name focused and every day selected, and gives the focus back on close", async () => {

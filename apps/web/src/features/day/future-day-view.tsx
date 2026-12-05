@@ -1,3 +1,4 @@
+import { PanelDate } from "./panel-date.tsx";
 import type { CalendarDate } from "@habits/contracts";
 import {
 	dayItems,
@@ -84,7 +85,6 @@ export function FutureDayView({
 				: null;
 
 	const [weekday = "", ...rest] = formatLongDate(date).split(", ");
-	const Heading = panel ? "h2" : "h1";
 
 	return (
 		<section
@@ -96,26 +96,24 @@ export function FutureDayView({
 			}
 		>
 			<header className="flex flex-col gap-1">
-				<p
-					className={cn(
-						"font-semibold text-night-muted first-letter:uppercase",
-						panel && "min-h-9 pr-20"
-					)}
-				>
-					{rest.join(", ")}
-				</p>
-				<Heading
-					id="day-title"
-					className={cn(
-						"font-display font-bold tracking-tight first-letter:uppercase",
-						panel ? "text-xl" : "text-4xl"
-					)}
-				>
-					{weekday}{" "}
-					<span className="text-night-subtle tabular-nums">
-						{formatShortDate(date)}
-					</span>
-				</Heading>
+				{panel ? (
+					<PanelDate date={date} today={today} />
+				) : (
+					<>
+						<p className="font-semibold text-night-muted first-letter:uppercase">
+							{rest.join(", ")}
+						</p>
+						<h1
+							id="day-title"
+							className="font-display text-4xl font-bold tracking-tight first-letter:uppercase"
+						>
+							{weekday}{" "}
+							<span className="text-night-subtle tabular-nums">
+								{formatShortDate(date)}
+							</span>
+						</h1>
+					</>
+				)}
 			</header>
 			{backToToday}
 

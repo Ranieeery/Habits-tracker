@@ -528,10 +528,48 @@ export function HabitForm({
 			}}
 			className="flex flex-col gap-6"
 		>
+			{customized && draft !== null && (
+				<div className="flex flex-col gap-2">
+					<span id={ids.category} className="text-sm font-semibold">
+						Tipo
+					</span>
+					<RadioPicker
+						value={isTask(draft.kind) ? "task" : "routine"}
+						options={CATEGORIES}
+						labelledBy={ids.category}
+						onChange={(category) => {
+							setSource(null);
+							setChoosingSource(false);
+							setErrors({});
+							update({ kind: category === "task" ? "once" : "weekdays" });
+						}}
+					/>
+				</div>
+			)}
 			<div className="flex flex-col gap-2">
-				<Label htmlFor={ids.name}>
-					{choosingSource ? "Buscar tarefa arquivada" : "Qual é o hábito?"}
-				</Label>
+				<div className="flex items-center justify-between gap-3">
+					<Label htmlFor={ids.name}>
+						{choosingSource ? "Buscar tarefa arquivada" : "Nome"}
+					</Label>
+					{allowArchivedReuse &&
+						draft !== null &&
+						isTask(draft.kind) &&
+						!choosingSource && (
+							<Button
+								type="button"
+								variant="ghost"
+								aria-expanded={choosingSource}
+								onClick={() => {
+									setConfirming(null);
+									setArchiveSearch(source ? "" : name);
+									setChoosingSource(true);
+									document.getElementById(ids.name)?.focus();
+								}}
+							>
+								{source ? "Trocar tarefa de origem" : "Usar tarefa arquivada"}
+							</Button>
+						)}
+				</div>
 				<Input
 					id={ids.name}
 					value={choosingSource ? archiveSearch : name}
@@ -571,6 +609,11 @@ export function HabitForm({
 							Cancelar busca
 						</Button>
 					</>
+				)}
+				{source && !choosingSource && (
+					<p className="text-sm text-night-muted">
+						Origem: {source.habit.name}
+					</p>
 				)}
 				<FieldError id={ids.nameError}>{nameError}</FieldError>
 			</div>
@@ -638,22 +681,6 @@ export function HabitForm({
 				) : (
 					<>
 						<div className="flex flex-col gap-2">
-							<span id={ids.category} className="text-sm font-semibold">
-								Tipo
-							</span>
-							<RadioPicker
-								value={isTask(draft.kind) ? "task" : "routine"}
-								options={CATEGORIES}
-								labelledBy={ids.category}
-								onChange={(category) => {
-									setSource(null);
-									setChoosingSource(false);
-									setErrors({});
-									update({ kind: category === "task" ? "once" : "weekdays" });
-								}}
-							/>
-						</div>
-						<div className="flex flex-col gap-2">
 							<span id={ids.kind} className="text-sm font-semibold">
 								{isTask(draft.kind) ? "Agendamento" : "Repetição"}
 							</span>
@@ -669,33 +696,6 @@ export function HabitForm({
 										: option
 								)}
 							/>
-							{allowArchivedReuse && isTask(draft.kind) && (
-								<>
-									{source && (
-										<p className="text-sm text-night-muted">
-											Origem: {source.habit.name}
-										</p>
-									)}
-									<Button
-										type="button"
-										variant="outline"
-										aria-expanded={choosingSource}
-										hidden={choosingSource}
-										onClick={() => {
-											setConfirming(null);
-											setArchiveSearch(source ? "" : name);
-											setChoosingSource(true);
-											document.getElementById(ids.name)?.focus();
-										}}
-									>
-										{choosingSource
-											? "Fechar busca"
-											: source
-												? "Trocar tarefa de origem"
-												: "Usar tarefa arquivada"}
-									</Button>
-								</>
-							)}
 						</div>
 
 						<div
@@ -751,6 +751,7 @@ export function HabitForm({
 							)}
 							{draft.kind === "once" && (
 								<DateField
+									today={today}
 									label="Em qual data?"
 									value={draft.date}
 									min={

@@ -4,8 +4,26 @@ import type { Db } from "../db/client.ts";
 import { fromHabitRow, toHabitRow } from "../db/records.ts";
 import { archivedTaskReuses, habits } from "../db/schema.ts";
 
-const TASK_SCHEDULE_SQL =
-	"json_extract(schedule, '$.type') IN ('once', 'deadline')";
+// Check the same effective category when listing and when inserting. Another
+// session can reclassify the source without changing its sync sequence.
+const IS_TASK_SQL = `(COALESCE(
+	(SELECT json_extract(classifications, '$."' || habits.id || '"') = 'task'
+	 FROM desktop_organization WHERE user_id = habits.user_id),
+	json_extract(schedule, '$.type') IN ('once', 'deadline')
+) OR EXISTS (
+	SELECT 1 FROM desktop_organization AS organization,
+		json_each(organization.merges) AS merge
+	WHERE organization.user_id = habits.user_id
+		AND json_extract(merge.value, '$.primaryId') = habits.id
+)) AND NOT EXISTS (
+	SELECT 1 FROM desktop_organization AS organization,
+		json_each(organization.merges) AS merge,
+		json_each(merge.value, '$.sourceIds') AS source,
+		habits AS primary_habit
+	WHERE organization.user_id = habits.user_id AND source.value = habits.id
+		AND primary_habit.id = json_extract(merge.value, '$.primaryId')
+		AND primary_habit.user_id = habits.user_id AND primary_habit.deleted_at IS NULL
+)`;
 
 export async function listArchivedTasks(db: Db, userId: string) {
 	const rows = await db
@@ -16,7 +34,7 @@ export async function listArchivedTasks(db: Db, userId: string) {
 				eq(habits.user_id, userId),
 				isNull(habits.deleted_at),
 				isNotNull(habits.archived_at),
-				sql.raw(TASK_SCHEDULE_SQL)
+				sql.raw(IS_TASK_SQL)
 			)
 		)
 		.orderBy(desc(habits.archived_at), habits.id);
@@ -57,7 +75,7 @@ export async function reuseArchivedTask(
 			SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
 			FROM habits
 			WHERE id = ?10 AND user_id = ?2 AND server_seq = ?11
-				AND archived_at IS NOT NULL AND deleted_at IS NULL AND ${TASK_SCHEDULE_SQL}
+				AND archived_at IS NOT NULL AND deleted_at IS NULL AND ${IS_TASK_SQL}
 				AND NOT EXISTS (
 					SELECT 1 FROM archived_task_reuses WHERE user_id = ?2 AND habit_id = ?1
 				)

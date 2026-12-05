@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { DayView } from "@/features/day/day-view.tsx";
 import { FutureDayView } from "@/features/day/future-day-view.tsx";
 import { formatLongDate } from "@/lib/format.ts";
-import { habitsQuery, summaryQuery } from "@/lib/queries.ts";
+import { habitsQuery, organizationQuery, summaryQuery } from "@/lib/queries.ts";
 import { useServices } from "@/lib/services.ts";
 import { useToday } from "@/lib/use-today.ts";
 import { HabitFilter } from "./habit-filter.tsx";
@@ -38,7 +38,11 @@ export function HeatmapPage() {
 	const { api } = useServices();
 	const today = useToday();
 	const habits = useQuery(habitsQuery(api));
-	const range = heatmapYearRange(habits.data ?? [], today);
+	const organization = useQuery(organizationQuery(api));
+	const starts = (organization.data?.merges ?? [])
+		.filter((m) => habits.data?.some((h) => h.id === m.primaryId))
+		.map((m) => ({ start_date: m.startDate, deleted_at: null }));
+	const range = heatmapYearRange([...(habits.data ?? []), ...starts], today);
 	// null: the current year, which follows "today" across New Year.
 	const [chosen, setChosen] = useState<number | null>(null);
 	const [selected, setSelected] = useState<CalendarDate | null>(null);
