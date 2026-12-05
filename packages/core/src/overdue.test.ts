@@ -615,3 +615,39 @@ it("carries a missed month end past 15 days but never across the next month end"
 	expect(overdueOccurrence(h, new Set(), "2026-03-31", options)).toBeNull();
 	expect(overdueOccurrence(h, new Set(), today, sp)).toBeNull();
 });
+
+describe("pendingTodayCount with merges and recurringOverdueFrom", () => {
+	it("excludes merged sources and counts recurring overdue", () => {
+		const primary = habit("Primary", {
+			id: "00000000-0000-7000-8000-000000000001",
+			schedule: { type: "once", date: "2026-12-05" },
+			start_date: "2026-12-05",
+		});
+		const source = habit("Source", {
+			id: "00000000-0000-7000-8000-000000000002",
+			schedule: { type: "once", date: "2026-12-05" },
+			start_date: "2026-12-05",
+		});
+		const weekly = habit("Weekly", {
+			id: "00000000-0000-7000-8000-000000000003",
+			schedule: { type: "weekdays", days: [2] },
+			start_date: "2026-12-01",
+		});
+		const merges = [
+			{
+				id: "00000000-0000-7000-8000-000000000099",
+				primaryId: primary.id,
+				sourceIds: [source.id],
+				effectiveDate: "2026-12-05",
+				startDate: "2026-12-05",
+			},
+		];
+		expect(
+			pendingTodayCount([primary, source, weekly], [], "2026-12-05", {
+				...sp,
+				recurringOverdueFrom: "2026-12-01",
+				merges,
+			})
+		).toBe(2);
+	});
+});

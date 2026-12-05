@@ -9,6 +9,7 @@ import {
 	type CalendarDate,
 	type Completion,
 	type DayResponse,
+	type DesktopTaskMerge,
 	type Habit,
 	isSupportedSchedule,
 	type MovedIn,
@@ -33,14 +34,17 @@ import {
 import { hasMoves, moveTo, nextNominalAfter } from "./reschedule-index.ts";
 import { formatDayMonth } from "./schedule-text.ts";
 import { compareHabitOrder } from "./sort-key.ts";
+import { mergedSourceIds } from "./organization.ts";
 import { deadlineOn, firstCompletions } from "./deadline.ts";
 import { dayView } from "./views.ts";
 
 /** Days after a missed occurrence during which it shows as overdue. */
 export const OVERDUE_DAYS = 15;
 
-/** Opt-in for desktop. Older clients and reminders keep the original window. */
-type OverdueOptions = ScheduleOptions & { recurringOverdueFrom?: CalendarDate };
+/** Opt-in for desktop/updated clients. Older clients keep the original window. */
+export type OverdueOptions = ScheduleOptions & {
+	recurringOverdueFrom?: CalendarDate;
+};
 
 function annualDate(year: number, month: number, day: number): CalendarDate {
 	return formatCalendarDate({
@@ -306,15 +310,21 @@ export function pendingTodayCount(
 	habits: readonly (OverdueCandidate & Pick<Habit, "sort_key">)[],
 	completions: readonly CompletionFacts[],
 	today: CalendarDate,
-	options: ScheduleOptions
+	options: OverdueOptions & { merges?: readonly DesktopTaskMerge[] }
 ): number {
+	const hidden = options.merges?.length
+		? mergedSourceIds(habits, { merges: options.merges })
+		: null;
+	const activeHabits = hidden?.size
+		? habits.filter((habit) => !hidden.has(habit.id))
+		: habits;
 	const { possible, completed } = summarizeDay(
-		habits,
+		activeHabits,
 		completions,
 		today,
 		options
 	);
-	const overdue = overdueOn(habits, completions, today, options).filter(
+	const overdue = overdueOn(activeHabits, completions, today, options).filter(
 		(item) => !item.completedToday
 	);
 	return possible - completed + overdue.length;

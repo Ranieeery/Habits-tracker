@@ -143,10 +143,20 @@ export function dayValue(week: GridWeek, index: number): string {
 }
 
 /**
- * The day a week column offers first to a screen reader: today, else the
- * last day that can be opened, else the first day of the year in it.
+ * The day a week column offers first to a screen reader: `selectedDate` if it
+ * is in this week and openable, else today, else the last day that can be
+ * opened, else the first day of the year in it.
  */
-export function defaultDayIndex(week: GridWeek): number {
+export function defaultDayIndex(
+	week: GridWeek,
+	selectedDate?: string | null
+): number {
+	if (selectedDate) {
+		const selected = week.days.findIndex(
+			(day) => day.date === selectedDate && canOpen(day)
+		);
+		if (selected >= 0) return selected;
+	}
 	const today = week.days.findIndex((day) => day.relation === "today");
 	if (today >= 0) return today;
 	for (let i = week.days.length - 1; i >= 0; i--) {

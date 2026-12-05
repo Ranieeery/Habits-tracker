@@ -1,43 +1,76 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { CalendarDate, Habit } from "@habits/contracts";
 import {
-	extrasOnlyText,
+	activeMerges,
+	addDays,
 	BACKFILL_DAYS,
 	completionRatio,
 	type DayEditState,
+	type DayItem,
 	type DayItems,
+	extrasOnlyText,
+	firstDayOfYear,
 	getDayEditState,
+	heatmapYearRange,
 	isCalendarDate,
 	isDayEditable,
 	isPreviewDate,
+	parseCalendarDate,
 	PREVIEW_DAYS,
 	previewEnd,
 	previewItems,
+	weekdayOf,
 } from "@habits/core";
 import { nightColors } from "@habits/design-tokens";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { type ReactNode, useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
-import { isSettled, useHabits } from "@/data/hooks.ts";
+import {
+	SafeAreaView,
+	useSafeAreaInsets,
+} from "react-native-safe-area-context";
+import {
+	isSettled,
+	useAllHabits,
+	useDesktopOrganization,
+	useHabits,
+} from "@/data/hooks.ts";
 import { useToday } from "@/data/today.ts";
+import { useTodayState } from "@/features/today/today-state.tsx";
 import {
 	capitalizeFirst,
+	formatDayMonth,
 	formatFullDate,
 	formatLongDate,
 	formatPercent,
 	formatShortDate,
+	weekdayName,
 } from "@/lib/format.ts";
-import { Button } from "@/ui/button.tsx";
+import { Button, IconButton } from "@/ui/button.tsx";
 import { DisplayText } from "@/ui/display-text.tsx";
 import { ProgressBar } from "@/ui/progress-bar.tsx";
 import { Screen } from "@/ui/screen.tsx";
 import { useHideSplashWhen } from "@/ui/splash.ts";
-import { EmptyState, QueryState } from "@/ui/states.tsx";
+import {
+	EmptyState,
+	ErrorState,
+	LoadingState,
+	OfflineState,
+} from "@/ui/states.tsx";
+import { useToastAnchor } from "@/ui/toast.tsx";
+import { useReducedMotion } from "@/ui/use-reduced-motion.ts";
+import { useDayItemsRenderer } from "./day-items-list.tsx";
 import { EditDayFooter } from "./edit-day-sheet.tsx";
-import { DayItemsList } from "./day-items-list.tsx";
-import { NewHabitSheet } from "./new-habit-sheet.tsx";
 import { MovedOutNotes } from "./moved-out-notes.tsx";
+import { NewHabitSheet } from "./new-habit-sheet.tsx";
 import { PreviewList } from "./preview-list.tsx";
 import { UpcomingSection } from "./upcoming-section.tsx";
 import { useDayItems } from "./use-day-items.ts";
@@ -49,7 +82,9 @@ export const TODAY_PARAM = "hoje";
 
 export function DayScreen() {
 	const { date: param } = useLocalSearchParams<{ date: string }>();
+	const router = useRouter();
 	const today = useToday();
+	const { returnToToday } = useTodayState();
 	const date = param === TODAY_PARAM ? today : param;
 
 	if (!date || !isCalendarDate(date)) {
@@ -65,146 +100,349 @@ export function DayScreen() {
 	// 2.14.0: only the next PREVIEW_DAYS can be opened (a deep link or an
 	// old route to a later date says so instead of showing the day).
 	if (date > previewEnd(today)) return <TooFar />;
-	// Keyed by date: another day starts locked again.
-	return <DayView key={date} date={date} today={today} />;
+
+	return (
+		<DayView
+			date={date}
+			today={today}
+			onSelectDate={(next) => router.setParams({ date: next })}
+			onReturnToToday={() => {
+				returnToToday(today);
+				router.navigate("/");
+			}}
+		/>
+	);
 }
 
 /**
- * The habits possible on `date` and their completion. Today is editable; a
- * past day inside the backfill window opens read-only and can be unlocked
- * with a confirmation ("Editar este dia" in the fixed footer); older and
- * future days stay read-only (core's `getDayEditState`). The unlock is
- * this component's state only, never stored: leaving the screen or changing
- * the day locks it again, while going to the background keeps it. Today has
- * "Novo hábito" in the same fixed footer: one-handed reach, and since the
- * list scrolls above it, it never covers the last habit or its checkbox.
- * Every change shows "Desfazer" (the inverse change, through the outbox).
- * Since 2.6.0 it is also the body of the Hoje tab (`inTabs`: under the
- * status bar instead of a native header, which it must not retitle, with the
- * tab's header and week strip in `header`). Since 2.8.0 today lists the
- * overdue fixed-day habits first, with their badge (`useDayItems`).
+ * The habits possible on `date` and their completion, virtualized in a single
+ * `FlatList` (no nested ScrollView/VirtualizedList). Today is editable; a past
+ * day inside the backfill window opens read-only and unlocks with confirmation;
+ * older and future days stay read-only. Any date change locks `unlocked` and
+ * dismisses any pending undo toast.
  */
 export function DayView({
 	date,
 	today,
 	inTabs = false,
 	header,
+	earliestDate,
+	latestDate,
+	highlightedIds,
+	onSelectDate,
+	onReturnToToday,
 }: {
 	date: CalendarDate;
 	today: CalendarDate;
 	inTabs?: boolean;
 	header?: ReactNode;
+	earliestDate?: CalendarDate;
+	latestDate?: CalendarDate;
+	highlightedIds?: readonly string[];
+	onSelectDate?: (next: CalendarDate) => void;
+	onReturnToToday?: () => void;
 }) {
 	const router = useRouter();
-	const { day, view, change, dismissUndo } = useDayItems(date);
+	const insets = useSafeAreaInsets();
+	const reduced = useReducedMotion();
+	const reportFooter = useToastAnchor();
+	const footerRef = useRef<View>(null);
+	const focused = useRef(false);
+
+	const { day, view, change, dismissUndo, syncStates, rowStates } =
+		useDayItems(date);
+	const allHabits = useAllHabits();
+	const habits = useHabits();
+	const organization = useDesktopOrganization();
+	const {
+		highlightedNewHabitId,
+		setHighlightedNewHabitId,
+		returnToToday,
+	} = useTodayState();
+
+	const bounds = useMemo(() => {
+		if (earliestDate && latestDate) {
+			return { earliest: earliestDate, latest: latestDate };
+		}
+		const activeMergeStarts = activeMerges(
+			habits.data ?? [],
+			organization.data?.merges ?? []
+		).map((m) => ({ start_date: m.startDate, deleted_at: null }));
+		const range = heatmapYearRange(
+			[...(habits.data ?? []), ...activeMergeStarts],
+			today
+		);
+		return {
+			earliest: earliestDate ?? firstDayOfYear(range.first),
+			latest: latestDate ?? addDays(today, PREVIEW_DAYS),
+		};
+	}, [earliestDate, latestDate, habits.data, organization.data?.merges, today]);
+
 	const editState = getDayEditState(date, today);
-	// 2.14.0: a preview day lists what is planned, read only, from the same
-	// local day view (offline too), computed only when it is opened.
 	const preview = isPreviewDate(date, today);
 	const planned = useMemo(
 		() => (preview && day.data ? previewItems(day.data) : null),
 		[preview, day.data]
 	);
-	const [unlocked, setUnlocked] = useState(false);
+	const [unlockedFor, setUnlockedFor] = useState<CalendarDate | null>(null);
+	const unlocked = unlockedFor === date;
 	const isToday = editState === "today";
 	const editable = isDayEditable(editState, unlocked);
 	const hasHabits = (view?.items.length ?? 0) > 0;
+	const confirmedEmpty =
+		!allHabits.isPending &&
+		!allHabits.isError &&
+		(allHabits.data?.length ?? 0) === 0;
 	useHideSplashWhen(isSettled(day));
 
+	// Any date change locks past-day edit unlock (`unlockedFor !== date`) and
+	// dismisses pending undo toast.
+	useEffect(() => {
+		dismissUndo();
+	}, [date, dismissUndo]);
+
+	const measureFooter = useCallback(() => {
+		if (!focused.current) return;
+		footerRef.current?.measureInWindow((_x, y) => reportFooter(y));
+	}, [reportFooter]);
+	useFocusEffect(
+		useCallback(() => {
+			focused.current = true;
+			measureFooter();
+			return () => {
+				focused.current = false;
+				reportFooter(null);
+			};
+		}, [measureFooter, reportFooter])
+	);
+
+	const handleToggle = useCallback(
+		(habit: Habit, completed: boolean) => {
+			if (completed && habit.id === highlightedNewHabitId) {
+				setHighlightedNewHabitId(null);
+			}
+			change(habit, completed);
+		},
+		[change, highlightedNewHabitId, setHighlightedNewHabitId]
+	);
+
+	const listItems: DayItem[] = useMemo(
+		() => (planned === null && view !== null ? view.items : []),
+		[planned, view]
+	);
+
+	const { renderItem, sheets } = useDayItemsRenderer({
+		date,
+		today,
+		items: listItems,
+		disabled: !editable,
+		actions: true,
+		highlightedIds,
+		firstHabitId: isToday ? highlightedNewHabitId : null,
+		syncStates,
+		rowStates,
+		onToggle: handleToggle,
+	});
+
 	let footer: ReactNode;
-	if (isToday) footer = <NewHabitSheet today={today} />;
-	else if (editState === "past_editable" && hasHabits) {
+	if (isToday) {
+		footer = <NewHabitSheet today={today} firstHabit={confirmedEmpty} />;
+	} else if (editState === "past_editable" && hasHabits) {
 		footer = (
 			<EditDayFooter
 				date={date}
 				unlocked={unlocked}
-				onUnlock={() => setUnlocked(true)}
+				onUnlock={() => setUnlockedFor(date)}
 				onLock={() => {
 					dismissUndo();
-					setUnlocked(false);
+					setUnlockedFor(null);
 				}}
 			/>
 		);
 	}
 
-	const [weekday = "", ...rest] = formatLongDate(date).split(", ");
+	const sameYear =
+		parseCalendarDate(date).year === parseCalendarDate(today).year;
+	const headerTitle = isToday
+		? "Hoje"
+		: capitalizeFirst(weekdayName(weekdayOf(date)));
+	const headerSubtitle = isToday
+		? sameYear
+			? capitalizeFirst(formatLongDate(date))
+			: `${capitalizeFirst(formatLongDate(date))} de ${parseCalendarDate(date).year}`
+		: sameYear
+			? capitalizeFirst(formatDayMonth(date))
+			: capitalizeFirst(formatFullDate(date));
+
+	const listHeader = (
+		<View className="gap-6">
+			{header}
+			<View className="gap-1">
+				<View className="flex-row items-start justify-between gap-2">
+					<View className="flex-1 gap-0.5">
+						<DisplayText
+							accessibilityRole="header"
+							accessibilityLabel={
+								isToday ? `Hoje, ${formatFullDate(date)}` : formatFullDate(date)
+							}
+							className="text-3xl tracking-tight text-night-foreground"
+						>
+							{headerTitle}
+						</DisplayText>
+						<Text className="text-sm font-semibold text-night-muted">
+							{headerSubtitle}
+						</Text>
+					</View>
+					<View className="-mr-2 flex-row items-center">
+						<IconButton
+							icon="chevron-left"
+							label="Dia anterior"
+							disabled={!onSelectDate || date <= bounds.earliest}
+							onPress={() => onSelectDate?.(addDays(date, -1))}
+						/>
+						<IconButton
+							icon="chevron-right"
+							label="Próximo dia"
+							disabled={!onSelectDate || date >= bounds.latest}
+							onPress={() => onSelectDate?.(addDays(date, 1))}
+						/>
+					</View>
+				</View>
+				{!isToday ? (
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="Voltar para hoje"
+						onPress={() => {
+							if (onReturnToToday) {
+								onReturnToToday();
+							} else {
+								returnToToday(today);
+								router.navigate("/");
+							}
+						}}
+						className="min-h-touch self-start justify-center active:opacity-70"
+					>
+						<Text className="text-sm font-semibold text-night-accent-text">
+							Voltar para hoje
+						</Text>
+					</Pressable>
+				) : null}
+			</View>
+
+			{/* Changing the day fades the day status / list header in (150 ms). */}
+			<Animated.View
+				key={date}
+				entering={reduced ? undefined : DAY_ENTER}
+				style={{ gap: 24, marginBottom: listItems.length > 0 ? 24 : 0 }}
+			>
+				{day.data === undefined ? (
+					day.isPending && day.fetchStatus === "paused" ? (
+						<OfflineState />
+					) : day.error ? (
+						<ErrorState
+							error={day.error}
+							onRetry={() => void day.refetch()}
+						/>
+					) : (
+						<LoadingState label="Carregando o dia…" />
+					)
+				) : planned !== null ? (
+					<PreviewContent items={planned} date={date} today={today} />
+				) : view === null ? null : view.items.length === 0 && isToday ? (
+					<TodayEmptyState
+						confirmedEmpty={confirmedEmpty}
+						habitsLoading={allHabits.isPending && allHabits.data === undefined}
+						habitsError={allHabits.isError && !allHabits.data ? allHabits.error : null}
+						onRetryHabits={() => void allHabits.refetch()}
+					/>
+				) : view.items.length === 0 ? (
+					<EmptyState
+						title="Nenhum hábito para este dia"
+						description="Hábitos aparecem nos dias em que se repetem."
+						action={
+							<Button
+								variant="outline"
+								label="Gerenciar hábitos"
+								onPress={() => router.navigate("/habits")}
+							/>
+						}
+					/>
+				) : (
+					<DaySummaryHeader
+						view={view}
+						editable={editable}
+						editState={editState}
+						unlocked={unlocked}
+					/>
+				)}
+			</Animated.View>
+		</View>
+	);
+
+	const showMovedOut = (isToday || preview) && (view?.movedOut?.length ?? 0) > 0;
+	const listFooter =
+		showMovedOut || isToday ? (
+			<View className="gap-6 pt-6">
+				{isToday || preview ? (
+					<MovedOutNotes items={view?.movedOut} today={today} />
+				) : null}
+				{isToday ? <UpcomingSection today={today} /> : null}
+			</View>
+		) : null;
 
 	return (
-		<Screen
+		<SafeAreaView
 			edges={inTabs ? ["top"] : []}
-			inTabs={inTabs}
-			onRefresh={() => void day.refetch()}
-			refreshing={day.isRefetching}
-			footer={footer}
+			style={{ flex: 1, backgroundColor: nightColors.bg }}
 		>
 			{inTabs ? null : (
 				<Stack.Screen
 					options={{ title: isToday ? "Hoje" : formatShortDate(date) }}
 				/>
 			)}
-			{header}
-			<View className="gap-1">
-				<Text className="text-sm font-semibold text-night-muted">
-					{isToday ? "Hoje" : capitalizeFirst(rest.join(", "))}
-				</Text>
-				<DisplayText
-					accessibilityRole="header"
-					accessibilityLabel={formatFullDate(date)}
-					className="text-3xl tracking-tight text-night-foreground"
+			{sheets}
+			<FlatList
+				data={listItems}
+				keyExtractor={(item) => item.habit.id}
+				renderItem={renderItem}
+				ListHeaderComponent={listHeader}
+				ListFooterComponent={listFooter}
+				keyboardShouldPersistTaps="handled"
+				contentContainerStyle={{
+					paddingHorizontal: 16,
+					paddingTop: 16,
+					paddingBottom: 40,
+				}}
+				refreshControl={
+					<RefreshControl
+						refreshing={day.isRefetching}
+						onRefresh={() => void day.refetch()}
+						colors={[nightColors.accent.DEFAULT]}
+						progressBackgroundColor={nightColors.surface.DEFAULT}
+						tintColor={nightColors.accent.text}
+					/>
+				}
+			/>
+			{footer ? (
+				<View
+					ref={footerRef}
+					onLayout={measureFooter}
+					className="border-t border-night-border bg-night-bg px-4 pt-3"
+					style={{
+						paddingBottom: (inTabs ? 0 : insets.bottom) + 12,
+					}}
 				>
-					{capitalizeFirst(weekday)}{" "}
-					<Text className="text-night-muted">{formatShortDate(date)}</Text>
-				</DisplayText>
-			</View>
-
-			{/* Changing the day (Hoje's strip) fades the new list in (150 ms). */}
-			<Animated.View entering={DAY_ENTER} style={{ gap: 24 }}>
-				<QueryState query={day} loadingLabel="Carregando o dia…">
-					{() =>
-						planned !== null ? (
-							<PreviewContent items={planned} date={date} today={today} />
-						) : view === null ? null : view.items.length === 0 && isToday ? (
-							<TodayEmptyState />
-						) : view.items.length === 0 ? (
-							<EmptyState
-								title="Nenhum hábito para este dia"
-								description="Hábitos aparecem nos dias em que se repetem."
-								action={
-									<Button
-										variant="outline"
-										label="Gerenciar hábitos"
-										onPress={() => router.navigate("/habits")}
-									/>
-								}
-							/>
-						) : (
-							<DayContent
-								date={date}
-								view={view}
-								editable={editable}
-								editState={editState}
-								unlocked={unlocked}
-								// 2.15.0: the actions menu on the Hoje tab; since 2.16.1
-								// also on days opened from the history.
-								actions
-								onToggle={(habit, completed) => change(habit, completed)}
-							/>
-						)
-					}
-				</QueryState>
-				{/* 2.16.0: occurrences postponed away (today, previews). */}
-				{isToday || preview ? (
-					<MovedOutNotes items={view?.movedOut} today={today} />
-				) : null}
-			</Animated.View>
-			{isToday ? <UpcomingSection today={today} /> : null}
-		</Screen>
+					{footer}
+				</View>
+			) : null}
+		</SafeAreaView>
 	);
 }
 
 /** A date past the preview: nothing to show, a way back. */
 function TooFar() {
 	const router = useRouter();
+	const { openExpandedHistory } = useTodayState();
 	return (
 		<Screen edges={[]}>
 			<Stack.Screen options={{ title: "Dia futuro" }} />
@@ -215,9 +453,14 @@ function TooFar() {
 					<Button
 						variant="outline"
 						label="Voltar"
-						onPress={() =>
-							router.canGoBack() ? router.back() : router.navigate("/history")
-						}
+						onPress={() => {
+							if (router.canGoBack()) {
+								router.back();
+							} else {
+								openExpandedHistory();
+								router.navigate("/");
+							}
+						}}
 					/>
 				}
 			/>
@@ -259,16 +502,38 @@ function PreviewContent({
 	);
 }
 
-/** Today without habits: points at the footer's "Novo hábito" button. */
-function TodayEmptyState() {
+/** Today without habits: differentiates empty account, empty day, and query error. */
+function TodayEmptyState({
+	confirmedEmpty,
+	habitsLoading,
+	habitsError,
+	onRetryHabits,
+}: {
+	confirmedEmpty: boolean;
+	habitsLoading: boolean;
+	habitsError: unknown;
+	onRetryHabits: () => void;
+}) {
 	const router = useRouter();
-	const habits = useHabits();
-	const hasActive = habits.data?.some((habit) => habit.archived_at === null);
 
-	return hasActive ? (
+	if (habitsLoading) {
+		return <LoadingState label="Carregando o dia…" />;
+	}
+	if (habitsError) {
+		return <ErrorState error={habitsError} onRetry={onRetryHabits} />;
+	}
+	if (confirmedEmpty) {
+		return (
+			<EmptyState
+				title="Nenhum hábito ainda"
+				description="Toque em Criar primeiro hábito, aqui embaixo, para começar hoje."
+			/>
+		);
+	}
+	return (
 		<EmptyState
 			title="Nenhum hábito para hoje"
-			description="Hábitos aparecem nos dias em que se repetem. Toque em Novo hábito, aqui embaixo, para criar outro."
+			description="Hábitos aparecem nos dias em que se repetem."
 			action={
 				<Button
 					variant="ghost"
@@ -277,30 +542,19 @@ function TodayEmptyState() {
 				/>
 			}
 		/>
-	) : (
-		<EmptyState
-			title="Nenhum hábito ainda"
-			description="Toque em Novo hábito, aqui embaixo, para criar o primeiro. Ele começa a contar hoje."
-		/>
 	);
 }
 
-function DayContent({
-	date,
+function DaySummaryHeader({
 	view,
 	editable,
 	editState,
 	unlocked,
-	actions,
-	onToggle,
 }: {
-	date: CalendarDate;
 	view: DayItems;
 	editable: boolean;
 	editState: DayEditState;
 	unlocked: boolean;
-	actions: boolean;
-	onToggle: (habit: Habit, completed: boolean) => void;
 }) {
 	const { completed, possible } = view.progress;
 	const ratio = completionRatio(completed, possible);
@@ -350,14 +604,6 @@ function DayContent({
 					</Text>
 				</View>
 			) : null}
-
-			<DayItemsList
-				date={date}
-				items={view.items}
-				disabled={!editable}
-				actions={actions}
-				onToggle={onToggle}
-			/>
 		</>
 	);
 }

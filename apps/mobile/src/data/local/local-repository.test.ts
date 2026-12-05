@@ -1,4 +1,4 @@
-import type { UserSettings } from "@habits/contracts";
+import type { Habit, UserSettings } from "@habits/contracts";
 import { uuidV7 } from "@habits/core";
 import { describe, expect, it } from "vitest";
 import { DataError } from "../errors.ts";
@@ -494,5 +494,351 @@ describe("deadline tasks (2.13.0)", () => {
 		expect((await store.readOutbox()).map((e) => e.mutation.type)).toEqual([
 			"completion.set",
 		]);
+	});
+});
+
+describe("merged tasks, insights, and recurring overdue (Phase 3)", () => {
+	const PRIMARY = "00000000-0000-7000-8000-000000000101";
+	const SOURCE = "00000000-0000-7000-8000-000000000102";
+	const ROUTINE = "00000000-0000-7000-8000-000000000103";
+	const MERGE_ID = "00000000-0000-7000-8000-000000000901";
+
+	const makeHabit = (
+		id: string,
+		name: string,
+		schedule: Habit["schedule"],
+		overrides: Partial<Habit> = {}
+	): Habit => ({
+		id,
+		name,
+		description: "",
+		schedule,
+		start_date: "2025-01-01",
+		archived_at: null,
+		sort_key: "a0",
+		created_at: Date.parse("2025-01-01T12:00:00Z"),
+		updated_at: 1,
+		deleted_at: null,
+		...overrides,
+	});
+
+	it("listHabits excludes merged sources while listAllHabits includes them", async () => {
+		const { repository, store } = setup();
+		await store.commitSyncPull({
+			cursor: "1.3",
+			changes: {
+				habits: [
+					makeHabit(PRIMARY, "Comprar café", {
+						type: "once",
+						date: "2026-10-09",
+					}),
+					makeHabit(SOURCE, "Comprar café (antigo)", {
+						type: "once",
+						date: "2026-10-05",
+					}),
+					makeHabit(ROUTINE, "Ler", EVERY_DAY),
+				],
+				completions: [],
+			},
+			organization: {
+				version: 1,
+				classifications: {},
+				merges: [
+					{
+						id: MERGE_ID,
+						primaryId: PRIMARY,
+						sourceIds: [SOURCE],
+						effectiveDate: "2026-10-08",
+						startDate: "2026-10-05",
+					},
+				],
+			},
+		});
+
+		expect((await repository.listHabits()).map((h) => h.id)).toEqual([
+			PRIMARY,
+			ROUTINE,
+		]);
+		expect((await repository.listAllHabits()).map((h) => h.id)).toEqual([
+			PRIMARY,
+			SOURCE,
+			ROUTINE,
+		]);
+		expect((await repository.getDesktopOrganization()).version).toBe(1);
+	});
+
+	it("applies mergedDay and summarizeMergedYear across day, habitId, and habitIds", async () => {
+		const { repository, store } = setup();
+		await store.commitSyncPull({
+			cursor: "1.5",
+			changes: {
+				habits: [
+					makeHabit(PRIMARY, "Dentista", {
+						type: "once",
+						date: "2026-10-09",
+					}),
+					makeHabit(SOURCE, "Dentista (setembro)", {
+						type: "once",
+						date: "2026-10-05",
+					}),
+					makeHabit(ROUTINE, "Ler", EVERY_DAY, { start_date: "2026-10-05" }),
+				],
+				completions: [
+					{
+						id: "00000000-0000-7000-8000-00000000c001",
+						habit_id: SOURCE,
+						date: "2026-10-05",
+						completed_at: 1,
+						created_at: 1,
+						updated_at: 1,
+						deleted_at: null,
+					},
+				],
+			},
+			organization: {
+				version: 1,
+				classifications: {},
+				merges: [
+					{
+						id: MERGE_ID,
+						primaryId: PRIMARY,
+						sourceIds: [SOURCE],
+						effectiveDate: "2026-10-08",
+						startDate: "2026-10-05",
+					},
+				],
+			},
+		});
+
+		// Historical date (< effectiveDate): source coalesces into primary and locks it.
+		const oct5 = await repository.getDay("2026-10-05");
+		expect(oct5.possible_habits.map((h) => h.id)).toEqual([PRIMARY, ROUTINE]);
+		expect(oct5.completed_habit_ids).toEqual([PRIMARY]);
+		expect(oct5.merged_history_ids).toEqual([PRIMARY]);
+
+		// On or after effectiveDate: source is hidden from overdue/day, primary is editable.
+		const oct9 = await repository.getDay(TODAY);
+		expect(oct9.possible_habits.map((h) => h.id)).toEqual([PRIMARY, ROUTINE]);
+		expect(oct9.merged_history_ids).toEqual([]);
+
+		// Summary filtered by primary habitId includes merged source history on 2026-10-05.
+		const primarySummary = await repository.getYearSummary(2026, {
+			habitId: PRIMARY,
+		});
+		expect(primarySummary).toEqual([
+			{ date: "2026-10-05", possible: 1, completed: 1 },
+			{ date: "2026-10-09", possible: 1, completed: 0 },
+		]);
+
+		// Summary with habitIds combines primary and routine cleanly.
+		const multiSummary = await repository.getYearSummary(2026, {
+			habitIds: [PRIMARY, ROUTINE],
+		});
+		expect(multiSummary).toContainEqual({
+			date: "2026-10-05",
+			possible: 2,
+			completed: 1,
+		});
+		expect(multiSummary).toContainEqual({
+			date: "2026-10-09",
+			possible: 2,
+			completed: 0,
+		});
+	});
+
+	it("computes insights grouped by classification and merges source history", async () => {
+		const { repository, store } = setup();
+		await store.commitSyncPull({
+			cursor: "1.6",
+			changes: {
+				habits: [
+					makeHabit(
+						PRIMARY,
+						"Revisão carro",
+						{ type: "once", date: "2026-10-05" },
+						{ start_date: "2026-10-01" }
+					),
+					makeHabit(
+						SOURCE,
+						"Revisão carro 2",
+						{ type: "once", date: "2026-09-20" },
+						{ start_date: "2026-09-01" }
+					),
+					makeHabit(ROUTINE, "Ler", EVERY_DAY, { start_date: "2026-10-01" }),
+				],
+				completions: [
+					{
+						id: "00000000-0000-7000-8000-00000000c011",
+						habit_id: SOURCE,
+						date: "2026-09-20",
+						completed_at: 1,
+						created_at: 1,
+						updated_at: 1,
+						deleted_at: null,
+					},
+					{
+						id: "00000000-0000-7000-8000-00000000c012",
+						habit_id: ROUTINE,
+						date: "2026-10-08",
+						completed_at: 1,
+						created_at: 1,
+						updated_at: 1,
+						deleted_at: null,
+					},
+				],
+			},
+			organization: {
+				version: 1,
+				classifications: {},
+				merges: [
+					{
+						id: MERGE_ID,
+						primaryId: PRIMARY,
+						sourceIds: [SOURCE],
+						effectiveDate: "2026-10-01",
+						startDate: "2026-09-20",
+					},
+				],
+			},
+		});
+
+		const insights = await repository.getInsightsSummary(TODAY, 4);
+		expect(insights.rows.map((r) => r.habit.id)).toEqual([PRIMARY, ROUTINE]);
+		expect(insights.tasks.map((r) => r.habit.id)).toEqual([PRIMARY]);
+		expect(insights.routines.map((r) => r.habit.id)).toEqual([ROUTINE]);
+		// 4 weeks ending yesterday (2026-10-08): 2026-09-11 .. 2026-10-08 includes both 2026-09-20 and 2026-10-05.
+		const primaryRow = insights.tasks[0]!;
+		expect(primaryRow.current).toEqual({
+			possible: 2,
+			completed: 1,
+			ratio: 0.5,
+		});
+		const routineRow = insights.routines[0]!;
+		expect(routineRow.current).toEqual({
+			possible: 8,
+			completed: 1,
+			ratio: 0.125,
+		});
+	});
+
+	it("supports recurringOverdueFrom for weekdays, monthly_days, and yearly habits", async () => {
+		const { repository, store } = setup();
+		const WEEKLY = "00000000-0000-7000-8000-000000000201";
+		const MONTHLY = "00000000-0000-7000-8000-000000000202";
+		const YEARLY = "00000000-0000-7000-8000-000000000203";
+		// TODAY is Friday 2026-10-09.
+		// WEEKLY: Wednesdays (3) -> last was 2026-10-07
+		// MONTHLY: day 12 -> last was 2026-09-12 (27 days ago, > 15d legacy window)
+		// YEARLY: 2026-05-10 -> 152 days ago
+		await store.commitSyncPull({
+			cursor: "1.10",
+			recurringOverdueFrom: "2026-01-01",
+			changes: {
+				habits: [
+					makeHabit(WEEKLY, "Semanal", { type: "weekdays", days: [3] }),
+					makeHabit(MONTHLY, "Mensal", { type: "monthly_days", days: [12] }),
+					makeHabit(YEARLY, "Anual", { type: "yearly", month: 5, day: 10 }),
+				],
+				completions: [
+					{
+						id: "00000000-0000-7000-8000-00000000c021",
+						habit_id: YEARLY,
+						date: "2026-05-11",
+						completed_at: 1,
+						created_at: 1,
+						updated_at: 1,
+						deleted_at: null,
+					},
+				],
+			},
+		});
+
+		// YEARLY was fulfilled on 2026-05-11 (loaded by extended readMirror),
+		// so only WEEKLY and MONTHLY show as overdue on 2026-10-09.
+		const day = await repository.getDay(TODAY);
+		expect(
+			day.overdue?.map((item) => [item.habit.id, item.since])
+		).toEqual([
+			[WEEKLY, "2026-10-07"],
+			[MONTHLY, "2026-09-12"],
+		]);
+
+		// Clamping recurringOverdueFrom to a future date ignores it (falls back to legacy 15d fixed-day window).
+		await store.commitSyncPull({
+			cursor: "1.11",
+			recurringOverdueFrom: "2026-10-20",
+			changes: { habits: [], completions: [] },
+		});
+		const legacyDay = await repository.getDay(TODAY);
+		expect(legacyDay.overdue).toEqual([]);
+	});
+
+	it("rejects completions and reschedules targeting merged source or historical primary dates", async () => {
+		const { repository, store } = setup();
+		await store.commitSyncPull({
+			cursor: "1.4",
+			changes: {
+				habits: [
+					makeHabit(PRIMARY, "Principal", {
+						type: "monthly_days",
+						days: [9],
+					}),
+					makeHabit(SOURCE, "Origem", {
+						type: "monthly_days",
+						days: [5],
+					}),
+				],
+				completions: [],
+				reschedules: [
+					{
+						id: "00000000-0000-7000-8000-000000000801",
+						habit_id: PRIMARY,
+						original_date: "2026-10-05",
+						from_date: "2026-10-05",
+						to_date: "2026-10-12",
+						sequence: 1,
+						created_at: 1,
+						updated_at: 1,
+						deleted_at: null,
+					},
+				],
+			},
+			organization: {
+				version: 1,
+				classifications: {},
+				merges: [
+					{
+						id: MERGE_ID,
+						primaryId: PRIMARY,
+						sourceIds: [SOURCE],
+						effectiveDate: "2026-10-08",
+						startDate: "2026-10-01",
+					},
+				],
+			},
+		});
+
+		await expect(
+			repository.setCompletion(SOURCE, TODAY, true)
+		).rejects.toMatchObject({ kind: "conflict" });
+		await expect(
+			repository.setCompletion(PRIMARY, "2026-10-07", true)
+		).rejects.toMatchObject({ kind: "conflict" });
+		await expect(
+			repository.rescheduleHabit(SOURCE, {
+				id: "00000000-0000-7000-8000-000000000802",
+				original_date: "2026-10-05",
+				from_date: "2026-10-05",
+				to_date: "2026-10-10",
+				sequence: 1,
+			})
+		).rejects.toMatchObject({ kind: "conflict" });
+		await expect(
+			repository.undoReschedule(
+				PRIMARY,
+				"00000000-0000-7000-8000-000000000801"
+			)
+		).rejects.toMatchObject({ kind: "conflict" });
+		expect(await store.readOutbox()).toEqual([]);
 	});
 });

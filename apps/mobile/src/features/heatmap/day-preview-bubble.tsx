@@ -2,6 +2,7 @@ import { nightColors } from "@habits/design-tokens";
 import { StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { capitalizeFirst } from "@/lib/format.ts";
+import { useReducedMotion } from "@/ui/use-reduced-motion.ts";
 
 /** Fixed width: the preview never jumps while the finger sweeps. */
 export const BUBBLE_WIDTH = 196;
@@ -35,13 +36,14 @@ export function DayPreviewBubble({
 	squareTop: number;
 	containerHeight: number;
 }) {
+	const reduced = useReducedMotion();
 	const arrowLeft = Math.min(
 		BUBBLE_WIDTH - ARROW * 2,
 		Math.max(ARROW, arrowX - left - ARROW / 2)
 	);
 	return (
 		<Animated.View
-			entering={ENTER}
+			entering={reduced ? undefined : ENTER}
 			pointerEvents="none"
 			importantForAccessibility="no-hide-descendants"
 			accessibilityElementsHidden

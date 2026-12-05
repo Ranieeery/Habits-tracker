@@ -32,3 +32,4 @@ export * from "./views.ts";
 export * from "./window.ts";
 
 export * from "./merged-history.ts";
+export * from "./organization.ts";

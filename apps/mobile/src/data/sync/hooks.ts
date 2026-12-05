@@ -1,5 +1,6 @@
 // Sync state for the UI: status indicator, initial sync gate, failures list.
 // Re-exported by `data/hooks.ts`, the only data module screens import.
+import type { Mutation } from "@habits/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 import { useServices } from "../services.ts";
@@ -29,7 +30,7 @@ export function useSyncFailures() {
 		queryFn: async () => {
 			const [entries, habits] = await Promise.all([
 				local.readOutbox(),
-				repository.listHabits(),
+				repository.listAllHabits(),
 			]);
 			return describeFailures(entries, habitNames(habits, entries));
 		},
@@ -49,6 +50,20 @@ export function useDiscardFailures() {
 	const { sync } = useServices();
 	return useMutation({
 		mutationFn: (mutationIds: string[]) => sync.discard(mutationIds),
+	});
+}
+
+/** Replaces a failed merged-source completion with a pending completion on the primary task. */
+export function useResolveMergedCompletion() {
+	const { sync } = useServices();
+	return useMutation({
+		mutationFn: ({
+			mutationId,
+			replacement,
+		}: {
+			mutationId: string;
+			replacement: Mutation;
+		}) => sync.resolveMergedCompletion(mutationId, replacement),
 	});
 }
 

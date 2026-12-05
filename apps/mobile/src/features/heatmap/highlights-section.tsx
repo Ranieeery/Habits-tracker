@@ -34,8 +34,9 @@ export function HighlightsSection({
 				weight="semibold"
 				accessibilityRole="header"
 				className="text-lg text-night-foreground"
+				style={{ fontVariant: ["tabular-nums"] }}
 			>
-				Destaques
+				{`Destaques de ${year}`}
 			</DisplayText>
 			{lines.map((line) => (
 				<Text key={line} className="text-sm text-night-muted">

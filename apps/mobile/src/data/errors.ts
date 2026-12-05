@@ -15,11 +15,19 @@ export type DataErrorKind =
 
 export class DataError extends Error {
 	readonly kind: DataErrorKind;
+	readonly code?: string;
+	readonly details?: unknown;
 
-	constructor(kind: DataErrorKind, message: string, options?: ErrorOptions) {
+	constructor(
+		kind: DataErrorKind,
+		message: string,
+		options?: ErrorOptions & { code?: string; details?: unknown }
+	) {
 		super(message, options);
 		this.name = "DataError";
 		this.kind = kind;
+		if (options?.code !== undefined) this.code = options.code;
+		if (options?.details !== undefined) this.details = options.details;
 	}
 }
 
@@ -27,6 +35,7 @@ const KIND_BY_CODE: Record<string, DataErrorKind> = {
 	unauthorized: "unauthorized",
 	validation_error: "invalid",
 	not_found: "not_found",
+	conflict: "conflict",
 	date_out_of_range: "out_of_range",
 	rate_limited: "rate_limited",
 };
@@ -39,10 +48,18 @@ export function toDataError(error: unknown): DataError {
 			error.status === 401
 				? "unauthorized"
 				: (KIND_BY_CODE[error.code] ?? "unknown");
-		return new DataError(kind, error.message, { cause: error });
+		return new DataError(kind, error.message, {
+			cause: error,
+			code: error.code,
+			details: error.details,
+		});
 	}
-	// `fetch` rejects with a TypeError when the server cannot be reached.
-	if (error instanceof TypeError) {
+	// `fetch` rejects with a TypeError when the server cannot be reached, and
+	// with an AbortError on timeout.
+	if (
+		error instanceof TypeError ||
+		(error instanceof Error && error.name === "AbortError")
+	) {
 		return new DataError("offline", "Network request failed", {
 			cause: error,
 		});
@@ -59,7 +76,7 @@ const MESSAGES: Record<DataErrorKind, string> = {
 	offline: "Sem conexão com o servidor. Verifique sua internet.",
 	invalid: "Alguns dados estão inválidos. Confira e tente de novo.",
 	not_found: "Não encontramos o que você procurava.",
-	conflict: "Só dá para apagar um hábito arquivado.",
+	conflict: "Houve um conflito com outra alteração. Tente de novo.",
 	out_of_range: "Essa data não pode mais ser alterada.",
 	rate_limited: "Muitas tentativas. Aguarde um pouco e tente de novo.",
 	unknown: "Algo deu errado. Tente de novo.",

@@ -59,7 +59,9 @@ const createRescheduleRoute = createRoute({
 		...commonErrors,
 		...dateErrors,
 		...notFoundError,
-		409: errorResponse("Limit reached or postponed elsewhere (`conflict`)"),
+		409: errorResponse(
+			"Limit reached, postponed elsewhere, or blocked by an active task merge (`conflict`)"
+		),
 	},
 });
 
@@ -76,7 +78,9 @@ const undoRoute = createRoute({
 		...commonErrors,
 		...dateErrors,
 		...notFoundError,
-		409: errorResponse("Not the last postponement (`conflict`)"),
+		409: errorResponse(
+			"Not the last postponement or blocked by an active task merge (`conflict`)"
+		),
 	},
 });
 

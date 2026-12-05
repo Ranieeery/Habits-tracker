@@ -9,10 +9,14 @@ import {
 	parseCalendarDate,
 	weekdayOf,
 } from "@habits/core";
+import type { SyncStatus } from "@/data/sync/engine.ts";
 import { formatDayMonth, formatPercent, weekdayName } from "@/lib/format.ts";
 
 /** Today and the six days before it: all inside the 30-day edit window. */
 export const STRIP_DAYS = 7;
+
+/** Sync older than 24 hours triggers the stale local data indicator. */
+export const STALE_SYNC_THRESHOLD_MS = 24 * 60 * 60_000;
 
 export interface StripDay {
 	date: CalendarDate;
@@ -21,6 +25,8 @@ export interface StripDay {
 	/** "12" */
 	dayOfMonth: string;
 	level: HeatmapLevel;
+	/** False when `possible === 0` (distinct from a 0% scheduled day). */
+	scheduled: boolean;
 	isToday: boolean;
 	/** "segunda-feira, 12 de outubro (hoje): 2 de 3 hábitos (67%)" */
 	label: string;
@@ -49,20 +55,56 @@ export function stripDays(
 		const summary = byDate.get(date);
 		const completed = summary?.completed ?? 0;
 		const possible = summary?.possible ?? 0;
+		const scheduled = possible > 0;
 		const ratio = completionRatio(completed, possible);
 		const name = weekdayName(weekdayOf(date));
 		const isToday = date === today;
-		const status =
-			possible === 0
-				? "nenhum hábito previsto"
-				: `${completed} de ${possible} hábitos (${formatPercent(ratio)})`;
+		const status = !scheduled
+			? "nenhum hábito previsto"
+			: `${completed} de ${possible} hábitos (${formatPercent(ratio)})`;
 		return {
 			date,
 			initial: name.charAt(0).toUpperCase(),
 			dayOfMonth: String(parseCalendarDate(date).day),
 			level: heatmapLevel(ratio),
+			scheduled,
 			isToday,
 			label: `${name}, ${formatDayMonth(date)}${isToday ? " (hoje)" : ""}: ${status}`,
 		};
 	});
+}
+
+/**
+ * Returns a pt-BR notice when the week strip is showing potentially stale
+ * local data (offline, sync error, incomplete initial sync, or old sync).
+ */
+export function weekStripStaleMessage(
+	status: Pick<
+		SyncStatus,
+		"state" | "error" | "initialSyncDone" | "lastSyncedAt"
+	>,
+	nowMs: number
+): string | null {
+	if (status.state === "offline") {
+		return "Sem conexão · exibindo dados locais.";
+	}
+	if (status.state === "error" || status.error !== null) {
+		return "Erro na sincronização · dados locais podem estar desatualizados.";
+	}
+	if (!status.initialSyncDone) {
+		if (
+			status.lastSyncedAt === null ||
+			nowMs - status.lastSyncedAt > STALE_SYNC_THRESHOLD_MS
+		) {
+			return "Sincronização inicial pendente · dados locais podem estar desatualizados.";
+		}
+		return "Sincronização inicial em andamento · exibindo dados locais.";
+	}
+	if (
+		status.lastSyncedAt !== null &&
+		nowMs - status.lastSyncedAt > STALE_SYNC_THRESHOLD_MS
+	) {
+		return "Dados locais não sincronizados recentemente.";
+	}
+	return null;
 }

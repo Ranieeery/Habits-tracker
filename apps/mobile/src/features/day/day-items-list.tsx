@@ -1,56 +1,87 @@
-import type { CalendarDate, Habit } from "@habits/contracts";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import {
-	type DayItem,
-	deadlineDoneLabel,
-	deadlineLabel,
-	descriptionFirstLine,
-	hasDescription,
-	overdueLabel,
-	rescheduleAvailability,
-	rescheduledLabel,
-} from "@habits/core";
-import { useState } from "react";
+import type { CalendarDate, Habit } from "@habits/contracts";
+import type { DayItem } from "@habits/core";
 import { nightColors } from "@habits/design-tokens";
-import { Text, View } from "react-native";
-import { useToday } from "@/data/today.ts";
+import { useRouter } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
+import { FlatList, Text, View } from "react-native";
+import type { DayHabitSyncState } from "@/data/hooks.ts";
 import { DescriptionSheet } from "@/features/habits/description-sheet.tsx";
-import { useHabitActionsSheet } from "./habit-actions-sheet.tsx";
+import {
+	type RescheduleContext,
+	useHabitActionsSheet,
+} from "./habit-actions-sheet.tsx";
 import { HabitRow } from "./habit-row.tsx";
+import type { RowWriteState } from "./use-completion-change.ts";
 
-/**
- * A day's rows (`useDayItems`) in one `night-surface` panel: overdue habits
- * first with their badge, then the day's habits, then (today, 2.13.0) the
- * open deadline tasks under "Com prazo", by due date, with their badge.
- * 2.15.0: with `actions`, every row opens the habit's actions sheet (one
- * per list): the Hoje tab and, since 2.16.1, days opened from the history.
- * 2.16.0: the sheet also offers "Adiar" on the rows whose occurrence lives
- * on the day shown (core's `rescheduleAvailability`), and a postponed one
- * carries "Adiado de 20/10".
- */
-export function DayItemsList({
-	date,
-	items,
-	disabled,
-	actions = false,
-	onToggle,
-}: {
+export interface DayListSharedProps {
 	date: CalendarDate;
+	today: CalendarDate;
 	items: readonly DayItem[];
 	disabled: boolean;
 	actions?: boolean;
+	highlightedIds?: readonly string[];
+	firstHabitId?: string | null;
+	syncStates?: Record<string, DayHabitSyncState>;
+	rowStates?: Record<string, RowWriteState>;
 	onToggle: (habit: Habit, completed: boolean) => void;
-}) {
+}
+
+/**
+ * Shared virtualized row renderer + sheets (`DescriptionSheet`, `HabitActionsSheet`)
+ * for a day's rows. Used both by `DayView`'s single top-level `FlatList` (no
+ * nested ScrollView/VirtualizedList) and standalone `DayItemsList`.
+ */
+export function useDayItemsRenderer({
+	date,
+	today,
+	items,
+	disabled,
+	actions = false,
+	highlightedIds,
+	firstHabitId = null,
+	syncStates,
+	rowStates,
+	onToggle,
+}: DayListSharedProps) {
+	const router = useRouter();
 	const [described, setDescribed] = useState<Habit | null>(null);
 	const menu = useHabitActionsSheet();
-	const today = useToday();
-	return (
-		<View className="overflow-hidden rounded-xl border border-night-border bg-night-surface">
-			<DescriptionSheet habit={described} onClose={() => setDescribed(null)} />
-			{actions ? menu.sheet : null}
-			{items.map((item, index) => (
-				<View key={item.habit.id}>
-					{item.dueDate !== null && items[index - 1]?.dueDate == null ? (
+
+	const highlightedSet = useMemo(
+		() => (highlightedIds?.length ? new Set(highlightedIds) : null),
+		[highlightedIds]
+	);
+
+	const handleShowDescription = useCallback((habit: Habit) => {
+		setDescribed(habit);
+	}, []);
+
+	const handleShowActions = useCallback(
+		(habit: Habit, origin: View | null, context: RescheduleContext) => {
+			menu.show(habit, origin, context);
+		},
+		[menu]
+	);
+
+	const handleOpenSync = useCallback(() => {
+		router.push("/sync");
+	}, [router]);
+
+	const renderItem = useCallback(
+		({ item, index }: { item: DayItem; index: number }) => {
+			const isFirst = index === 0;
+			const isLast = index === items.length - 1;
+			const showDueHeader =
+				item.dueDate !== null && items[index - 1]?.dueDate == null;
+			const rowState = rowStates?.[item.habit.id];
+			const syncState = syncStates?.[item.habit.id] ?? null;
+
+			return (
+				<View
+					className={`overflow-hidden border-x border-night-border bg-night-surface ${isFirst ? "rounded-t-xl border-t" : ""} ${isLast ? "rounded-b-xl border-b" : ""}`}
+				>
+					{showDueHeader ? (
 						<View
 							accessibilityRole="header"
 							className={`flex-row items-center gap-2 px-4 pt-4 pb-1 ${index > 0 ? "border-t border-night-border" : ""}`}
@@ -66,66 +97,81 @@ export function DayItemsList({
 						</View>
 					) : null}
 					<HabitRow
-						name={item.habit.name}
+						habit={item.habit}
+						date={date}
+						today={today}
 						checked={item.done}
 						disabled={disabled}
-						divider={
-							index > 0 &&
-							!(item.dueDate !== null && items[index - 1]?.dueDate == null)
-						}
-						overdue={
-							item.overdueSince === null
-								? null
-								: overdueLabel(
-										item.overdueSince,
-										date,
-										item.rescheduledFrom ?? null
-									)
-						}
-						moved={
-							item.rescheduledFrom !== undefined && item.overdueSince === null
-								? rescheduledLabel(item.rescheduledFrom, today)
-								: null
-						}
-						due={
-							item.dueDate === null ? null : deadlineLabel(item.dueDate, date)
-						}
-						doneOn={
-							item.completedOn === null
-								? null
-								: deadlineDoneLabel(item.completedOn, date)
-						}
-						descriptionLine={descriptionFirstLine(item.habit.description)}
-						onShowDescription={
-							hasDescription(item.habit)
-								? () => setDescribed(item.habit)
-								: undefined
-						}
-						archived={item.habit.archived_at !== null}
-						onShowActions={
-							actions
-								? (origin) =>
-										menu.show(item.habit, origin, {
-											availability: rescheduleAvailability(item.habit, {
-												date,
-												today,
-												overdue: item.overdueSince !== null,
-												done: item.done,
-												rescheduledFrom: item.rescheduledFrom ?? null,
-												count: item.rescheduleCount ?? 0,
-											}),
-											occurrence: {
-												original: item.rescheduledFrom ?? date,
-												effective: date,
-												count: item.rescheduleCount ?? 0,
-											},
-										})
-								: undefined
-						}
-						onToggle={(checked) => onToggle(item.habit, checked)}
+						divider={index > 0 && !showDueHeader}
+						overdueSince={item.overdueSince}
+						dueDate={item.dueDate}
+						completedOn={item.completedOn}
+						rescheduledFrom={item.rescheduledFrom}
+						rescheduleCount={item.rescheduleCount}
+						mergedHistory={item.mergedHistory}
+						highlighted={highlightedSet?.has(item.habit.id) ?? false}
+						firstHabit={item.habit.id === firstHabitId}
+						actionsEnabled={actions}
+						writing={rowState?.writing ?? false}
+						syncState={syncState}
+						writeError={rowState?.error ?? null}
+						retryCompleted={rowState?.retryCompleted ?? null}
+						onToggle={onToggle}
+						onShowDescription={handleShowDescription}
+						onShowActions={actions ? handleShowActions : undefined}
+						onRetry={onToggle}
+						onOpenSync={handleOpenSync}
 					/>
 				</View>
-			))}
+			);
+		},
+		[
+			actions,
+			date,
+			disabled,
+			firstHabitId,
+			handleOpenSync,
+			handleShowActions,
+			handleShowDescription,
+			highlightedSet,
+			items,
+			onToggle,
+			rowStates,
+			syncStates,
+			today,
+		]
+	);
+
+	const sheets = (
+		<>
+			<DescriptionSheet habit={described} onClose={() => setDescribed(null)} />
+			{actions ? menu.sheet : null}
+		</>
+	);
+
+	return { renderItem, sheets };
+}
+
+/**
+ * Virtualized list of a day's rows (`useDayItems`) in one `night-surface`
+ * panel: overdue habits first, then the day's habits, then open deadline
+ * tasks under "Com prazo".
+ */
+export function DayItemsList({
+	scrollEnabled = false,
+	...props
+}: DayListSharedProps & { scrollEnabled?: boolean }) {
+	const { renderItem, sheets } = useDayItemsRenderer(props);
+	return (
+		<View>
+			{sheets}
+			<FlatList
+				data={props.items as DayItem[]}
+				keyExtractor={(item) => item.habit.id}
+				renderItem={renderItem}
+				scrollEnabled={scrollEnabled}
+				removeClippedSubviews={false}
+			/>
 		</View>
 	);
 }

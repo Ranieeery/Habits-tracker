@@ -1,24 +1,32 @@
-import { DISCARD_CHANGES } from "@habits/core";
+import type { DesktopHabitClassification } from "@habits/contracts";
+import { DISCARD_CHANGES, habitClassification } from "@habits/core";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
-import { useRef } from "react";
-import { Alert, Text, View } from "react-native";
-import { errorMessage, isUnauthorized } from "@/data/errors.ts";
+import { useRef, useState } from "react";
+import { Text, View } from "react-native";
+import { DataError, errorMessage, isUnauthorized } from "@/data/errors.ts";
 import {
 	isSettled,
 	useCreateHabit,
 	useDeleteHabit,
+	useDesktopOrganization,
 	useHabits,
+	useNewId,
 	useRestoreHabit,
+	useReuseArchivedTask,
 	useScheduleOptions,
+	useSyncStatus,
+	useUndoTaskMerge,
+	useUpdateClassification,
 	useUpdateHabit,
 } from "@/data/hooks.ts";
 import { useToday, useUserTimeZone } from "@/data/today.ts";
 import { Button } from "@/ui/button.tsx";
 import { ConfirmDialog } from "@/ui/confirm-dialog.tsx";
-import { Screen } from "@/ui/screen.tsx";
+import { Screen, type ScreenScroll } from "@/ui/screen.tsx";
 import { useHideSplashWhen } from "@/ui/splash.ts";
 import { EmptyState, QueryState } from "@/ui/states.tsx";
+import { FieldError } from "@/ui/text-field.tsx";
 import { useToast } from "@/ui/toast.tsx";
 import { HabitForm } from "./habit-form.tsx";
 import { useDiscardGuard } from "./use-discard-guard.ts";
@@ -74,56 +82,111 @@ export function NewHabitScreen() {
 	const today = useToday();
 	const timeZone = useUserTimeZone();
 	const toast = useToast();
+	const newId = useNewId();
+	const [habitId] = useState(newId);
 	const create = useCreateHabit();
+	const reuse = useReuseArchivedTask();
 	const onError = useErrorToast("Não foi possível criar o hábito");
 	const exit = useLeaveGuard();
+	const scrollRef = useRef<ScreenScroll>(null);
+	const [error, setError] = useState<string>();
+	const [saveError, setSaveError] = useState<unknown>();
 
 	return (
-		<Screen edges={["bottom"]}>
+		<Screen edges={["bottom"]} scrollRef={scrollRef}>
 			{exit.confirm}
 			<HabitForm
 				today={today}
 				timeZone={timeZone}
+				allowArchivedReuse
 				submitLabel="Criar hábito"
-				pending={create.isPending}
+				pending={create.isPending || reuse.isPending}
+				error={error}
+				saveError={saveError}
+				scrollRef={scrollRef}
 				onDirtyChange={exit.onDirtyChange}
-				onSubmit={({ name, description, schedule, start_date }) =>
-					schedule &&
+				onSubmit={({
+					name,
+					description,
+					schedule,
+					start_date,
+					reuse: reuseInput,
+				}) => {
+					setError(undefined);
+					setSaveError(undefined);
+					if (reuseInput) {
+						reuse.mutate(
+							{ id: habitId, name, description, ...reuseInput },
+							{
+								onSuccess: () => {
+									toast("success", "Tarefa criada", name);
+									exit.leave();
+								},
+								onError: (failure) => {
+									setSaveError(failure);
+									if (!isUnauthorized(failure)) {
+										setError(
+											failure instanceof DataError && failure.kind === "offline"
+												? "Conecte-se à internet para reutilizar uma tarefa arquivada. Seu rascunho foi mantido."
+												: errorMessage(failure)
+										);
+									}
+								},
+							}
+						);
+						return;
+					}
+					if (!schedule) return;
 					create.mutate(
 						// Starts today or later ("Começa em"): never rewrites past days.
-						{ name, description, schedule, start_date },
+						{ id: habitId, name, description, schedule, start_date },
 						{
 							onSuccess: (habit) => {
 								toast("success", "Hábito criado", habit.name);
 								exit.leave();
 							},
-							onError,
+							onError: (failure) => {
+								setSaveError(failure);
+								onError(failure);
+							},
 						}
-					)
-				}
+					);
+				}}
 			/>
 		</Screen>
 	);
 }
+
+type EditConfirmKind = "archive" | "delete" | "undo_merge" | null;
 
 export function EditHabitScreen() {
 	const { id } = useLocalSearchParams<{ id: string }>();
 	const router = useRouter();
 	const toast = useToast();
 	const habits = useHabits();
+	const orgQuery = useDesktopOrganization();
+	const syncStatus = useSyncStatus();
 	const today = useToday();
 	const timeZone = useUserTimeZone();
 	const { reschedules } = useScheduleOptions();
 	const update = useUpdateHabit();
 	const remove = useDeleteHabit();
 	const restore = useRestoreHabit();
+	const updateClassification = useUpdateClassification();
+	const undoMerge = useUndoTaskMerge();
 	const onError = useErrorToast("Não foi possível salvar o hábito");
 	const onDeleteError = useErrorToast("Não foi possível apagar o hábito");
 	const exit = useLeaveGuard();
+	const scrollRef = useRef<ScreenScroll>(null);
+	const [orgError, setOrgError] = useState<string>();
+	const [saveError, setSaveError] = useState<unknown>();
+	const [confirmKind, setConfirmKind] = useState<EditConfirmKind>(null);
 	useHideSplashWhen(isSettled(habits));
 
+	const offline = syncStatus.state === "offline";
+
 	return (
-		<Screen edges={["bottom"]}>
+		<Screen edges={["bottom"]} scrollRef={scrollRef}>
 			{exit.confirm}
 			<QueryState query={habits}>
 				{(list) => {
@@ -143,6 +206,15 @@ export function EditHabitScreen() {
 						);
 					}
 					const archived = habit.archived_at !== null;
+					const organization = orgQuery.data;
+					const classification = organization
+						? habitClassification(habit, organization)
+						: null;
+					const merge = organization?.merges.find(
+						(m) => m.primaryId === habit.id || m.sourceIds.includes(habit.id)
+					);
+					const explicitClassification = organization?.classifications[habit.id];
+
 					const setArchived = (value: boolean) =>
 						update.mutate(
 							{ habitId: habit.id, changes: { archived: value } },
@@ -186,8 +258,82 @@ export function EditHabitScreen() {
 							onError: onDeleteError,
 						});
 
+					const classify = (value: DesktopHabitClassification | null) => {
+						setOrgError(undefined);
+						updateClassification.mutate(
+							{ habitId: habit.id, classification: value },
+							{
+								onSuccess: () =>
+									toast("success", "Classificação atualizada", habit.name),
+								onError: (failure) => {
+									if (!isUnauthorized(failure)) {
+										setOrgError(
+											failure instanceof DataError && failure.kind === "offline"
+												? "Conecte-se à internet para alterar a classificação."
+												: errorMessage(failure)
+										);
+									}
+								},
+							}
+						);
+					};
+
+					const performUndoMerge = () => {
+						if (!merge || !organization) return;
+						setOrgError(undefined);
+						undoMerge.mutate(
+							{ mergeId: merge.id, version: organization.version },
+							{
+								onSuccess: () => toast("success", "União desfeita", habit.name),
+								onError: (failure) => {
+									if (!isUnauthorized(failure)) {
+										setOrgError(
+											failure instanceof DataError && failure.kind === "offline"
+												? "Conecte-se à internet para desfazer a união."
+												: errorMessage(failure)
+										);
+									}
+								},
+							}
+						);
+					};
+
 					return (
 						<View className="gap-10">
+							<ConfirmDialog
+								visible={confirmKind !== null}
+								title={
+									confirmKind === "delete"
+										? "Apagar hábito?"
+										: confirmKind === "archive"
+											? "Arquivar hábito?"
+											: "Desfazer união?"
+								}
+								body={
+									confirmKind === "delete"
+										? `“${habit.name}” e todo o histórico dele saem do mapa e dos dias. Para manter o histórico, deixe-o arquivado.`
+										: confirmKind === "archive"
+											? `“${habit.name}” deixa de aparecer nos próximos dias. O histórico continua no mapa.`
+											: "As tarefas voltam a aparecer separadas e os índices são recalculados com os registros vigentes. Marcações posteriores continuam preservadas."
+								}
+								cancelLabel="Cancelar"
+								confirmLabel={
+									confirmKind === "delete"
+										? "Apagar"
+										: confirmKind === "archive"
+											? "Arquivar"
+											: "Desfazer união"
+								}
+								onCancel={() => setConfirmKind(null)}
+								onConfirm={() => {
+									const kind = confirmKind;
+									setConfirmKind(null);
+									if (kind === "delete") deleteHabit();
+									else if (kind === "archive") setArchived(true);
+									else if (kind === "undo_merge") performUndoMerge();
+								}}
+							/>
+
 							<HabitForm
 								initial={habit}
 								today={today}
@@ -195,8 +341,11 @@ export function EditHabitScreen() {
 								reschedules={reschedules}
 								submitLabel="Salvar"
 								pending={update.isPending}
+								saveError={saveError}
+								scrollRef={scrollRef}
 								onDirtyChange={exit.onDirtyChange}
-								onSubmit={(values) =>
+								onSubmit={(values) => {
+									setSaveError(undefined);
 									update.mutate(
 										{
 											habitId: habit.id,
@@ -211,11 +360,103 @@ export function EditHabitScreen() {
 												toast("success", "Hábito salvo", values.name);
 												exit.leave();
 											},
-											onError,
+											onError: (failure) => {
+												setSaveError(failure);
+												onError(failure);
+											},
 										}
-									)
-								}
+									);
+								}}
 							/>
+
+							{organization ? (
+								<View className="gap-3 border-t border-night-border pt-6">
+									<View className="flex-row items-center justify-between">
+										<Text className="text-sm font-semibold text-night-foreground">
+											Classificação
+										</Text>
+										{classification ? (
+											<Text className="text-xs text-night-muted">
+												{merge
+													? "Tarefa unida"
+													: classification === "task"
+														? "Tarefa"
+														: "Rotina"}
+											</Text>
+										) : null}
+									</View>
+									{merge ? (
+										<>
+											<Text className="text-sm text-night-muted">
+												Desfaça a união para alterar a classificação.
+											</Text>
+											{offline ? (
+												<Text className="text-sm text-night-muted">
+													Conecte-se à internet para desfazer a união.
+												</Text>
+											) : null}
+											<Button
+												variant="outline"
+												icon="call-split"
+												label="Desfazer união"
+												disabled={offline || undoMerge.isPending}
+												pending={undoMerge.isPending}
+												onPress={() => setConfirmKind("undo_merge")}
+											/>
+										</>
+									) : (
+										<>
+											<Text className="text-sm text-night-muted">
+												{offline
+													? "Conecte-se à internet para alterar a classificação."
+													: "A categoria organiza Insights, o filtro do mapa e o resgate. A programação do item não muda."}
+											</Text>
+											<View className="gap-2">
+												<Button
+													variant="secondary"
+													label="Definir como tarefa"
+													disabled={
+														offline ||
+														updateClassification.isPending ||
+														explicitClassification === "task"
+													}
+													pending={
+														updateClassification.isPending &&
+														updateClassification.variables?.classification ===
+															"task"
+													}
+													onPress={() => classify("task")}
+												/>
+												<Button
+													variant="secondary"
+													label="Definir como rotina"
+													disabled={
+														offline ||
+														updateClassification.isPending ||
+														explicitClassification === "routine"
+													}
+													pending={
+														updateClassification.isPending &&
+														updateClassification.variables?.classification ===
+															"routine"
+													}
+													onPress={() => classify("routine")}
+												/>
+												{explicitClassification !== undefined ? (
+													<Button
+														variant="ghost"
+														label="Usar classificação automática"
+														disabled={offline || updateClassification.isPending}
+														onPress={() => classify(null)}
+													/>
+												) : null}
+											</View>
+										</>
+									)}
+									<FieldError>{orgError}</FieldError>
+								</View>
+							) : null}
+
 							<View className="gap-3 border-t border-night-border pt-6">
 								<Text className="text-sm text-night-muted">
 									{archived
@@ -241,20 +482,7 @@ export function EditHabitScreen() {
 											icon="trash-can-outline"
 											label="Apagar hábito"
 											disabled={update.isPending || remove.isPending}
-											onPress={() =>
-												Alert.alert(
-													"Apagar hábito?",
-													`"${habit.name}" e todo o histórico dele saem do mapa e dos dias. Para manter o histórico, deixe-o arquivado.`,
-													[
-														{ text: "Cancelar", style: "cancel" },
-														{
-															text: "Apagar",
-															style: "destructive",
-															onPress: () => deleteHabit(),
-														},
-													]
-												)
-											}
+											onPress={() => setConfirmKind("delete")}
 										/>
 									</>
 								) : (
@@ -263,20 +491,7 @@ export function EditHabitScreen() {
 										icon="archive-outline"
 										label="Arquivar"
 										disabled={update.isPending}
-										onPress={() =>
-											Alert.alert(
-												"Arquivar hábito?",
-												`"${habit.name}" deixa de aparecer nos próximos dias. O histórico continua no mapa.`,
-												[
-													{ text: "Cancelar", style: "cancel" },
-													{
-														text: "Arquivar",
-														style: "destructive",
-														onPress: () => setArchived(true),
-													},
-												]
-											)
-										}
+										onPress={() => setConfirmKind("archive")}
 									/>
 								)}
 							</View>

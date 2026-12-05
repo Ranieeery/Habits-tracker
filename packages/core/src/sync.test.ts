@@ -600,3 +600,91 @@ describe("habit description (2.12.0)", () => {
 		});
 	});
 });
+
+describe("merge write conflicts in applyMutation", () => {
+	const PRIMARY_ID = uuid(2001);
+	const SOURCE_ID = uuid(2002);
+	const MERGE_ID = uuid(2099);
+	const merges = [
+		{
+			id: MERGE_ID,
+			primaryId: PRIMARY_ID,
+			sourceIds: [SOURCE_ID],
+			effectiveDate: "2026-10-08",
+			startDate: "2026-10-01",
+		},
+	];
+
+	it("rejects completion.set on active merge source and on historical primary dates", () => {
+		const primary = habit({
+			id: PRIMARY_ID,
+			schedule: { type: "once", date: "2026-10-09" },
+			start_date: "2026-10-01",
+		});
+		const source = habit({
+			id: SOURCE_ID,
+			schedule: { type: "once", date: "2026-10-05" },
+			start_date: "2026-10-01",
+		});
+		const state = syncState([source], []);
+		const ctx: ApplyContext = {
+			...server(),
+			merges,
+			liveHabitIds: new Set([PRIMARY_ID]),
+		};
+		const sourceOutcome = applyMutation(
+			state,
+			set(true, { habit_id: SOURCE_ID, date: "2026-10-09" }),
+			ctx
+		);
+		expect(sourceOutcome).toEqual({
+			status: "rejected",
+			error: {
+				code: "conflict",
+				message: "Habit was merged into another task",
+				details: {
+					reason: "merged_source",
+					merge_id: MERGE_ID,
+					primary_id: PRIMARY_ID,
+					effective_date: "2026-10-08",
+				},
+			},
+		});
+
+		const stateWithPrimary = syncState([primary, source], []);
+		expect(
+			applyMutation(
+				stateWithPrimary,
+				set(true, { habit_id: PRIMARY_ID, date: "2026-10-07" }),
+				{ ...server(), merges }
+			)
+		).toMatchObject({
+			status: "rejected",
+			error: {
+				code: "conflict",
+				details: { reason: "merged_history", merge_id: MERGE_ID },
+			},
+		});
+
+		expect(
+			applyMutation(
+				stateWithPrimary,
+				set(true, { habit_id: PRIMARY_ID, date: "2026-10-08" }),
+				{ ...server(), merges }
+			)
+		).toMatchObject({ status: "applied" });
+	});
+
+	it("allows completion on source when merge primary is soft-deleted", () => {
+		const deletedPrimary = habit({ id: PRIMARY_ID, deleted_at: T0 });
+		const source = habit({ id: SOURCE_ID });
+		const state = syncState([deletedPrimary, source], []);
+		expect(
+			applyMutation(
+				state,
+				set(true, { habit_id: SOURCE_ID, date: "2026-10-09" }),
+				{ ...server(), merges }
+			)
+		).toMatchObject({ status: "applied" });
+	});
+});

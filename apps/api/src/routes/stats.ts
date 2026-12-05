@@ -9,7 +9,6 @@ import {
 import {
 	dayView,
 	firstDayOfYear,
-	isCalendarDate,
 	lastDayOfYear,
 	overdueRange,
 	rescheduleIndex,
@@ -86,13 +85,11 @@ export const statsRoutes = router()
 		// Today also lists the overdue fixed-day habits (2.8.0), which need the
 		// completions of the last OVERDUE_DAYS: same query, wider range.
 		const isToday = date === today;
-		const rollout =
-			c.env.RECURRING_OVERDUE_FROM ??
-			(c.env.ENVIRONMENT === "development" ? "2026-12-01" : "");
+		const { recurringOverdueFrom: rollout } = c.var.config;
 		const recurringOverdueFrom =
 			isToday &&
 			overdue_policy === "recurring" &&
-			isCalendarDate(rollout) &&
+			rollout &&
 			rollout <= today
 				? rollout
 				: undefined;

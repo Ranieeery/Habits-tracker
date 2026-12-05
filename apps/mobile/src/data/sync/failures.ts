@@ -1,5 +1,5 @@
 // How a mutation the server refused is shown in the failures list (pt-BR).
-import type { ApiErrorBody, Mutation } from "@habits/contracts";
+import type { ApiErrorBody, CalendarDate, Mutation } from "@habits/contracts";
 import {
 	BACKFILL_DAYS,
 	isCalendarDate,
@@ -10,6 +10,16 @@ import { formatShortDate } from "@/lib/format.ts";
 import type { OutboxEntry } from "../local/store.ts";
 import { DEPENDENCY_FAILED_CODE } from "./engine.ts";
 
+export type FailureResolution =
+	| {
+			kind: "apply_to_primary";
+			primaryId: string;
+			primaryName: string;
+			date: CalendarDate;
+			completed: boolean;
+	  }
+	| { kind: "discard_only" };
+
 export interface FailureView {
 	mutationId: string;
 	/** What the change was: "Marcar “Ler” como feito em 09/10". */
@@ -18,6 +28,7 @@ export interface FailureView {
 	reason: string;
 	/** Other failed entries that only failed because of this one. */
 	dependents: string[];
+	resolution?: FailureResolution;
 }
 
 const REASONS: Record<string, string> = {
@@ -47,6 +58,12 @@ export function failureReason(
 			undefined,
 			typeof latest === "string" ? latest : undefined
 		);
+	}
+	if (reason === "merged_source") {
+		return "Esta tarefa foi unida a outra tarefa principal.";
+	}
+	if (reason === "merged_history") {
+		return "Datas anteriores à união não podem ser alteradas enquanto ela estiver ativa.";
 	}
 	if (code === "date_out_of_range") {
 		const earliest = earliestOf(error?.details);
@@ -112,25 +129,66 @@ export function describeMutation(
 	}
 }
 
+function failureResolution(
+	entry: OutboxEntry,
+	names: ReadonlyMap<string, string>
+): FailureResolution | undefined {
+	const details = entry.lastError?.details as
+		| {
+				reason?: unknown;
+				primary_id?: unknown;
+				effective_date?: unknown;
+		  }
+		| undefined;
+	if (details?.reason === "merged_history") {
+		return { kind: "discard_only" };
+	}
+	if (details?.reason === "merged_source") {
+		const { mutation } = entry;
+		if (
+			mutation.type === "completion.set" &&
+			typeof details.primary_id === "string" &&
+			typeof details.effective_date === "string" &&
+			isCalendarDate(details.effective_date) &&
+			mutation.date >= details.effective_date
+		) {
+			return {
+				kind: "apply_to_primary",
+				primaryId: details.primary_id,
+				primaryName: names.get(details.primary_id) ?? "tarefa principal",
+				date: mutation.date,
+				completed: mutation.completed,
+			};
+		}
+		return { kind: "discard_only" };
+	}
+	return undefined;
+}
+
 /** The failed entries, oldest first, each with what depends on it. */
 export function describeFailures(
 	entries: readonly OutboxEntry[],
 	names: ReadonlyMap<string, string>
 ): FailureView[] {
 	const failed = entries.filter((entry) => entry.state === "failed");
-	return failed.map((entry) => ({
-		mutationId: entry.mutation.mutation_id,
-		action: describeMutation(entry.mutation, names),
-		reason: failureReason(entry.lastError),
-		dependents: failed
-			.filter((other) => {
-				const details = other.lastError?.details as
-					{ mutation_id?: string } | undefined;
-				return (
-					other.lastError?.code === DEPENDENCY_FAILED_CODE &&
-					details?.mutation_id === entry.mutation.mutation_id
-				);
-			})
-			.map((other) => other.mutation.mutation_id),
-	}));
+	return failed.map((entry) => {
+		const resolution = failureResolution(entry, names);
+		return {
+			mutationId: entry.mutation.mutation_id,
+			action: describeMutation(entry.mutation, names),
+			reason: failureReason(entry.lastError),
+			dependents: failed
+				.filter((other) => {
+					const details = other.lastError?.details as
+						| { mutation_id?: string }
+						| undefined;
+					return (
+						other.lastError?.code === DEPENDENCY_FAILED_CODE &&
+						details?.mutation_id === entry.mutation.mutation_id
+					);
+				})
+				.map((other) => other.mutation.mutation_id),
+			...(resolution && { resolution }),
+		};
+	});
 }

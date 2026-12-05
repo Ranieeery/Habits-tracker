@@ -1,11 +1,15 @@
 import type {
+	ApiErrorBody,
+	CalendarDate,
 	ConfirmDesktopTaskMergeRequest,
 	DesktopOrganization,
 	DesktopTaskMergePreview,
 	DesktopTaskMergePreviewRequest,
+	Habit,
 	UpdateDesktopOrganizationRequest,
 } from "@habits/contracts";
 import {
+	findMergeWriteConflict,
 	rescheduleIndex,
 	summarizeMergedYear,
 	summarizeYear,
@@ -21,6 +25,7 @@ import {
 	syncState,
 	userSettings,
 } from "../db/schema.ts";
+import { getHabit } from "./habits.ts";
 
 const emptyOrganization: DesktopOrganization = {
 	version: 0,
@@ -42,6 +47,50 @@ function organizationQuery(db: Db, userId: string) {
 export async function readDesktopOrganization(db: Db, userId: string) {
 	const [row] = await organizationQuery(db, userId);
 	return row ?? emptyOrganization;
+}
+
+/**
+ * Checks whether writing a completion or postponement on `habit` for `dates`
+ * conflicts with an active task merge (targeting a source task or a unified
+ * historical date on its primary task). Returns a 409 `ApiErrorBody` or null.
+ */
+export async function checkHabitMergeWriteConflict(
+	db: Db,
+	userId: string,
+	habit: Habit,
+	dates: CalendarDate | readonly CalendarDate[],
+	organization?: DesktopOrganization
+): Promise<ApiErrorBody | null> {
+	const org = organization ?? (await readDesktopOrganization(db, userId));
+	if (!org.merges.length) return null;
+	const candidatePrimaryIds = new Set(
+		org.merges
+			.filter(
+				(merge) =>
+					merge.primaryId !== habit.id && merge.sourceIds.includes(habit.id)
+			)
+			.map((merge) => merge.primaryId)
+	);
+	const extraHabits: Habit[] = [];
+	for (const primaryId of candidatePrimaryIds) {
+		const primary = await getHabit(db, userId, primaryId);
+		if (primary) extraHabits.push(primary);
+	}
+	const conflict = findMergeWriteConflict(
+		habit.id,
+		dates,
+		[habit, ...extraHabits],
+		org.merges
+	);
+	if (!conflict) return null;
+	return {
+		code: "conflict",
+		message:
+			conflict.reason === "merged_source"
+				? "Habit was merged into another task"
+				: "Unified historical date cannot be edited while merge is active",
+		details: conflict,
+	};
 }
 
 function mergeIds({ primaryId, sourceIds }: DesktopTaskMergePreviewRequest) {

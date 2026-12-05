@@ -3,6 +3,7 @@
 // older clients.
 import {
 	Completion,
+	DesktopTaskMergePreview,
 	SCHEDULE_VERSION,
 	SCHEDULE_VERSION_HEADER,
 	type DayResponse,
@@ -323,6 +324,151 @@ describe("REST", () => {
 			possible: 1,
 			completed: 0,
 		});
+	});
+
+	it("returns 409 with merge details on POST and DELETE when targeting merged_source or merged_history", async () => {
+		const yesterday = "2026-10-19";
+		api.setNow(at(yesterday));
+		const primary = await createHabit(
+			alice,
+			"Consulta",
+			{ type: "once", date: yesterday },
+			yesterday
+		);
+		const source = await createHabit(
+			alice,
+			"Consulta antiga",
+			{ type: "once", date: yesterday },
+			yesterday
+		);
+		const primaryRow = await rowOf(
+			await postpone(alice, primary.id, {
+				original_date: yesterday,
+				from_date: yesterday,
+				to_date: "2026-10-25",
+			})
+		);
+		const sourceRow = await rowOf(
+			await postpone(alice, source.id, {
+				original_date: yesterday,
+				from_date: yesterday,
+				to_date: "2026-10-25",
+			})
+		);
+
+		api.setNow(at(TODAY));
+		const headers = {
+			...alice.auth(),
+			[SCHEDULE_VERSION_HEADER]: String(SCHEDULE_VERSION),
+		};
+		const previewResponse = await api.request(
+			"/v1/desktop-organization/merge-preview",
+			json(
+				{ primaryId: primary.id, sourceIds: [source.id] },
+				{ method: "POST", headers }
+			)
+		);
+		expect(previewResponse.status).toBe(200);
+		const plan = DesktopTaskMergePreview.parse(await previewResponse.json());
+		const mergeId = id();
+		expect(
+			(
+				await api.request(
+					"/v1/desktop-organization/merges",
+					json({ ...plan, id: mergeId }, { method: "POST", headers })
+				)
+			).status
+		).toBe(200);
+
+		const createSource = await postpone(alice, source.id, {
+			original_date: yesterday,
+			from_date: "2026-10-25",
+			to_date: "2026-10-27",
+			sequence: 2,
+		});
+		expect(createSource.status).toBe(409);
+		expect(await errorOf(createSource)).toEqual({
+			code: "conflict",
+			message: expect.any(String),
+			details: {
+				reason: "merged_source",
+				merge_id: mergeId,
+				primary_id: primary.id,
+				effective_date: TODAY,
+			},
+		});
+
+		const createHistory = await postpone(alice, primary.id, {
+			original_date: yesterday,
+			from_date: "2026-10-25",
+			to_date: "2026-10-27",
+			sequence: 2,
+		});
+		expect(createHistory.status).toBe(409);
+		expect(await errorOf(createHistory)).toEqual({
+			code: "conflict",
+			message: expect.any(String),
+			details: {
+				reason: "merged_history",
+				merge_id: mergeId,
+				primary_id: primary.id,
+				effective_date: TODAY,
+			},
+		});
+
+		const undoSource = await undo(alice, source.id, sourceRow.id);
+		expect(undoSource.status).toBe(409);
+		expect(await errorOf(undoSource)).toEqual({
+			code: "conflict",
+			message: expect.any(String),
+			details: {
+				reason: "merged_source",
+				merge_id: mergeId,
+				primary_id: primary.id,
+				effective_date: TODAY,
+			},
+		});
+
+		const undoHistory = await undo(alice, primary.id, primaryRow.id);
+		expect(undoHistory.status).toBe(409);
+		expect(await errorOf(undoHistory)).toEqual({
+			code: "conflict",
+			message: expect.any(String),
+			details: {
+				reason: "merged_history",
+				merge_id: mergeId,
+				primary_id: primary.id,
+				effective_date: TODAY,
+			},
+		});
+
+		// Soft-deleting the primary suspends the merge, allowing source postponements again.
+		expect(
+			(
+				await api.request(
+					`/v1/habits/${primary.id}`,
+					json({ archived: true }, { method: "PATCH", headers })
+				)
+			).status
+		).toBe(200);
+		expect(
+			(
+				await api.request(`/v1/habits/${primary.id}`, {
+					method: "DELETE",
+					headers,
+				})
+			).status
+		).toBe(200);
+		expect(
+			(
+				await postpone(alice, source.id, {
+					original_date: yesterday,
+					from_date: "2026-10-25",
+					to_date: "2026-10-27",
+					sequence: 2,
+				})
+			).status
+		).toBe(201);
 	});
 });
 

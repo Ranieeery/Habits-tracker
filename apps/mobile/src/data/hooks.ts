@@ -3,10 +3,14 @@
 // know where data comes from or whether it is synced yet.
 import type {
 	CalendarDate,
+	ConfirmDesktopTaskMergeRequest,
 	CreateHabitRequest,
 	CreateRescheduleRequest,
+	DesktopHabitClassification,
+	DesktopTaskMergePreviewRequest,
 	Habit,
 	ReschedulesResponse,
+	ReuseArchivedTaskRequest,
 	SummaryDay,
 	UpdateHabitRequest,
 } from "@habits/contracts";
@@ -28,21 +32,43 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { SessionState } from "./auth.ts";
 import {
 	type CompletionChange,
 	withCompletion,
 	withSummaryDay,
 } from "./optimistic.ts";
+import {
+	confirmTaskMergeAction,
+	daySyncStatesFromOutbox,
+	previewTaskMergeAction,
+	reuseArchivedTaskAction,
+	undoTaskMergeAction,
+	updateClassificationAction,
+} from "./organization-actions.ts";
 import { unregisterThisDevice } from "./push-registration.ts";
+import { invalidateHabitData, queryKeys } from "./query-keys.ts";
 import type { DayData } from "./repository.ts";
 import { prepareLocalData, useServices } from "./services.ts";
-import { useUserTimeZone } from "./today.ts";
+import { useSyncStatus } from "./sync/hooks.ts";
+import { useToday, useUserTimeZone } from "./today.ts";
 import { unregisterBackgroundSync } from "./sync/background.ts";
 
 export {
+	confirmTaskMergeAction,
+	type DayHabitSyncState,
+	daySyncStatesFromOutbox,
+	type OnlineOrgDeps,
+	previewTaskMergeAction,
+	reuseArchivedTaskAction,
+	undoTaskMergeAction,
+	updateClassificationAction,
+} from "./organization-actions.ts";
+export { invalidateHabitData, queryKeys } from "./query-keys.ts";
+export {
 	useDiscardFailures,
+	useResolveMergedCompletion,
 	useRetryFailures,
 	useRunBackgroundSync,
 	useSyncAndCountUnsynced,
@@ -50,31 +76,6 @@ export {
 	useSyncNow,
 	useSyncStatus,
 } from "./sync/hooks.ts";
-
-export const queryKeys = {
-	session: ["session"] as const,
-	settings: ["settings"] as const,
-	habits: ["habits"] as const,
-	days: ["day"] as const,
-	day: (date: CalendarDate) => ["day", date] as const,
-	summaries: ["summary"] as const,
-	/** Live postponed occurrences (2.16.0) and their habits' completions. */
-	reschedules: ["reschedules"] as const,
-	summary: (year: number, habitId?: string) =>
-		habitId === undefined
-			? (["summary", year] as const)
-			: (["summary", year, habitId] as const),
-};
-
-/** After a habit or completion change: lists, days and heatmaps refetch. */
-export function invalidateHabitData(queryClient: QueryClient) {
-	return Promise.all([
-		queryClient.invalidateQueries({ queryKey: queryKeys.habits }),
-		queryClient.invalidateQueries({ queryKey: queryKeys.days }),
-		queryClient.invalidateQueries({ queryKey: queryKeys.summaries }),
-		queryClient.invalidateQueries({ queryKey: queryKeys.reschedules }),
-	]);
-}
 
 /**
  * Pull-to-refresh on the home screen: the year, the habits and every cached
@@ -92,7 +93,12 @@ export function useRefreshAll() {
 			await sync.sync("manual");
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: queryKeys.summaries }),
+				queryClient.invalidateQueries({ queryKey: queryKeys.insights }),
 				queryClient.invalidateQueries({ queryKey: queryKeys.habits }),
+				queryClient.invalidateQueries({ queryKey: queryKeys.allHabits }),
+				queryClient.invalidateQueries({ queryKey: queryKeys.organization }),
+				queryClient.invalidateQueries({ queryKey: queryKeys.archivedTasks }),
+				queryClient.invalidateQueries({ queryKey: queryKeys.reschedules }),
 				queryClient.invalidateQueries({
 					queryKey: queryKeys.days,
 					refetchType: "all",
@@ -217,6 +223,31 @@ export function useHabits() {
 	return useQuery({
 		queryKey: queryKeys.habits,
 		queryFn: () => repository.listHabits(),
+	});
+}
+
+export function useAllHabits() {
+	const { repository } = useServices();
+	return useQuery({
+		queryKey: queryKeys.allHabits,
+		queryFn: () => repository.listAllHabits(),
+	});
+}
+
+export function useDesktopOrganization() {
+	const { repository } = useServices();
+	return useQuery({
+		queryKey: queryKeys.organization,
+		queryFn: () => repository.getDesktopOrganization(),
+	});
+}
+
+export function useInsights(weeks: 4 | 12) {
+	const { repository } = useServices();
+	const today = useToday();
+	return useQuery({
+		queryKey: [...queryKeys.insights, today, weeks] as const,
+		queryFn: () => repository.getInsightsSummary(today, weeks),
 	});
 }
 
@@ -428,27 +459,125 @@ export function usePrefetchDay(date: CalendarDate) {
 
 export function useYearSummary(
 	year: number,
-	{ enabled = true, habitId }: { enabled?: boolean; habitId?: string } = {}
+	{
+		enabled = true,
+		habitId,
+		habitIds,
+	}: {
+		enabled?: boolean;
+		habitId?: string;
+		habitIds?: readonly string[];
+	} = {}
 ) {
 	const { repository } = useServices();
+	const filter = habitIds ?? habitId;
 	return useQuery({
-		queryKey: queryKeys.summary(year, habitId),
-		queryFn: () => repository.getYearSummary(year, { habitId }),
+		queryKey: queryKeys.summary(year, filter),
+		queryFn: () => repository.getYearSummary(year, { habitId, habitIds }),
 		enabled,
 	});
 }
 
-/** One year summary per habit (the history's per-habit rows), in order. */
+/** One summary per habit (the history's per-habit rows), across one or more years. */
 export function useHabitYearSummaries(
-	year: number,
+	years: number | readonly number[],
 	habitIds: readonly string[]
 ) {
 	const { repository } = useServices();
+	const yearList = typeof years === "number" ? [years] : years;
 	return useQueries({
-		queries: habitIds.map((habitId) => ({
-			queryKey: queryKeys.summary(year, habitId),
-			queryFn: () => repository.getYearSummary(year, { habitId }),
-		})),
+		queries: habitIds.map((habitId) =>
+			yearList.length === 1
+				? {
+						queryKey: queryKeys.summary(yearList[0]!, habitId),
+						queryFn: () =>
+							repository.getYearSummary(yearList[0]!, { habitId }),
+					}
+				: {
+						queryKey: ["summary", [...yearList], habitId] as const,
+						queryFn: async () =>
+							(
+								await Promise.all(
+									yearList.map((year) =>
+										repository.getYearSummary(year, { habitId })
+									)
+								)
+							).flat(),
+					}
+		),
+	});
+}
+
+/** Outbox `pending` / `failed` completion states per habit for `date`. */
+export function useDaySyncStates(date: CalendarDate) {
+	const { local } = useServices();
+	const { pending, failed } = useSyncStatus();
+	const queryClient = useQueryClient();
+	useEffect(() => {
+		void queryClient.invalidateQueries({
+			queryKey: queryKeys.daySyncStates(date),
+		});
+	}, [pending, failed, date, queryClient]);
+	return useQuery({
+		queryKey: queryKeys.daySyncStates(date),
+		queryFn: async () => daySyncStatesFromOutbox(await local.readOutbox(), date),
+	});
+}
+
+// Online-only desktop organization and archived-task reuse hooks
+
+export function useUpdateClassification() {
+	const { remote, local } = useServices();
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (input: {
+			habitId: string;
+			classification: DesktopHabitClassification | null;
+		}) => updateClassificationAction({ remote, local, queryClient }, input),
+	});
+}
+
+export function usePreviewTaskMerge() {
+	const { remote, local, sync } = useServices();
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (selection: DesktopTaskMergePreviewRequest) =>
+			previewTaskMergeAction({ remote, local, sync, queryClient }, selection),
+	});
+}
+
+export function useConfirmTaskMerge() {
+	const { remote, local } = useServices();
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (request: ConfirmDesktopTaskMergeRequest) =>
+			confirmTaskMergeAction({ remote, local, queryClient }, request),
+	});
+}
+
+export function useUndoTaskMerge() {
+	const { remote, local } = useServices();
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (input: { mergeId: string; version?: number }) =>
+			undoTaskMergeAction({ remote, local, queryClient }, input),
+	});
+}
+
+export function useArchivedTasks() {
+	const { remote } = useServices();
+	return useQuery({
+		queryKey: queryKeys.archivedTasks,
+		queryFn: () => remote.listArchivedTasks(),
+	});
+}
+
+export function useReuseArchivedTask() {
+	const { remote, local, sync } = useServices();
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (body: ReuseArchivedTaskRequest) =>
+			reuseArchivedTaskAction({ remote, local, sync, queryClient }, body),
 	});
 }
 

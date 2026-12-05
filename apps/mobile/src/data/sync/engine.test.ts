@@ -17,6 +17,7 @@ import {
 	PULL_PAGE_SIZE,
 	type Timers,
 } from "./engine.ts";
+import { describeFailures, habitNames } from "./failures.ts";
 import { TransportError } from "./transport.ts";
 
 const NOW = Date.parse("2026-10-09T15:00:00Z"); // 12:00 in São Paulo
@@ -231,7 +232,7 @@ describe("sync engine", () => {
 		expect(await engine.sync("manual")).toBe("synced");
 	});
 
-	it("resumes an interrupted pull from the last page written", async () => {
+	it("accumulates multi-page pulls in memory and commits atomically on completion", async () => {
 		const server = createFakeServer(NOW);
 		const habitId = serverHabit(server);
 		for (let day = 1; day <= 5; day++) {
@@ -246,7 +247,7 @@ describe("sync engine", () => {
 			});
 		}
 		const { engine, store } = await setup({ server });
-		// Small pages: fail after the first one.
+		// Small pages: fail on the second page before has_more === false.
 		const pull = server.pull.bind(server);
 		let calls = 0;
 		server.pull = async (cursor) => {
@@ -255,13 +256,15 @@ describe("sync engine", () => {
 			return pull(cursor, 2);
 		};
 		expect(await engine.sync("launch")).toBe("offline");
-		const cursor = await store.getMeta("cursor");
-		expect(cursor).toBe("1.2");
+		// Nothing partial was published to SQLite.
+		expect(await store.getMeta("cursor")).toBeNull();
+		expect((await store.readMirror()).completions).toEqual([]);
 
 		await engine.sync("manual");
-		// The failed request never reached the server; the retry resumed at 1.2.
-		expect(calls).toBe(4);
-		expect(server.calls.pull).toEqual([null, "1.2", "1.4"]);
+		// Retries cleanly from null and commits all pages atomically at the end.
+		expect(calls).toBe(5);
+		expect(server.calls.pull).toEqual([null, null, "1.2", "1.4"]);
+		expect(await store.getMeta("cursor")).toBe("1.6");
 		const { completions } = await store.readMirror();
 		expect(completions).toHaveLength(5);
 		expect(PULL_PAGE_SIZE).toBeGreaterThan(2);
@@ -461,7 +464,7 @@ describe("sync engine", () => {
 		engine.setOnline(true);
 		server.resetNextPull();
 		await engine.sync("manual");
-		expect(server.calls.pull.slice(-2)).toEqual(["1.1", null]);
+		expect(server.calls.pull).toEqual([null, "1.1", null, "1.2"]);
 		const { completions } = await store.readMirror();
 		expect(completions.map((c) => c.habit_id)).toEqual([habitId]);
 	});
@@ -844,5 +847,341 @@ describe("postponing an occurrence (2.16.0)", () => {
 				(h) => h.id
 			)
 		).toEqual([habitId]);
+	});
+});
+
+describe("desktop organization and Phase 3 sync", () => {
+	it("operates cleanly in legacy mode when pull omits new optional fields", async () => {
+		const server = createFakeServer(NOW);
+		server.legacyMode = true;
+		const habitId = serverHabit(server, "Ler");
+		const { engine, repository, store } = await setup({ server });
+
+		expect(await engine.sync("launch")).toBe("synced");
+		expect(server.calls.organization).toBe(0);
+		expect((await repository.listHabits()).map((h) => h.id)).toEqual([habitId]);
+		expect(await store.getRecurringOverdueFrom()).toBeNull();
+	});
+
+	it("detects organization and recurring_overdue_from changes even when cursor is unchanged", async () => {
+		const server = createFakeServer(NOW);
+		const habitId = serverHabit(server, "Comprar café");
+		const { engine, store, events } = await setup({ server });
+
+		await engine.sync("launch");
+		expect(server.calls.organization).toBe(1);
+		const changedBefore = events.changed;
+
+		// Another sync with no changes does not re-fetch org or fire onDataChanged.
+		await engine.sync("manual");
+		expect(server.calls.organization).toBe(1);
+		expect(events.changed).toBe(changedBefore);
+
+		// Another device updates organization without touching facts (cursor unchanged).
+		server.organization = {
+			version: 1,
+			classifications: { [habitId]: "task" },
+			merges: [],
+		};
+		await engine.sync("manual");
+		expect(server.calls.organization).toBe(2);
+		expect(events.changed).toBe(changedBefore + 1);
+		expect(await store.getDesktopOrganization()).toEqual(server.organization);
+
+		// Rollout date changes on server without fact changes.
+		server.recurringOverdueFrom = "2026-10-01";
+		await engine.sync("manual");
+		expect(events.changed).toBe(changedBefore + 2);
+		expect(await store.getRecurringOverdueFrom()).toBe("2026-10-01");
+	});
+
+	it("marks changed = true when a pull contains only reschedules", async () => {
+		const server = createFakeServer(NOW);
+		const habitId = uuidV7(NOW, randomBytes());
+		server.write({
+			mutation_id: uuidV7(NOW, randomBytes()),
+			created_at: NOW,
+			type: "habit.create",
+			id: habitId,
+			name: "Pagar conta",
+			schedule: { type: "monthly_days", days: [9] },
+			start_date: "2026-10-01",
+		});
+		const { engine, events } = await setup({ server });
+		await engine.sync("launch");
+		const changedBefore = events.changed;
+
+		server.write({
+			mutation_id: uuidV7(NOW, randomBytes()),
+			created_at: NOW,
+			type: "reschedule.create",
+			habit_id: habitId,
+			id: uuidV7(NOW, randomBytes()),
+			original_date: TODAY,
+			from_date: TODAY,
+			to_date: "2026-10-12",
+			sequence: 1,
+			action_date: TODAY,
+		});
+		await engine.sync("manual");
+		expect(events.changed).toBe(changedBefore + 1);
+	});
+
+	it("retries pull loop when organization_version changes mid-pagination or fetchedOrg is newer", async () => {
+		const server = createFakeServer(NOW);
+		const habitId = serverHabit(server, "Ler");
+		server.write({
+			mutation_id: uuidV7(NOW, randomBytes()),
+			created_at: NOW,
+			type: "completion.set",
+			id: uuidV7(NOW, randomBytes()),
+			habit_id: habitId,
+			date: TODAY,
+			completed: true,
+		});
+		const { engine, store } = await setup({ server });
+
+		const realPull = server.pull.bind(server);
+		let pullCalls = 0;
+		server.pull = async (cursor) => {
+			pullCalls += 1;
+			const page = await realPull(cursor, 1);
+			// Attempt 1 (calls 1 & 2): org version bumps between page 1 and page 2.
+			if (pullCalls === 1) return { ...page, organization_version: 0 };
+			if (pullCalls === 2) return { ...page, organization_version: 1 };
+			return { ...page, organization_version: 1 };
+		};
+		server.organization = {
+			version: 1,
+			classifications: { [habitId]: "task" },
+			merges: [],
+		};
+
+		expect(await engine.sync("launch")).toBe("synced");
+		// Attempt 1 saw mismatch (0 -> 1); Attempt 2 succeeded cleanly with version 1.
+		expect(pullCalls).toBe(4);
+		expect((await store.getDesktopOrganization()).version).toBe(1);
+	});
+
+	it("retries when fetchedOrg.version > lastPage.organization_version and aborts after 3 inconsistent attempts", async () => {
+		const server = createFakeServer(NOW);
+		const habitId = serverHabit(server, "Ler");
+		const { engine, store } = await setup({ server });
+
+		// First: fetchedOrg.version (2) > page.organization_version (1) on attempt 0,
+		// then converges on attempt 1.
+		const realPull = server.pull.bind(server);
+		let attempt = 0;
+		server.pull = async (cursor, limit) => {
+			attempt += 1;
+			const page = await realPull(cursor, limit);
+			return {
+				...page,
+				organization_version: attempt === 1 ? 1 : 2,
+			};
+		};
+		server.organization = {
+			version: 2,
+			classifications: { [habitId]: "task" },
+			merges: [],
+		};
+		expect(await engine.sync("launch")).toBe("synced");
+		expect(attempt).toBe(2);
+		expect((await store.getDesktopOrganization()).version).toBe(2);
+
+		// Now simulate 3 consecutive mismatches (pull says v3, org endpoint already at v4):
+		// must abort without publishing.
+		server.pull = async (cursor, limit) => {
+			const page = await realPull(cursor, limit);
+			return { ...page, organization_version: 3 };
+		};
+		server.organization = {
+			version: 4,
+			classifications: { [habitId]: "routine" },
+			merges: [],
+		};
+		expect(await engine.sync("manual")).toBe("failed");
+		expect((await store.getDesktopOrganization()).version).toBe(2);
+	});
+
+	it("handles offline completion on merged source -> server rejects -> apply_to_primary resolution", async () => {
+		const server = createFakeServer(NOW);
+		const primaryId = uuidV7(NOW, randomBytes());
+		const sourceId = uuidV7(NOW, randomBytes());
+		server.write({
+			mutation_id: uuidV7(NOW, randomBytes()),
+			created_at: NOW,
+			type: "habit.create",
+			id: primaryId,
+			name: "Dentista",
+			schedule: { type: "once", date: TODAY },
+			start_date: "2026-10-01",
+		});
+		server.write({
+			mutation_id: uuidV7(NOW, randomBytes()),
+			created_at: NOW,
+			type: "habit.create",
+			id: sourceId,
+			name: "Dentista (antigo)",
+			schedule: { type: "once", date: "2026-10-05" },
+			start_date: "2026-10-01",
+		});
+		const { engine, repository, store, newId } = await setup({ server });
+		await engine.sync("launch");
+
+		// Device goes offline and marks source task done on TODAY (2026-10-09)
+		// and also marks primary on a historical date (2026-10-06) before merge happens on server.
+		engine.setOnline(false);
+		await repository.setCompletion(sourceId, TODAY, true);
+		await repository.setCompletion(primaryId, "2026-10-06", true);
+
+		// Meanwhile desktop merges source into primary with effectiveDate 2026-10-08.
+		server.organization = {
+			version: 1,
+			classifications: {},
+			merges: [
+				{
+					id: uuidV7(NOW, randomBytes()),
+					primaryId,
+					sourceIds: [sourceId],
+					effectiveDate: "2026-10-08",
+					startDate: "2026-10-05",
+				},
+			],
+		};
+
+		engine.setOnline(true);
+		await engine.sync("manual");
+		expect(engine.getStatus()).toMatchObject({ pending: 0, failed: 2 });
+
+		const entries = await store.readOutbox();
+		const allHabits = await repository.listAllHabits();
+		const failures = describeFailures(entries, habitNames(allHabits, entries));
+		expect(failures).toHaveLength(2);
+		expect(failures[0]?.resolution).toEqual({
+			kind: "apply_to_primary",
+			primaryId,
+			primaryName: "Dentista",
+			date: TODAY,
+			completed: true,
+		});
+		expect(failures[1]?.resolution).toEqual({ kind: "discard_only" });
+
+		// User discards the historical failure and applies the source completion to primary.
+		await engine.discard([failures[1]!.mutationId]);
+		const res = failures[0]!.resolution as Extract<
+			NonNullable<(typeof failures)[number]["resolution"]>,
+			{ kind: "apply_to_primary" }
+		>;
+		await engine.resolveMergedCompletion(failures[0]!.mutationId, {
+			mutation_id: newId(),
+			created_at: NOW,
+			type: "completion.set",
+			id: newId(),
+			habit_id: res.primaryId,
+			date: res.date,
+			completed: res.completed,
+		});
+		// Wait for the triggered manual sync to settle.
+		await engine.sync("manual");
+		expect(engine.getStatus()).toMatchObject({ pending: 0, failed: 0 });
+		expect(serverCompletion(server, primaryId, TODAY)?.deleted_at).toBeNull();
+	});
+
+	it("preserves metadata, facts, and pending outbox across feature-flag and API-rollback reversals", async () => {
+		const oct1 = Date.parse("2026-10-01T15:00:00Z");
+		const server = createFakeServer(oct1);
+		server.recurringOverdueFrom = "2026-10-01";
+		const primaryId = uuidV7(oct1, randomBytes());
+		const sourceId = uuidV7(oct1, randomBytes());
+		const weeklyId = uuidV7(oct1, randomBytes());
+		const items = [
+			{ id: primaryId, name: "Conta", schedule: { type: "once" as const, date: TODAY } },
+			{ id: sourceId, name: "Conta antiga", schedule: { type: "once" as const, date: "2026-10-05" } },
+			{ id: weeklyId, name: "Semanal", schedule: { type: "weekdays" as const, days: [2] } }, // Tue 2026-10-06
+		];
+		for (const { id, name, schedule } of items) {
+			server.write({
+				mutation_id: uuidV7(oct1, randomBytes()),
+				created_at: oct1,
+				type: "habit.create",
+				id,
+				name,
+				schedule,
+				start_date: "2026-10-01",
+			});
+		}
+		server.setNow(NOW);
+		server.organization = {
+			version: 1,
+			classifications: { [weeklyId]: "routine" },
+			merges: [
+				{
+					id: uuidV7(NOW, randomBytes()),
+					primaryId,
+					sourceIds: [sourceId],
+					effectiveDate: "2026-10-08",
+					startDate: "2026-10-05",
+				},
+			],
+		};
+
+		const store = createLocalStore(async () => openNodeDatabase());
+		const { engine, repository } = await setup({ server, store });
+		await engine.sync("launch");
+		expect(await store.getRecurringOverdueFrom()).toBe("2026-10-01");
+		expect(
+			(await repository.getDay(TODAY)).overdue?.map((i) => i.habit.id)
+		).toContain(weeklyId);
+
+		// Queue an offline mark while feature is active.
+		engine.setOnline(false);
+		await repository.setCompletion(primaryId, TODAY, true);
+
+		// Reversal A: recurring_overdue_from disabled (null) on server; sync pushes outbox without loss.
+		server.recurringOverdueFrom = null;
+		engine.setOnline(true);
+		expect(await engine.sync("manual")).toBe("synced");
+		expect(engine.getStatus()).toMatchObject({ pending: 0, failed: 0 });
+		expect(await store.getRecurringOverdueFrom()).toBeNull();
+		expect(
+			(await repository.getDay(TODAY)).overdue?.map((i) => i.habit.id) ?? []
+		).not.toContain(weeklyId);
+		expect(serverCompletion(server, primaryId, TODAY)?.deleted_at).toBeNull();
+		expect((await store.getDesktopOrganization()).merges).toHaveLength(1);
+
+		// Reversal B: older API rollback omitting snapshot metadata; pending outbox still syncs & local org/facts stay intact.
+		const realPull = server.pull.bind(server);
+		server.pull = async (cursor, limit) => {
+			const page = await realPull(cursor, limit);
+			const {
+				organization_version: _o,
+				recurring_overdue_from: _r,
+				facts_seq: _f,
+				...legacy
+			} = page;
+			return legacy;
+		};
+		engine.setOnline(false);
+		await repository.setCompletion(weeklyId, TODAY, true);
+		engine.setOnline(true);
+		expect(await engine.sync("manual")).toBe("synced");
+		expect(engine.getStatus()).toMatchObject({ pending: 0, failed: 0 });
+		expect(serverCompletion(server, weeklyId, TODAY)?.deleted_at).toBeNull();
+		expect((await store.getDesktopOrganization()).version).toBe(1);
+		expect((await repository.listHabits()).map((h) => h.id)).not.toContain(
+			sourceId
+		);
+
+		// Re-enable new API: resumes cleanly without duplicate completions.
+		server.pull = realPull;
+		server.recurringOverdueFrom = "2026-10-01";
+		expect(await engine.sync("manual")).toBe("synced");
+		expect(await store.getRecurringOverdueFrom()).toBe("2026-10-01");
+		expect(await repository.getYearSummary(2026)).toContainEqual({
+			date: TODAY,
+			possible: 2,
+			completed: 2,
+		});
 	});
 });

@@ -110,7 +110,8 @@ function organizationError(
 			return c.json(
 				errorBody(
 					"validation_error",
-					"A selected source has a completion on or after the effective date that the primary task does not have."
+					"A selected source has a completion on or after the effective date that the primary task does not have.",
+					{ reason: "unmatched_completion_after_effective" }
 				),
 				422
 			);

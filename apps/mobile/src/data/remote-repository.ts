@@ -1,12 +1,12 @@
-// `HabitsRepository` over the HTTP API, the authenticated `fetch`, and push
-// device registration. Since Phase 7 the app reads and writes habits through
-// the local repository; this one only serves settings (and push). With
-// `sync/transport.ts`, the only modules that talk to `@habits/api-client`.
+// Online-only HTTP endpoints (settings, desktop organization, task merges,
+// archived-task reuse, and push registration), plus the authenticated `fetch`.
+// With `sync/transport.ts`, the only modules that talk to `@habits/api-client`.
 import { type ApiClient, createApiClient, unwrap } from "@habits/api-client";
-import { DataError, toDataError } from "./errors.ts";
+import { DesktopOrganizationSchema } from "@habits/contracts";
+import { toDataError } from "./errors.ts";
 import type {
-	HabitsRepository,
 	NotificationsRepository,
+	RemoteRepository,
 } from "./repository.ts";
 
 /** Runs a request and turns any failure into a `DataError`. */
@@ -18,29 +18,8 @@ async function call<T>(request: () => Promise<T>): Promise<T> {
 	}
 }
 
-export function createRemoteRepository(api: ApiClient): HabitsRepository {
+export function createRemoteRepository(api: ApiClient): RemoteRepository {
 	return {
-		getReschedules: () => call(async () => unwrap(api.v1.reschedules.$get())),
-		rescheduleHabit: (habitId, request) =>
-			call(
-				async () =>
-					(
-						await unwrap(
-							api.v1.habits[":habit_id"].reschedules.$post({
-								param: { habit_id: habitId },
-								json: request,
-							})
-						)
-					).reschedule
-			),
-		undoReschedule: (habitId, rescheduleId) =>
-			call(async () => {
-				await unwrap(
-					api.v1.habits[":habit_id"].reschedules[":reschedule_id"].$delete({
-						param: { habit_id: habitId, reschedule_id: rescheduleId },
-					})
-				);
-			}),
 		getSettings: () =>
 			call(async () => (await unwrap(api.v1.settings.$get())).settings),
 		updateSettings: (changes) =>
@@ -48,82 +27,54 @@ export function createRemoteRepository(api: ApiClient): HabitsRepository {
 				async () =>
 					(await unwrap(api.v1.settings.$patch({ json: changes }))).settings
 			),
-
-		listHabits: () =>
-			call(async () => (await unwrap(api.v1.habits.$get())).habits),
-		createHabit: (input) =>
-			call(
-				async () => (await unwrap(api.v1.habits.$post({ json: input }))).habit
+		getDesktopOrganization: () =>
+			call(async () =>
+				DesktopOrganizationSchema.parse(
+					await unwrap(api.v1["desktop-organization"].$get())
+				)
 			),
-		updateHabit: (habitId, changes) =>
-			call(
-				async () =>
-					(
-						await unwrap(
-							api.v1.habits[":habit_id"].$patch({
-								param: { habit_id: habitId },
-								json: changes,
-							})
-						)
-					).habit
-			),
-		deleteHabit: (habitId) =>
-			call(
-				async () =>
-					(
-						await unwrap(
-							api.v1.habits[":habit_id"].$delete({
-								param: { habit_id: habitId },
-							})
-						)
-					).habit
-			),
-		restoreHabit: (habitId) =>
-			call(
-				async () =>
-					(
-						await unwrap(
-							api.v1.habits[":habit_id"].restore.$post({
-								param: { habit_id: habitId },
-							})
-						)
-					).habit
-			),
-
-		getDeadlineFirsts: () =>
-			call(async () => {
-				const { deadline_completions = [] } = await unwrap(
-					api.v1.habits.$get()
-				);
-				return Object.fromEntries(
-					deadline_completions.map((item) => [item.habit_id, item.date])
-				);
-			}),
-		getDay: (date) => call(() => unwrap(api.v1.day.$get({ query: { date } }))),
-		// The API has no per-habit summary; the app reads it from the device
-		// database (local repository), so a filter here is a programming error.
-		getYearSummary: (year, options) =>
-			options?.habitId
-				? Promise.reject(
-						new DataError("unknown", "Per-habit summary is local only")
+		updateDesktopOrganization: (organization) =>
+			call(async () =>
+				DesktopOrganizationSchema.parse(
+					await unwrap(
+						api.v1["desktop-organization"].$put({ json: organization })
 					)
-				: call(
-						async () =>
-							(
-								await unwrap(
-									api.v1.summary.$get({ query: { year: String(year) } })
-								)
-							).days
-					),
-		setCompletion: (habitId, date, completed) =>
-			call(async () => {
-				await unwrap(
-					api.v1.habits[":habit_id"].completions[":date"].$put({
-						param: { habit_id: habitId, date },
-						json: { completed },
+				)
+			),
+		previewTaskMerge: (selection) =>
+			call(() =>
+				unwrap(
+					api.v1["desktop-organization"]["merge-preview"].$post({
+						json: selection,
 					})
-				);
-			}),
+				)
+			),
+		confirmTaskMerge: (request) =>
+			call(async () =>
+				DesktopOrganizationSchema.parse(
+					await unwrap(
+						api.v1["desktop-organization"].merges.$post({ json: request })
+					)
+				)
+			),
+		undoTaskMerge: (mergeId, version) =>
+			call(async () =>
+				DesktopOrganizationSchema.parse(
+					await unwrap(
+						api.v1["desktop-organization"].merges[":merge_id"].$delete({
+							param: { merge_id: mergeId },
+							query: { version: String(version) },
+						})
+					)
+				)
+			),
+		listArchivedTasks: () =>
+			call(
+				async () =>
+					(await unwrap(api.v1.habits["archived-tasks"].$get())).tasks
+			),
+		reuseArchivedTask: (body) =>
+			call(() => unwrap(api.v1.habits["archived-tasks"].$post({ json: body }))),
 	};
 }
 

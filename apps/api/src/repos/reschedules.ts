@@ -21,6 +21,10 @@ import { and, eq, isNull } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { fromRescheduleRow, toRescheduleRow } from "../db/records.ts";
 import { completions, habitReschedules } from "../db/schema.ts";
+import {
+	checkHabitMergeWriteConflict,
+	readDesktopOrganization,
+} from "./desktop-organization.ts";
 
 /** The user's live postponements (one small query; never purged). */
 export async function listLiveReschedules(
@@ -109,12 +113,21 @@ export async function createReschedule(
 	today: CalendarDate,
 	now: number
 ): Promise<RescheduleWrite> {
-	const [rows, dates] = await Promise.all([
+	const [rows, dates, org] = await Promise.all([
 		habitRows(db, userId, habit.id),
 		completedDates(db, userId, habit.id),
+		readDesktopOrganization(db, userId),
 	]);
 	const existing = rows.find((row) => row.id === request.id);
 	if (existing) return { ok: true, reschedule: existing, created: false };
+	const mergeError = await checkHabitMergeWriteConflict(
+		db,
+		userId,
+		habit,
+		[request.original_date, request.from_date],
+		org
+	);
+	if (mergeError) return { ok: false, error: mergeError };
 	const problem = checkReschedule({
 		habit,
 		rows,
@@ -164,12 +177,23 @@ export async function undoRescheduleRow(
 	today: CalendarDate,
 	now: number
 ): Promise<RescheduleWrite | null> {
-	const rows = await habitRows(db, userId, habit.id);
+	const [rows, org] = await Promise.all([
+		habitRows(db, userId, habit.id),
+		readDesktopOrganization(db, userId),
+	]);
 	const row = rows.find((candidate) => candidate.id === rescheduleId);
 	if (!row) return null;
 	if (row.deleted_at !== null) {
 		return { ok: true, reschedule: row, created: false };
 	}
+	const mergeError = await checkHabitMergeWriteConflict(
+		db,
+		userId,
+		habit,
+		[row.original_date, row.from_date],
+		org
+	);
+	if (mergeError) return { ok: false, error: mergeError };
 	const problem = checkRescheduleUndo({ habit, rows, row, today });
 	if (problem) return { ok: false, error: rescheduleError(problem) };
 	const undone = undoReschedule(row, now).row;

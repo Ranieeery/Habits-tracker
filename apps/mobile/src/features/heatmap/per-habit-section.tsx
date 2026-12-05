@@ -1,4 +1,4 @@
-import type { Habit } from "@habits/contracts";
+import type { Habit, SummaryDay } from "@habits/contracts";
 import {
 	type CalendarDate,
 	overviewStats,
@@ -6,11 +6,12 @@ import {
 	recentDays,
 } from "@habits/core";
 import { nightColors } from "@habits/design-tokens";
-import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useHabitYearSummaries } from "@/data/hooks.ts";
-import { formatPercent } from "@/lib/format.ts";
+import { memo, useMemo, useState } from "react";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { useHabits, useHabitYearSummaries } from "@/data/hooks.ts";
+import { formatPercent, monthShortName } from "@/lib/format.ts";
 import { DisplayText } from "@/ui/display-text.tsx";
+import { perHabitSummaryYears } from "./insights-format.ts";
 
 const VISIBLE = 5;
 const STRIP_DAYS = 30;
@@ -27,51 +28,88 @@ export function PerHabitSection({
 	today,
 	onSelect,
 }: {
-	habits: readonly Habit[];
+	habits?: readonly Habit[];
 	today: CalendarDate;
 	onSelect: (habitId: string) => void;
 }) {
 	const [showAll, setShowAll] = useState(false);
-	const year = parseCalendarDate(today).year;
-	const summaries = useHabitYearSummaries(
-		year,
-		habits.map((habit) => habit.id)
+	const habitsQuery = useHabits();
+	const resolvedHabits = useMemo(
+		() =>
+			habits ??
+			(habitsQuery.data ?? []).filter(
+				(habit) => habit.archived_at === null && habit.deleted_at === null
+			),
+		[habits, habitsQuery.data]
 	);
-	if (habits.length === 0) return null;
-	const shown = showAll ? habits : habits.slice(0, VISIBLE);
+	const { year, month } = parseCalendarDate(today);
+	const monthLabel = monthShortName(month);
+	const years = useMemo(
+		() => perHabitSummaryYears(today, STRIP_DAYS),
+		[today]
+	);
+	const shown = useMemo(
+		() => (showAll ? resolvedHabits : resolvedHabits.slice(0, VISIBLE)),
+		[showAll, resolvedHabits]
+	);
+	const visibleIds = useMemo(
+		() => shown.map((habit) => habit.id),
+		[shown]
+	);
+	const summaries = useHabitYearSummaries(years, visibleIds);
+	const rows = useMemo(
+		() =>
+			shown.map((habit, index) => ({
+				habit,
+				days: summaries[index]?.data,
+			})),
+		[shown, summaries]
+	);
+
+	if (resolvedHabits.length === 0) return null;
 
 	return (
 		<View className="gap-3">
-			<DisplayText
-				weight="semibold"
-				accessibilityRole="header"
-				className="text-lg text-night-foreground"
-			>
-				Por hábito
-			</DisplayText>
+			<View className="flex-row flex-wrap items-baseline justify-between gap-2">
+				<DisplayText
+					weight="semibold"
+					accessibilityRole="header"
+					className="text-lg text-night-foreground"
+				>
+					Por hábito
+				</DisplayText>
+				<Text className="text-xs text-night-muted">Últimos 30 dias</Text>
+			</View>
 			<View className="overflow-hidden rounded-xl border border-night-border bg-night-surface">
-				{shown.map((habit, index) => {
-					const days = summaries[index]?.data;
-					return (
+				<FlatList
+					data={rows}
+					keyExtractor={(item) => item.habit.id}
+					scrollEnabled={false}
+					initialNumToRender={10}
+					maxToRenderPerBatch={10}
+					windowSize={5}
+					renderItem={({ item, index }) => (
 						<HabitRow
-							key={habit.id}
-							habit={habit}
-							days={days}
+							habit={item.habit}
+							days={item.days}
 							today={today}
 							year={year}
+							monthLabel={monthLabel}
 							divider={index > 0}
-							onPress={() => onSelect(habit.id)}
+							onSelect={onSelect}
 						/>
-					);
-				})}
-				{habits.length > VISIBLE ? (
+					)}
+				/>
+				{resolvedHabits.length > VISIBLE ? (
 					<Pressable
 						accessibilityRole="button"
 						onPress={() => setShowAll((all) => !all)}
 						className="min-h-touch items-center justify-center border-t border-night-border active:bg-night-surface-raised"
 					>
 						<Text className="text-sm font-semibold text-night-accent-text">
-							{showAll ? "Mostrar menos" : `Ver todos (${habits.length})`}
+							{showAll
+								? "Mostrar menos"
+								: `Ver todos (${resolvedHabits.length})`}
 						</Text>
 					</Pressable>
 				) : null}
@@ -80,37 +118,51 @@ export function PerHabitSection({
 	);
 }
 
-function HabitRow({
+const HabitRow = memo(function HabitRow({
 	habit,
 	days,
 	today,
 	year,
+	monthLabel,
 	divider,
-	onPress,
+	onSelect,
 }: {
 	habit: Habit;
-	days: Parameters<typeof recentDays>[0] | undefined;
+	days: readonly SummaryDay[] | undefined;
 	today: CalendarDate;
 	year: number;
+	monthLabel: string;
 	divider: boolean;
-	onPress: () => void;
+	onSelect: (habitId: string) => void;
 }) {
-	const stats = days ? overviewStats({ days, today, year }) : null;
-	const strip = recentDays(days ?? [], today, STRIP_DAYS);
+	const stats = useMemo(
+		() => (days ? overviewStats({ days, today, year }) : null),
+		[days, today, year]
+	);
+	const strip = useMemo(
+		() => recentDays(days ?? [], today, STRIP_DAYS),
+		[days, today]
+	);
 	const month =
 		stats && stats.month.possible > 0 ? formatPercent(stats.month.ratio) : "—";
 	const run = stats?.current_streak ?? 0;
 	const runText =
-		run === 0 ? null : `${run} ${run === 1 ? "dia seguido" : "dias seguidos"}`;
-	const monthText = month === "—" ? "Nada previsto no mês" : `${month} no mês`;
+		run === 0
+			? null
+			: `Sequência: ${run} ${run === 1 ? "dia" : "dias"}`;
+	const monthText = !days
+		? "—"
+		: month === "—"
+			? `Nada previsto em ${monthLabel}`
+			: `${month} em ${monthLabel}`;
 
 	return (
 		<Pressable
 			accessibilityRole="button"
-			accessibilityLabel={`${habit.name}: ${monthText}${runText ? `, ${runText}` : ""}`}
+			accessibilityLabel={`${habit.name}: ${!days ? "carregando" : monthText}${runText ? `, ${runText}` : ""}, últimos 30 dias`}
 			accessibilityHint="Mostra o mapa só deste hábito"
-			onPress={onPress}
-			className={`gap-2 px-4 py-3 active:bg-night-surface-raised ${divider ? "border-t border-night-border" : ""}`}
+			onPress={() => onSelect(habit.id)}
+			className={`min-h-touch gap-2 px-4 py-3 active:bg-night-surface-raised ${divider ? "border-t border-night-border" : ""}`}
 		>
 			<View className="flex-row items-baseline justify-between gap-3">
 				<Text
@@ -119,7 +171,12 @@ function HabitRow({
 				>
 					{habit.name}
 				</Text>
-				<Text className="text-xs text-night-muted">{monthText}</Text>
+				<Text
+					className="text-xs text-night-muted"
+					style={{ fontVariant: ["tabular-nums"] }}
+				>
+					{monthText}
+				</Text>
 			</View>
 			<View
 				importantForAccessibility="no-hide-descendants"
@@ -140,11 +197,16 @@ function HabitRow({
 				))}
 			</View>
 			{runText ? (
-				<Text className="text-xs text-night-subtle">{runText}</Text>
+				<Text
+					className="text-xs text-night-subtle"
+					style={{ fontVariant: ["tabular-nums"] }}
+				>
+					{runText}
+				</Text>
 			) : null}
 		</Pressable>
 	);
-}
+});
 
 const styles = StyleSheet.create({
 	strip: { flexDirection: "row", alignItems: "flex-end", gap: 2, height: 8 },

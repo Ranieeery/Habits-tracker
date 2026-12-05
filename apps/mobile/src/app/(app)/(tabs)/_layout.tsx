@@ -28,10 +28,11 @@ function tabIcon(name: IconName) {
 }
 
 /**
- * Bottom tabs, in the thumb's reach: Hoje (the daily action, opened first),
- * Histórico (the heatmap) and Hábitos, the same order as the web. Ajustes is
- * a rarely used stack screen behind the gear on each tab's header. Tabs are
- * peers: switching never slides.
+ * Bottom tabs, in the thumb's reach: Hoje (the daily action and expandable
+ * annual map, opened first), Insights and Hábitos. The legacy `history` route
+ * stays hidden (`href: null`) so deep links to `/history` still resolve to Hoje
+ * with the map expanded. Ajustes is a stack screen behind the gear on each
+ * tab's header. Tabs are peers: switching never slides.
  */
 export default function TabsLayout() {
 	// The custom icon (pill and top bar) is taller than the default bar, so
@@ -61,10 +62,10 @@ export default function TabsLayout() {
 				options={{ title: "Hoje", tabBarIcon: tabIcon("calendar-check") }}
 			/>
 			<Tabs.Screen
-				name="history"
+				name="insights"
 				options={{
-					title: "Histórico",
-					tabBarIcon: tabIcon("view-grid-outline"),
+					title: "Insights",
+					tabBarIcon: tabIcon("chart-line"),
 				}}
 			/>
 			<Tabs.Screen
@@ -72,6 +73,12 @@ export default function TabsLayout() {
 				options={{
 					title: "Hábitos",
 					tabBarIcon: tabIcon("format-list-checks"),
+				}}
+			/>
+			<Tabs.Screen
+				name="history"
+				options={{
+					href: null,
 				}}
 			/>
 		</Tabs>

@@ -1,3 +1,8 @@
+import {
+	DesktopTaskMergePreview,
+	SCHEDULE_VERSION,
+	SCHEDULE_VERSION_HEADER,
+} from "@habits/contracts";
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -388,5 +393,129 @@ describe("reminder cron", () => {
 
 		expect(report).toMatchObject({ sent: 1, failed: 1, removed: 0 });
 		expect(fake.web()).toHaveLength(0);
+	});
+
+	it("excludes active merge source habits from both morning digest and daily reminder", async () => {
+		overrides = await vapidOverrides();
+		const api = makeApi("2026-10-09T15:00:00Z", overrides);
+		const user = await createUser(api, "merge-cron@example.com");
+		const headers = {
+			...user.auth(),
+			[SCHEDULE_VERSION_HEADER]: String(SCHEDULE_VERSION),
+		};
+		expect(
+			(
+				await api.request(
+					"/v1/settings",
+					json({ reminder_time: "20:00" }, { method: "PATCH", headers })
+				)
+			).status
+		).toBe(200);
+		await addExpoDevice(api, user);
+
+		const createTask = async (name: string, date: string) => {
+			const response = await api.request(
+				"/v1/habits",
+				json(
+					{ name, schedule: { type: "once", date }, start_date: date },
+					{ method: "POST", headers }
+				)
+			);
+			expect(response.status).toBe(201);
+			return ((await response.json()) as { habit: { id: string } }).habit.id;
+		};
+		const primaryId = await createTask("Tarefa principal", "2026-10-10");
+		const sourceId = await createTask("Tarefa antiga oculta", "2026-10-10");
+
+		// Merge on 2026-10-10 so source is hidden by an active merge.
+		api.setNow("2026-10-10T11:00:00Z"); // 08:00 São Paulo
+		const previewRes = await api.request(
+			"/v1/desktop-organization/merge-preview",
+			json(
+				{ primaryId, sourceIds: [sourceId] },
+				{ method: "POST", headers }
+			)
+		);
+		expect(previewRes.status).toBe(200);
+		const plan = DesktopTaskMergePreview.parse(await previewRes.json());
+		expect(
+			(
+				await api.request(
+					"/v1/desktop-organization/merges",
+					json({ ...plan, id: crypto.randomUUID() }, { method: "POST", headers })
+				)
+			).status
+		).toBe(200);
+
+		const fake = fakePushFetch();
+		await runCron("2026-10-10T12:00:00Z", fake); // 09:00 São Paulo digest
+		await runCron("2026-10-10T23:15:00Z", fake); // 20:15 São Paulo reminder
+		const messages = fake.expoSends().flat();
+		const digest = messages.find(
+			(m) => (m.data as { kind?: string }).kind === "digest"
+		);
+		const reminder = messages.find(
+			(m) => (m.data as { kind?: string }).kind === "reminder"
+		);
+		expect(digest?.body).toContain("Tarefa principal");
+		expect(digest?.body).not.toContain("Tarefa antiga oculta");
+		expect(digest?.body).toContain("1 hábito hoje");
+		expect(reminder?.body).toBe("Você tem 1 hábito pendente hoje.");
+	});
+
+	it("applies recurringOverdueFrom to both morning digest and daily reminder", async () => {
+		overrides = {
+			...(await vapidOverrides()),
+			ENVIRONMENT: "production",
+		};
+		const api = makeApi("2026-12-01T15:00:00Z", overrides);
+		const user = await createUser(api, "recurring-cron@example.com");
+		const headers = user.auth();
+		expect(
+			(
+				await api.request(
+					"/v1/settings",
+					json({ reminder_time: "20:00" }, { method: "PATCH", headers })
+				)
+			).status
+		).toBe(200);
+		await addExpoDevice(api, user);
+
+		const created = await api.request(
+			"/v1/habits",
+			json(
+				{
+					name: "Revisão anual",
+					schedule: { type: "yearly", month: 12, day: 2 },
+					start_date: "2026-12-01",
+				},
+				{ method: "POST", headers }
+			)
+		);
+		expect(created.status).toBe(201);
+
+		// 2026-12-25 is 23 days after 2026-12-02 (outside legacy 15-day window).
+		const fakeProd = fakePushFetch();
+		await runCron("2026-12-25T12:00:00Z", fakeProd); // 09:00 digest
+		await runCron("2026-12-25T23:15:00Z", fakeProd); // 20:15 reminder
+		expect(fakeProd.expoSends()).toEqual([]);
+
+		// With RECURRING_OVERDUE_FROM configured, both digest and reminder see it as overdue.
+		overrides = {
+			...overrides,
+			RECURRING_OVERDUE_FROM: "2026-12-01",
+		};
+		const fakeRollout = fakePushFetch();
+		await runCron("2026-12-25T12:00:00Z", fakeRollout);
+		await runCron("2026-12-25T23:15:00Z", fakeRollout);
+		const messages = fakeRollout.expoSends().flat();
+		const digest = messages.find(
+			(m) => (m.data as { kind?: string }).kind === "digest"
+		);
+		const reminder = messages.find(
+			(m) => (m.data as { kind?: string }).kind === "reminder"
+		);
+		expect(digest?.body).toContain("1 atrasado: Revisão anual");
+		expect(reminder?.body).toBe("Você tem 1 hábito pendente hoje.");
 	});
 });

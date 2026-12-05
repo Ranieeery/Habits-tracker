@@ -4,19 +4,10 @@ import type {
 	Habit,
 	SummaryDay,
 } from "@habits/contracts";
+import { activeMerges } from "./organization.ts";
 import { summarizeYear, type YearSummaryOptions } from "./views.ts";
 
 type Facts = Parameters<typeof summarizeYear>[1];
-
-function activeMerges(
-	habits: readonly Habit[],
-	merges: readonly DesktopTaskMerge[]
-) {
-	const live = new Set(
-		habits.filter((h) => h.deleted_at === null).map((h) => h.id)
-	);
-	return merges.filter((m) => live.has(m.primaryId));
-}
 
 // Count original schedules first (including deadline and postponement rules).
 // Only then coalesce same-day opportunities and completions by canonical ID.

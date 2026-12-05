@@ -13,12 +13,17 @@ import type {
 	ApiErrorBody,
 	CalendarDate,
 	Completion,
+	DesktopTaskMerge,
 	ErrorCode,
 	Habit,
 	HabitReschedule,
 	Mutation,
 	UpdateHabitRequest,
 } from "@habits/contracts";
+import {
+	findMergeWriteConflict,
+	type MergeWriteConflict,
+} from "./organization.ts";
 import {
 	checkReschedule,
 	checkRescheduleUndo,
@@ -242,6 +247,10 @@ export interface ApplyContext {
 	isIdTaken?: (id: string) => boolean;
 	/** A fresh id, for a completion whose proposed id is already taken. */
 	newId: () => string;
+	/** Active account task merges, to reject writes to merged sources/history. */
+	merges?: readonly DesktopTaskMerge[];
+	/** Live habit IDs not necessarily loaded in `state.habits` (e.g. merge primaries). */
+	liveHabitIds?: ReadonlySet<string>;
 }
 
 export type ApplyOutcome =
@@ -303,6 +312,32 @@ export function habitDatesError(
 			throw new Error(`Unknown problem: ${String(unknown)}`);
 		}
 	}
+}
+
+function mergeConflictOutcome(conflict: MergeWriteConflict): ApplyOutcome {
+	return reject(
+		"conflict",
+		conflict.reason === "merged_source"
+			? "Habit was merged into another task"
+			: "Unified historical date cannot be edited while merge is active",
+		conflict
+	);
+}
+
+function checkMergeConflict(
+	state: SyncState,
+	ctx: ApplyContext,
+	habitId: string,
+	dates: CalendarDate | readonly CalendarDate[]
+): MergeWriteConflict | null {
+	if (!ctx.merges?.length) return null;
+	return findMergeWriteConflict(
+		habitId,
+		dates,
+		[...state.habits.values()],
+		ctx.merges,
+		ctx.liveHabitIds
+	);
 }
 
 function liveHabit(state: SyncState, habitId: string): Habit | null {
@@ -417,6 +452,13 @@ export function applyMutation(
 			if (!liveHabit(state, mutation.habit_id)) {
 				return reject("not_found", "Habit not found");
 			}
+			const mergeConflict = checkMergeConflict(
+				state,
+				ctx,
+				mutation.habit_id,
+				mutation.date
+			);
+			if (mergeConflict) return mergeConflictOutcome(mergeConflict);
 			if (
 				ctx.today !== undefined &&
 				!isWithinWriteWindow(mutation.date, ctx.today)
@@ -458,6 +500,11 @@ export function applyMutation(
 			}
 			const outside = actionDateError(mutation.action_date, ctx.today);
 			if (outside) return outside;
+			const mergeConflict = checkMergeConflict(state, ctx, habit.id, [
+				mutation.original_date,
+				mutation.from_date,
+			]);
+			if (mergeConflict) return mergeConflictOutcome(mergeConflict);
 			const rows = reschedulesOf(state, habit.id);
 			const problem = checkReschedule({
 				habit,
@@ -493,6 +540,11 @@ export function applyMutation(
 			if (row.deleted_at !== null) {
 				return { status: "applied", canonical_id: row.id, changed: false };
 			}
+			const mergeConflict = checkMergeConflict(state, ctx, habit.id, [
+				row.original_date,
+				row.from_date,
+			]);
+			if (mergeConflict) return mergeConflictOutcome(mergeConflict);
 			const outside = actionDateError(mutation.action_date, ctx.today);
 			if (outside) return outside;
 			const problem = checkRescheduleUndo({

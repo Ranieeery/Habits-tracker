@@ -6,6 +6,8 @@ import {
 	type ApiErrorBody,
 	type CalendarDate,
 	type Completion,
+	type DesktopOrganization,
+	DesktopOrganizationSchema,
 	type Habit,
 	type HabitReschedule,
 	type Mutation,
@@ -13,7 +15,12 @@ import {
 	type SyncChanges,
 	UserSettings,
 } from "@habits/contracts";
-import { habitDependency, remapIds } from "@habits/core";
+import {
+	addDays,
+	habitDependency,
+	isCalendarDate,
+	remapIds,
+} from "@habits/core";
 import { migrate } from "./migrations.ts";
 import type { SqlDatabase, SqlExecutor, SqlValue } from "./sql.ts";
 
@@ -46,6 +53,16 @@ export interface OutboxCounts {
 	failed: number;
 }
 
+export interface CommitSyncPullInput {
+	changes: PulledChanges;
+	cursor: string;
+	clearAppliedOutbox?: boolean;
+	organization?: DesktopOrganization;
+	recurringOverdueFrom?: CalendarDate | null;
+	snapshotSeq?: number;
+	reset?: boolean;
+}
+
 type MetaKey =
 	| "user_id"
 	| "cursor"
@@ -59,6 +76,8 @@ type MetaKey =
 	 */
 	| "mirror_version"
 	| "settings"
+	| "recurring_overdue_from"
+	| "org_synced"
 	| "lock_owner"
 	| "lock_until";
 
@@ -194,6 +213,53 @@ async function rewritePayloads(tx: SqlExecutor, entries: OutboxEntry[]) {
 	}
 }
 
+function emptyOrganization(): DesktopOrganization {
+	return { version: 0, classifications: {}, merges: [] };
+}
+
+function maxDate(a: CalendarDate, b: CalendarDate): CalendarDate {
+	return a >= b ? a : b;
+}
+
+async function currentUserIdIn(tx: SqlExecutor): Promise<string> {
+	const row = await tx.first<{ value: string }>(
+		"SELECT value FROM meta WHERE key = 'user_id'"
+	);
+	return row?.value ?? "";
+}
+
+async function writeDesktopOrganizationIn(
+	tx: SqlExecutor,
+	userId: string,
+	org: DesktopOrganization,
+	options?: { force?: boolean; snapshotSeq?: number }
+): Promise<void> {
+	const validated = DesktopOrganizationSchema.parse(org);
+	const force = options?.force === true;
+	const hasSeq = options?.snapshotSeq !== undefined;
+	const seq = options?.snapshotSeq ?? 0;
+	const guard = force
+		? ""
+		: " WHERE desktop_organization.version <= excluded.version";
+	const seqUpdate = hasSeq ? ", snapshot_seq = excluded.snapshot_seq" : "";
+	await tx.run(
+		`INSERT INTO desktop_organization (user_id, version, classifications, merges, snapshot_seq)
+		VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (user_id) DO UPDATE SET
+			version = excluded.version,
+			classifications = excluded.classifications,
+			merges = excluded.merges${seqUpdate}${guard}`,
+		[
+			userId,
+			validated.version,
+			JSON.stringify(validated.classifications),
+			JSON.stringify(validated.merges),
+			seq,
+		]
+	);
+	await setMetaIn(tx, "org_synced", "1");
+}
+
 export interface LocalStore {
 	getMeta(key: MetaKey): Promise<string | null>;
 	setMeta(key: MetaKey, value: string | null): Promise<void>;
@@ -209,13 +275,22 @@ export interface LocalStore {
 	 * The server's records: every habit, and the completions in `range`
 	 * (none for `"habits"`, all when omitted).
 	 */
-	readMirror(range?: DateRange | "habits"): Promise<Mirror>;
+	readMirror(
+		range?: DateRange | "habits",
+		options?: { recurringOverdueFrom?: CalendarDate }
+	): Promise<Mirror>;
 	/** Every outbox entry, in insertion order. */
 	readOutbox(): Promise<OutboxEntry[]>;
 	counts(): Promise<OutboxCounts>;
 
 	/** A local change: one transaction inserting the mutation. */
 	enqueue(mutation: Mutation, now: number): Promise<void>;
+	/** Atomically deletes a failed entry and inserts a replacement pending entry. */
+	replaceFailedMutation(
+		failedMutationId: string,
+		replacement: Mutation,
+		now: number
+	): Promise<void>;
 	/**
 	 * Records the server's answers: applied and duplicate entries become
 	 * `applied` (replayed until the next full pull), rejected ones `failed`;
@@ -248,8 +323,20 @@ export interface LocalStore {
 		cursor: string;
 		has_more: boolean;
 	}): Promise<void>;
+	/**
+	 * Atomically commits accumulated pull changes, cursor, optional org/rollout
+	 * metadata, and optionally clears `applied` outbox entries.
+	 */
+	commitSyncPull(input: CommitSyncPullInput): Promise<void>;
 	/** Drops the mirror and the cursor (server asked for a full pull). */
 	resetMirror(): Promise<void>;
+
+	getDesktopOrganization(): Promise<DesktopOrganization>;
+	setDesktopOrganization(
+		org: DesktopOrganization,
+		options?: { force?: boolean; snapshotSeq?: number }
+	): Promise<void>;
+	getRecurringOverdueFrom(): Promise<CalendarDate | null>;
 
 	getSettings(): Promise<UserSettings | null>;
 	setSettings(settings: UserSettings): Promise<void>;
@@ -294,6 +381,7 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 			"habits",
 			"completions",
 			"reschedules",
+			"desktop_organization",
 			"outbox",
 			"meta",
 		]) {
@@ -322,7 +410,7 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 			await (await db()).transaction(wipeWith);
 		},
 
-		async readMirror(range) {
+		async readMirror(range, options) {
 			const database = await db();
 			const habits = (
 				await database.all<HabitRow>(
@@ -333,12 +421,28 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 				`SELECT ${RESCHEDULE_COLUMNS} FROM reschedules ORDER BY habit_id, original_date, sequence`
 			);
 			if (range === "habits") return { habits, completions: [], reschedules };
-			const params: SqlValue[] = range ? [range.from, range.to] : [];
-			// Deadline tasks (2.13.0) count through their first completion,
-			// whatever the range, and a postponed occurrence (2.16.0) is
-			// fulfilled by one from its nominal date on: all of theirs come along.
+			const params: SqlValue[] = [];
+			let where = "";
+			if (range) {
+				params.push(range.from, range.to);
+				// Deadline tasks (2.13.0) count through their first completion,
+				// whatever the range, and a postponed occurrence (2.16.0) is
+				// fulfilled by one from its nominal date on: all of theirs come along.
+				where =
+					" WHERE (date BETWEEN ? AND ? OR habit_id IN (SELECT id FROM habits WHERE json_extract(schedule, '$.type') = 'deadline') OR habit_id IN (SELECT habit_id FROM reschedules WHERE deleted_at IS NULL)";
+				if (options?.recurringOverdueFrom) {
+					const recurringFrom = options.recurringOverdueFrom;
+					const monthlyMin = maxDate(recurringFrom, addDays(range.to, -32));
+					const yearlyMin = maxDate(recurringFrom, addDays(range.to, -367));
+					where +=
+						" OR (deleted_at IS NULL AND date >= ? AND date <= ? AND habit_id IN (SELECT id FROM habits WHERE deleted_at IS NULL AND archived_at IS NULL AND json_extract(schedule, '$.type') = 'monthly_days'))" +
+						" OR (deleted_at IS NULL AND date >= ? AND date <= ? AND habit_id IN (SELECT id FROM habits WHERE deleted_at IS NULL AND archived_at IS NULL AND json_extract(schedule, '$.type') = 'yearly'))";
+					params.push(monthlyMin, range.from, yearlyMin, range.from);
+				}
+				where += ")";
+			}
 			const completions = await database.all<Completion>(
-				`SELECT ${COMPLETION_COLUMNS} FROM completions${range ? " WHERE date BETWEEN ? AND ? OR habit_id IN (SELECT id FROM habits WHERE json_extract(schedule, '$.type') = 'deadline') OR habit_id IN (SELECT habit_id FROM reschedules WHERE deleted_at IS NULL)" : ""} ORDER BY date`,
+				`SELECT ${COMPLETION_COLUMNS} FROM completions${where} ORDER BY date`,
 				params
 			);
 			return { habits, completions, reschedules };
@@ -374,6 +478,32 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 					]
 				)
 			);
+		},
+		async replaceFailedMutation(failedMutationId, replacement, now) {
+			await (
+				await db()
+			).transaction(async (tx) => {
+				const existing = await tx.first<{ state: OutboxState }>(
+					"SELECT state FROM outbox WHERE mutation_id = ?",
+					[failedMutationId]
+				);
+				if (!existing || existing.state !== "failed") return;
+				await tx.run("DELETE FROM outbox WHERE mutation_id = ?", [
+					failedMutationId,
+				]);
+				await tx.run(
+					"INSERT INTO outbox (mutation_id, type, habit_id, payload, created_at) VALUES (?, ?, ?, ?, ?)",
+					[
+						replacement.mutation_id,
+						replacement.type,
+						replacement.type === "habit.create"
+							? replacement.id
+							: habitDependency(replacement),
+						JSON.stringify(replacement),
+						now,
+					]
+				);
+			});
 		},
 		async applyPushResults(sent, results) {
 			const byId = new Map(results.map((r) => [r.mutation_id, r]));
@@ -487,6 +617,42 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 				}
 			});
 		},
+		async commitSyncPull(input) {
+			await (
+				await db()
+			).transaction(async (tx) => {
+				const userId = await currentUserIdIn(tx);
+				if (input.reset) {
+					await tx.run("DELETE FROM habits");
+					await tx.run("DELETE FROM completions");
+					await tx.run("DELETE FROM reschedules");
+				}
+				await writeMirror(tx, input.changes);
+				await setMetaIn(tx, "cursor", input.cursor);
+				if (input.clearAppliedOutbox !== false) {
+					await tx.run("DELETE FROM outbox WHERE state = 'applied'");
+				}
+				if (input.recurringOverdueFrom !== undefined) {
+					await setMetaIn(
+						tx,
+						"recurring_overdue_from",
+						input.recurringOverdueFrom
+					);
+				}
+				if (input.organization !== undefined) {
+					await writeDesktopOrganizationIn(tx, userId, input.organization, {
+						...(input.snapshotSeq !== undefined && {
+							snapshotSeq: input.snapshotSeq,
+						}),
+					});
+				} else if (input.snapshotSeq !== undefined) {
+					await tx.run(
+						"UPDATE desktop_organization SET snapshot_seq = ? WHERE user_id = ?",
+						[input.snapshotSeq, userId]
+					);
+				}
+			});
+		},
 		async resetMirror() {
 			await (
 				await db()
@@ -494,8 +660,47 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 				await tx.run("DELETE FROM habits");
 				await tx.run("DELETE FROM completions");
 				await tx.run("DELETE FROM reschedules");
+				await tx.run("DELETE FROM desktop_organization");
 				await setMetaIn(tx, "cursor", null);
+				await setMetaIn(tx, "org_synced", null);
+				await setMetaIn(tx, "recurring_overdue_from", null);
 			});
+		},
+
+		async getDesktopOrganization() {
+			const database = await db();
+			const userId = await currentUserIdIn(database);
+			const row = await database.first<{
+				version: number;
+				classifications: string;
+				merges: string;
+			}>(
+				"SELECT version, classifications, merges FROM desktop_organization WHERE user_id = ?",
+				[userId]
+			);
+			if (!row) return emptyOrganization();
+			try {
+				const parsed = DesktopOrganizationSchema.safeParse({
+					version: row.version,
+					classifications: JSON.parse(row.classifications),
+					merges: JSON.parse(row.merges),
+				});
+				return parsed.success ? parsed.data : emptyOrganization();
+			} catch {
+				return emptyOrganization();
+			}
+		},
+		async setDesktopOrganization(org, options) {
+			await (
+				await db()
+			).transaction(async (tx) => {
+				const userId = await currentUserIdIn(tx);
+				await writeDesktopOrganizationIn(tx, userId, org, options);
+			});
+		},
+		async getRecurringOverdueFrom() {
+			const value = await getMeta("recurring_overdue_from");
+			return value && isCalendarDate(value) ? value : null;
 		},
 
 		async getSettings() {

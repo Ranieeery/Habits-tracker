@@ -1,5 +1,9 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import type { CalendarDate, Habit } from "@habits/contracts";
+import type {
+	CalendarDate,
+	DesktopHabitClassification,
+	Habit,
+} from "@habits/contracts";
 import {
 	ARCHIVE_NOTICE,
 	ARCHIVED_BADGE,
@@ -7,6 +11,7 @@ import {
 	DISCARD_CHANGES,
 	type HabitActionId,
 	habitActions,
+	habitClassification,
 	RESCHEDULE_UNDONE_TOAST,
 	type RescheduleAvailability,
 	rescheduledToast,
@@ -22,16 +27,21 @@ import {
 	useWindowDimensions,
 	View,
 } from "react-native";
-import { errorMessage, isUnauthorized } from "@/data/errors.ts";
+import { DataError, errorMessage, isUnauthorized } from "@/data/errors.ts";
 import {
+	useDesktopOrganization,
 	useNewId,
 	useRescheduleHabit,
 	useScheduleOptions,
+	useSyncStatus,
 	useUndoReschedule,
+	useUndoTaskMerge,
+	useUpdateClassification,
 	useUpdateHabit,
 } from "@/data/hooks.ts";
 import { useToday, useUserTimeZone } from "@/data/today.ts";
 import {
+	type HabitConfirmRequest,
 	HabitForm,
 	type HabitFormValues,
 } from "@/features/habits/habit-form.tsx";
@@ -40,6 +50,7 @@ import { BottomSheet } from "@/ui/bottom-sheet.tsx";
 import type { IconName } from "@/ui/button.tsx";
 import { ConfirmDialog } from "@/ui/confirm-dialog.tsx";
 import { PressableScale } from "@/ui/pressable-scale.tsx";
+import { FieldError } from "@/ui/text-field.tsx";
 import { useToast } from "@/ui/toast.tsx";
 import { type OccurrenceTarget, RescheduleForm } from "./reschedule-form.tsx";
 
@@ -55,19 +66,10 @@ const ICONS: Record<HabitActionId, IconName> = {
  * The habit actions menu of a day's rows (2.15.0), as one bottom sheet per
  * list, opened from a row's "more options" button or a long press. Its items
  * come from core's declarative `habitActions` (labels and order in one
- * place). "Editar hábito" swaps the sheet's content for the habits form (the
- * same Modal: never two stacked), saved through the outbox (offline too)
- * without leaving the day; a failure keeps what was typed. "Ver descrição
- * completa" opens the habit's page. "Arquivar"/"Desarquivar" are immediate,
- * with "Desfazer" for 6 s in the toast (it unarchives). The accessibility
- * focus goes to the title on opening and back to `origin` on closing.
- * 2.16.0: "Adiar" swaps the content for the postponement form
- * (`RescheduleForm`), written to the outbox like the rest (offline too), with
- * "Adiado para 27/10" and "Desfazer" in the toast; at the limit the item
- * stays, disabled, with the reason.
- * 2.16.2: while editing with unsaved changes, "Fechar", a tap outside and
- * Android back ask "Descartar alterações?" first (`useDiscardGuard`);
- * saving closes it without asking.
+ * place), followed by online-only desktop classification / undo-merge actions.
+ * "Editar hábito" swaps the sheet's content for the habits form (the same
+ * Modal: never two stacked), saved through the outbox (offline too) without
+ * leaving the day; a failure keeps what was typed.
  */
 
 /** What a row adds for "Adiar" (2.16.0). */
@@ -97,6 +99,10 @@ export function HabitActionsSheet({
 	const update = useUpdateHabit();
 	const postpone = useRescheduleHabit();
 	const undoPostpone = useUndoReschedule();
+	const orgQuery = useDesktopOrganization();
+	const updateClassification = useUpdateClassification();
+	const undoMerge = useUndoTaskMerge();
+	const syncStatus = useSyncStatus();
 	const newId = useNewId();
 	const { reschedules } = useScheduleOptions();
 	const today = useToday();
@@ -107,7 +113,13 @@ export function HabitActionsSheet({
 	);
 	const editing = mode === "edit";
 	const [error, setError] = useState<string>();
+	const [saveError, setSaveError] = useState<unknown>();
+	const [formConfirm, setFormConfirm] = useState<HabitConfirmRequest | null>(
+		null
+	);
+	const [undoConfirm, setUndoConfirm] = useState(false);
 	const titleRef = useRef<View>(null);
+	const editScrollRef = useRef<ScrollView>(null);
 
 	const wasOpen = useRef(false);
 	useEffect(() => {
@@ -124,16 +136,33 @@ export function HabitActionsSheet({
 		return () => clearTimeout(timer);
 	}, [open, origin]);
 
+	const busy =
+		update.isPending ||
+		postpone.isPending ||
+		updateClassification.isPending ||
+		undoMerge.isPending;
+
 	const close = () => {
-		if (update.isPending || postpone.isPending) return;
+		if (busy) return;
 		setMode("actions");
 		setError(undefined);
+		setSaveError(undefined);
+		setFormConfirm(null);
+		setUndoConfirm(false);
 		onClose();
 	};
 	const guard = useDiscardGuard();
 	// Only the habit form asks; the menu and "Adiar" close at once.
 	const requestClose = () => {
-		if (update.isPending || postpone.isPending) return;
+		if (busy) return;
+		if (undoConfirm) {
+			setUndoConfirm(false);
+			return;
+		}
+		if (formConfirm) {
+			setFormConfirm(null);
+			return;
+		}
 		if (editing) guard.request(close);
 		else close();
 	};
@@ -231,6 +260,8 @@ export function HabitActionsSheet({
 		switch (action) {
 			case "edit":
 				setError(undefined);
+				setSaveError(undefined);
+				setFormConfirm(null);
 				setMode("edit");
 				return;
 			case "reschedule":
@@ -251,6 +282,7 @@ export function HabitActionsSheet({
 
 	const save = (target: Habit, values: HabitFormValues) => {
 		setError(undefined);
+		setSaveError(undefined);
 		update.mutate(
 			{
 				habitId: target.id,
@@ -262,11 +294,14 @@ export function HabitActionsSheet({
 			},
 			{
 				onSuccess: () => {
+					setFormConfirm(null);
 					setMode("actions");
 					onClose();
 					toast("success", "Hábito salvo", values.name);
 				},
 				onError: (failure) => {
+					setFormConfirm(null);
+					setSaveError(failure);
 					if (!isUnauthorized(failure)) {
 						setError(
 							`Não foi possível salvar o hábito. ${errorMessage(failure)}`
@@ -277,7 +312,73 @@ export function HabitActionsSheet({
 		);
 	};
 
+	const classify = (
+		target: Habit,
+		value: DesktopHabitClassification | null
+	) => {
+		setError(undefined);
+		updateClassification.mutate(
+			{ habitId: target.id, classification: value },
+			{
+				onSuccess: () => {
+					setMode("actions");
+					onClose();
+					toast("success", "Classificação atualizada", target.name);
+				},
+				onError: (failure) => {
+					if (!isUnauthorized(failure)) {
+						setError(
+							failure instanceof DataError && failure.kind === "offline"
+								? "Conecte-se à internet para alterar a classificação."
+								: errorMessage(failure)
+						);
+					}
+				},
+			}
+		);
+	};
+
 	const target = habit;
+	const organization = orgQuery.data;
+	const offline = syncStatus.state === "offline";
+	const classification =
+		target && organization ? habitClassification(target, organization) : null;
+	const merge =
+		target && organization
+			? organization.merges.find(
+					(m) => m.primaryId === target.id || m.sourceIds.includes(target.id)
+				)
+			: undefined;
+	const explicitClassification =
+		target && organization
+			? organization.classifications[target.id]
+			: undefined;
+
+	const performUndoMerge = () => {
+		if (!target || !merge || !organization) return;
+		setUndoConfirm(false);
+		setError(undefined);
+		undoMerge.mutate(
+			{ mergeId: merge.id, version: organization.version },
+			{
+				onSuccess: () => {
+					setMode("actions");
+					onClose();
+					toast("success", "União desfeita", target.name);
+				},
+				onError: (failure) => {
+					if (!isUnauthorized(failure)) {
+						setError(
+							failure instanceof DataError && failure.kind === "offline"
+								? "Conecte-se à internet para desfazer a união."
+								: errorMessage(failure)
+						);
+					}
+				},
+			}
+		);
+	};
+
 	return (
 		<BottomSheet
 			visible={open}
@@ -291,16 +392,40 @@ export function HabitActionsSheet({
 			titleRef={titleRef}
 			onClose={requestClose}
 			overlay={
-				<ConfirmDialog
-					inline
-					visible={editing && guard.asking}
-					title={DISCARD_CHANGES.title}
-					body={DISCARD_CHANGES.body}
-					cancelLabel={DISCARD_CHANGES.keep}
-					confirmLabel={DISCARD_CHANGES.discard}
-					onCancel={guard.keep}
-					onConfirm={guard.discard}
-				/>
+				editing && guard.asking ? (
+					<ConfirmDialog
+						inline
+						visible
+						title={DISCARD_CHANGES.title}
+						body={DISCARD_CHANGES.body}
+						cancelLabel={DISCARD_CHANGES.keep}
+						confirmLabel={DISCARD_CHANGES.discard}
+						onCancel={guard.keep}
+						onConfirm={guard.discard}
+					/>
+				) : editing && formConfirm ? (
+					<ConfirmDialog
+						inline
+						visible
+						title={formConfirm.title}
+						body={formConfirm.body}
+						cancelLabel={formConfirm.cancelLabel}
+						confirmLabel={formConfirm.confirmLabel}
+						onCancel={() => setFormConfirm(null)}
+						onConfirm={formConfirm.onConfirm}
+					/>
+				) : undoConfirm ? (
+					<ConfirmDialog
+						inline
+						visible
+						title="Desfazer união?"
+						body="As tarefas voltam a aparecer separadas e os índices são recalculados com os registros vigentes. Marcações posteriores continuam preservadas."
+						cancelLabel="Cancelar"
+						confirmLabel="Desfazer união"
+						onCancel={() => setUndoConfirm(false)}
+						onConfirm={performUndoMerge}
+					/>
+				) : null
 			}
 			onShow={() => {
 				if (titleRef.current) {
@@ -334,6 +459,7 @@ export function HabitActionsSheet({
 						dos dias passados.
 					</Text>
 					<ScrollView
+						ref={editScrollRef}
 						style={{ maxHeight: height * 0.6, flexShrink: 1 }}
 						keyboardShouldPersistTaps="handled"
 					>
@@ -346,68 +472,228 @@ export function HabitActionsSheet({
 							submitLabel="Salvar"
 							pending={update.isPending}
 							error={error}
+							saveError={saveError}
+							scrollRef={editScrollRef}
+							onConfirmRequest={setFormConfirm}
 							onDirtyChange={guard.onDirtyChange}
 							onSubmit={(values) => save(target, values)}
 						/>
 					</ScrollView>
 				</>
 			) : target ? (
-				<View className="gap-1">
-					{target.archived_at !== null ? (
-						<View className="mb-2 flex-row items-center gap-1 self-start rounded-md border border-night-border-strong px-2 py-0.5">
-							<MaterialCommunityIcons
-								name="archive-outline"
-								size={14}
-								color={nightColors.muted}
-							/>
-							<Text className="text-xs font-medium text-night-muted">
-								{ARCHIVED_BADGE}
-							</Text>
-						</View>
-					) : null}
-					{habitActions(target, context?.availability, {
-						archive: context?.archive ?? true,
-					}).map((action) => (
-						<PressableScale
-							key={action.id}
-							accessibilityRole="button"
-							accessibilityLabel={action.label}
-							accessibilityHint={action.disabledReason ?? action.hint}
-							// 2.16.0: shown but unavailable, with the reason.
-							accessibilityState={{
-								disabled: action.disabledReason !== undefined,
-							}}
-							onPress={() => {
-								if (action.disabledReason === undefined) {
-									run(target, action.id);
-								}
-							}}
-							className={`-mx-2 min-h-14 flex-row items-center gap-4 rounded-lg px-3 py-2 ${action.disabledReason !== undefined ? "" : action.careful ? "active:bg-night-warning-surface" : "active:bg-night-surface-raised"}`}
-						>
-							<MaterialCommunityIcons
-								name={ICONS[action.id]}
-								size={22}
-								color={
-									action.careful
-										? nightColors.warning.DEFAULT
-										: nightColors.muted
-								}
-							/>
-							<View className="flex-1">
-								<Text
-									className={`text-base font-medium ${action.disabledReason !== undefined ? "text-night-subtle" : action.careful ? "text-night-warning" : "text-night-foreground"}`}
-								>
-									{action.label}
+				<ScrollView
+					style={{ maxHeight: height * 0.7, flexShrink: 1 }}
+					keyboardShouldPersistTaps="handled"
+				>
+					<View className="gap-1">
+						{target.archived_at !== null ? (
+							<View className="mb-2 flex-row items-center gap-1 self-start rounded-md border border-night-border-strong px-2 py-0.5">
+								<MaterialCommunityIcons
+									name="archive-outline"
+									size={14}
+									color={nightColors.muted}
+								/>
+								<Text className="text-xs font-medium text-night-muted">
+									{ARCHIVED_BADGE}
 								</Text>
-								{(action.disabledReason ?? action.hint) ? (
-									<Text className="text-sm text-night-muted">
-										{action.disabledReason ?? action.hint}
-									</Text>
-								) : null}
 							</View>
-						</PressableScale>
-					))}
-				</View>
+						) : null}
+						{habitActions(target, context?.availability, {
+							archive: context?.archive ?? true,
+						}).map((action) => (
+							<PressableScale
+								key={action.id}
+								accessibilityRole="button"
+								accessibilityLabel={action.label}
+								accessibilityHint={action.disabledReason ?? action.hint}
+								// 2.16.0: shown but unavailable, with the reason.
+								accessibilityState={{
+									disabled: action.disabledReason !== undefined,
+								}}
+								onPress={() => {
+									if (action.disabledReason === undefined) {
+										run(target, action.id);
+									}
+								}}
+								className={`-mx-2 min-h-14 flex-row items-center gap-4 rounded-lg px-3 py-2 ${action.disabledReason !== undefined ? "" : action.careful ? "active:bg-night-warning-surface" : "active:bg-night-surface-raised"}`}
+							>
+								<MaterialCommunityIcons
+									name={ICONS[action.id]}
+									size={22}
+									color={
+										action.careful
+											? nightColors.warning.DEFAULT
+											: nightColors.muted
+									}
+								/>
+								<View className="flex-1">
+									<Text
+										className={`text-base font-medium ${action.disabledReason !== undefined ? "text-night-subtle" : action.careful ? "text-night-warning" : "text-night-foreground"}`}
+									>
+										{action.label}
+									</Text>
+									{(action.disabledReason ?? action.hint) ? (
+										<Text className="text-sm text-night-muted">
+											{action.disabledReason ?? action.hint}
+										</Text>
+									) : null}
+								</View>
+							</PressableScale>
+						))}
+
+						{organization ? (
+							<View className="mt-2 gap-1 border-t border-night-border pt-3">
+								<View className="flex-row items-center justify-between px-1 pb-1">
+									<Text className="text-xs font-semibold text-night-muted">
+										Classificação
+									</Text>
+									{classification ? (
+										<Text className="text-xs text-night-subtle">
+											{merge
+												? "Tarefa unida"
+												: classification === "task"
+													? "Tarefa"
+													: "Rotina"}
+										</Text>
+									) : null}
+								</View>
+
+								{merge ? (
+									<>
+										<Text className="px-1 pb-1 text-sm text-night-muted">
+											Desfaça a união para alterar a classificação.
+										</Text>
+										<PressableScale
+											accessibilityRole="button"
+											accessibilityLabel="Desfazer união"
+											accessibilityHint={
+												offline
+													? "Conecte-se à internet para desfazer a união."
+													: "Restaura as tarefas separadas e recalcula os índices"
+											}
+											accessibilityState={{
+												disabled: offline || undoMerge.isPending,
+											}}
+											disabled={offline || undoMerge.isPending}
+											onPress={() => setUndoConfirm(true)}
+											className={`-mx-2 min-h-14 flex-row items-center gap-4 rounded-lg px-3 py-2 ${offline || undoMerge.isPending ? "" : "active:bg-night-warning-surface"}`}
+										>
+											<MaterialCommunityIcons
+												name="call-split"
+												size={22}
+												color={
+													offline
+														? nightColors.subtle
+														: nightColors.warning.DEFAULT
+												}
+											/>
+											<View className="flex-1">
+												<Text
+													className={`text-base font-medium ${offline ? "text-night-subtle" : "text-night-warning"}`}
+												>
+													Desfazer união
+												</Text>
+												<Text className="text-sm text-night-muted">
+													{offline
+														? "Conecte-se à internet para desfazer a união."
+														: "Restaura as tarefas separadas"}
+												</Text>
+											</View>
+										</PressableScale>
+									</>
+								) : (
+									<>
+										{offline ? (
+											<Text className="px-1 pb-1 text-sm text-night-muted">
+												Conecte-se à internet para alterar a classificação.
+											</Text>
+										) : null}
+										{(
+											[
+												{ value: "task", label: "Definir como tarefa" },
+												{ value: "routine", label: "Definir como rotina" },
+											] as const
+										).map(({ value, label }) => {
+											const isCurrent = explicitClassification === value;
+											const disabled =
+												offline || updateClassification.isPending || isCurrent;
+											return (
+												<PressableScale
+													key={value}
+													accessibilityRole="button"
+													accessibilityLabel={label}
+													accessibilityState={{ disabled }}
+													disabled={disabled}
+													onPress={() => classify(target, value)}
+													className={`-mx-2 min-h-14 flex-row items-center gap-4 rounded-lg px-3 py-2 ${disabled ? "" : "active:bg-night-surface-raised"}`}
+												>
+													<MaterialCommunityIcons
+														name={
+															value === "task"
+																? "checkbox-marked-circle-outline"
+																: "repeat"
+														}
+														size={22}
+														color={
+															isCurrent
+																? nightColors.accent.text
+																: offline
+																	? nightColors.subtle
+																	: nightColors.muted
+														}
+													/>
+													<View className="flex-1">
+														<Text
+															className={`text-base font-medium ${disabled ? "text-night-subtle" : "text-night-foreground"}`}
+														>
+															{label}
+														</Text>
+														{isCurrent ? (
+															<Text className="text-sm text-night-muted">
+																Classificação atual
+															</Text>
+														) : null}
+													</View>
+												</PressableScale>
+											);
+										})}
+										{explicitClassification !== undefined ? (
+											<PressableScale
+												accessibilityRole="button"
+												accessibilityLabel="Usar classificação automática"
+												accessibilityState={{
+													disabled: offline || updateClassification.isPending,
+												}}
+												disabled={offline || updateClassification.isPending}
+												onPress={() => classify(target, null)}
+												className={`-mx-2 min-h-14 flex-row items-center gap-4 rounded-lg px-3 py-2 ${offline || updateClassification.isPending ? "" : "active:bg-night-surface-raised"}`}
+											>
+												<MaterialCommunityIcons
+													name="undo"
+													size={22}
+													color={
+														offline ? nightColors.subtle : nightColors.muted
+													}
+												/>
+												<Text
+													className={`flex-1 text-base font-medium ${offline ? "text-night-subtle" : "text-night-foreground"}`}
+												>
+													Usar classificação automática
+												</Text>
+											</PressableScale>
+										) : null}
+									</>
+								)}
+							</View>
+						) : null}
+
+						{error ? (
+							<View className="pt-2">
+								<FieldError>{error}</FieldError>
+							</View>
+						) : null}
+					</View>
+				</ScrollView>
 			) : null}
 		</BottomSheet>
 	);

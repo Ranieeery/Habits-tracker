@@ -10,6 +10,7 @@ import {
 } from "@habits/core";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { capitalizeFirst } from "@/lib/format.ts";
 import { IconButton } from "./button.tsx";
 import { FieldError } from "./text-field.tsx";
 
@@ -26,20 +27,27 @@ export function DatePicker({
 	value,
 	min,
 	max,
+	today,
 	error,
 	onChange,
+	onSelectToday,
 }: {
 	label: string;
 	value: CalendarDate | "";
 	min: CalendarDate;
 	/** Latest date that can be picked (2.13.0: a task's due date). */
 	max?: CalendarDate;
+	/** Account's today date: marks today's cell and shows a "Hoje" shortcut. */
+	today?: CalendarDate;
 	error?: string;
 	onChange: (date: CalendarDate) => void;
+	onSelectToday?: () => void;
 }) {
 	const [shown, setShown] = useState(() => monthOf(value || min));
 	const previous = addMonths(shown, -1);
 	const weeks = monthGrid(shown);
+	const todayDisabled =
+		today !== undefined && (today < min || (max !== undefined && today > max));
 
 	return (
 		<View className="gap-2">
@@ -60,7 +68,7 @@ export function DatePicker({
 						accessibilityLiveRegion="polite"
 						className="text-base font-semibold text-night-foreground"
 					>
-						{monthTitle(shown)}
+						{capitalizeFirst(monthTitle(shown))}
 					</Text>
 					<IconButton
 						icon="chevron-right"
@@ -95,6 +103,7 @@ export function DatePicker({
 									key={date}
 									date={date}
 									selected={date === value}
+									isToday={today !== undefined && date === today}
 									disabled={date < min || (max !== undefined && date > max)}
 									onPress={() => onChange(date)}
 								/>
@@ -102,6 +111,28 @@ export function DatePicker({
 						)}
 					</View>
 				))}
+				{today !== undefined ? (
+					<View className="mt-1 border-t border-night-border pt-1">
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Hoje"
+							accessibilityState={{ disabled: todayDisabled }}
+							disabled={todayDisabled}
+							onPress={() => {
+								setShown(monthOf(today));
+								onChange(today);
+								onSelectToday?.();
+							}}
+							className={`min-h-touch items-center justify-center rounded-md active:bg-night-surface-raised ${todayDisabled ? "opacity-40" : ""}`}
+						>
+							<Text
+								className={`text-base font-semibold ${todayDisabled ? "text-night-subtle" : "text-night-accent-text"}`}
+							>
+								Hoje
+							</Text>
+						</Pressable>
+					</View>
+				) : null}
 			</View>
 			<FieldError>{error}</FieldError>
 		</View>
@@ -111,11 +142,13 @@ export function DatePicker({
 function DayCell({
 	date,
 	selected,
+	isToday,
 	disabled,
 	onPress,
 }: {
 	date: CalendarDate;
 	selected: boolean;
+	isToday: boolean;
 	disabled: boolean;
 	onPress: () => void;
 }) {
@@ -126,10 +159,23 @@ function DayCell({
 			accessibilityState={{ selected, disabled }}
 			disabled={disabled}
 			onPress={onPress}
-			className={`min-h-touch flex-1 items-center justify-center rounded-md ${selected ? "bg-night-accent" : "active:bg-night-surface-raised"} ${disabled ? "opacity-30" : ""}`}
+			className={`min-h-touch flex-1 items-center justify-center rounded-md ${
+				selected
+					? "bg-night-accent"
+					: isToday
+						? "border border-night-foreground/50 active:bg-night-surface-raised"
+						: "active:bg-night-surface-raised"
+			} ${disabled ? "opacity-30" : ""}`}
 		>
 			<Text
-				className={`text-base ${selected ? "font-bold text-night-accent-on" : "text-night-foreground"}`}
+				style={{ fontVariant: ["tabular-nums"] }}
+				className={`text-base ${
+					selected
+						? "font-bold text-night-accent-on"
+						: disabled
+							? "text-night-subtle"
+							: "text-night-foreground"
+				}`}
 			>
 				{Number(date.slice(8))}
 			</Text>
