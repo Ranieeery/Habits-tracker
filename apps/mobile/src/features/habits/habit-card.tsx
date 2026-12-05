@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import {
 	type CalendarDate,
+	type DesktopHabitClassification,
 	type Habit,
 	isSupportedSchedule,
 } from "@habits/contracts";
@@ -16,7 +17,7 @@ import {
 } from "@habits/core";
 import { nightColors } from "@habits/design-tokens";
 import { useScheduleOptions } from "@/data/hooks.ts";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { PressableScale } from "@/ui/pressable-scale.tsx";
 import { weekdayInitial } from "@/lib/format.ts";
@@ -135,10 +136,12 @@ export function nextBadge(
  * happens. The whole card opens the habit; in reorder mode `actions` (up and
  * down) replace that and the card itself is inert.
  */
-export function HabitCard({
+export const HabitCard = memo(function HabitCard({
 	habit,
 	today,
 	muted = false,
+	classification,
+	merged = false,
 	actions,
 	onPress,
 }: {
@@ -146,16 +149,25 @@ export function HabitCard({
 	today: CalendarDate;
 	/** Past single dates and archived habits. */
 	muted?: boolean;
+	classification?: DesktopHabitClassification | null;
+	merged?: boolean;
 	actions?: ReactNode;
 	onPress?: () => void;
 }) {
 	const options = useScheduleOptions();
 	const supported = isSupportedSchedule(habit.schedule);
 	const badge = supported && !muted ? nextBadge(habit, today, options) : null;
+	const categoryText = classification
+		? classification === "routine"
+			? "Rotina"
+			: merged
+				? "Tarefa unida"
+				: "Tarefa"
+		: null;
 	const scheduleText = supported
 		? formatSchedule(habit.schedule, { today })
 		: "incompatível com esta versão";
-	const label = `${habit.name}${badge ? `, ${badge.text}` : ""}, repete: ${scheduleText}`;
+	const label = `${habit.name}${categoryText ? `, ${categoryText}` : ""}${badge ? `, ${badge.text}` : ""}, repete: ${scheduleText}`;
 
 	return (
 		<View className="flex-row items-center rounded-xl border border-night-border bg-night-surface">
@@ -169,12 +181,17 @@ export function HabitCard({
 				className="min-h-14 gap-2 rounded-xl py-3 pl-4 pr-2 active:bg-night-surface-raised"
 			>
 				<View importantForAccessibility="no-hide-descendants" className="gap-2">
-					<View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+					<View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
 						<Text
 							className={`text-base ${muted ? "text-night-muted" : "font-semibold text-night-foreground"}`}
 						>
 							{habit.name}
 						</Text>
+						{categoryText ? (
+							<Text className="rounded-full border border-night-border px-2 py-0.5 text-xs text-night-muted">
+								{categoryText}
+							</Text>
+						) : null}
 						{badge ? (
 							<Text
 								className={`rounded-full px-2 py-0.5 text-xs ${badge.today ? "bg-night-success-surface font-semibold text-night-success" : "border border-night-border text-night-muted"}`}
@@ -198,4 +215,4 @@ export function HabitCard({
 				) : null)}
 		</View>
 	);
-}
+});

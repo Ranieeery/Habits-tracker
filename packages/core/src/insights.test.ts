@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { clampDayToMonth, daysInAnyYear } from "./calendar.ts";
 import { addDays, eachDay } from "./dates.ts";
 import {
+	insightPeriods,
 	MIN_MONTH_SAMPLE,
 	MIN_WEEKDAY_SAMPLE,
 	recentDays,
@@ -147,5 +148,24 @@ describe("recentDays", () => {
 			{ date: "2026-10-12", state: "none" },
 		]);
 		expect(recentDays([], "2026-10-12")).toHaveLength(30);
+	});
+});
+
+describe("insightPeriods", () => {
+	it("compares 4-week and 12-week periods ending yesterday", () => {
+		const days = daily("2026-06-01", "2026-12-05", (d) => d >= "2026-11-07");
+		const p4 = insightPeriods(days, "2026-12-05", 4);
+		expect(p4.to).toBe("2026-12-04");
+		expect(p4.from).toBe("2026-11-07");
+		expect(p4.previousTo).toBe("2026-11-06");
+		expect(p4.previousFrom).toBe("2026-10-10");
+		expect(p4.current).toEqual({ completed: 28, possible: 28, ratio: 1 });
+		expect(p4.previous).toEqual({ completed: 0, possible: 28, ratio: 0 });
+
+		const p12 = insightPeriods(days, "2026-12-05", 12);
+		expect(p12.to).toBe("2026-12-04");
+		expect(p12.from).toBe("2026-09-12");
+		expect(p12.previousTo).toBe("2026-09-11");
+		expect(p12.previousFrom).toBe("2026-06-20");
 	});
 });

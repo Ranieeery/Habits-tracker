@@ -10,15 +10,15 @@ import { useCompletionChange } from "./use-completion-change.ts";
  * repository, offline too), then the day's habits, with the progress from
  * core's `dayItems` (a pending overdue habit is not counted). Marking an
  * overdue habit writes today's completion through the outbox, like any other,
- * with the same haptic and "Desfazer". Used by the day screen and the Hoje
- * tab, and meant for the today list on other screens.
+ * with the same haptic, per-row sync/failure tracking, and "Desfazer".
  */
 export function useDayItems(date: CalendarDate) {
 	const day = useDay(date);
-	const { change, dismissUndo } = useCompletionChange(date);
+	const { change, dismissUndo, syncStates, rowStates } =
+		useCompletionChange(date);
 	const view = useMemo(
 		() => (day.data ? dayItems(day.data) : null),
 		[day.data]
 	);
-	return { day, view, change, dismissUndo };
+	return { day, view, change, dismissUndo, syncStates, rowStates };
 }

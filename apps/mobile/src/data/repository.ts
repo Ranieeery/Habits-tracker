@@ -3,28 +3,56 @@
 // SQLite implementation with an outbox, behind this same interface. Methods
 // reject with `DataError` (see `errors.ts`), never with transport errors.
 import type {
+	ArchivedTask,
 	CalendarDate,
-	PushTestResponse,
+	ConfirmDesktopTaskMergeRequest,
 	CreateHabitRequest,
 	CreateRescheduleRequest,
 	DayResponse,
+	DesktopHabitClassification,
+	DesktopOrganization,
+	DesktopTaskMergePreview,
+	DesktopTaskMergePreviewRequest,
 	Habit,
 	HabitReschedule,
+	PushTestResponse,
 	ReschedulesResponse,
+	ReuseArchivedTaskRequest,
 	SummaryDay,
+	UpdateDesktopOrganizationRequest,
 	UpdateHabitRequest,
 	UpdateUserSettingsRequest,
 	UserSettings,
 } from "@habits/contracts";
+import type { InsightPeriods } from "@habits/core";
 
 export type DayData = DayResponse;
+
+export interface InsightHabitRow extends InsightPeriods {
+	habit: Habit;
+	classification: DesktopHabitClassification | null;
+}
+
+export interface InsightsSummary {
+	weeks: 4 | 12;
+	today: CalendarDate;
+	period: InsightPeriods;
+	rows: InsightHabitRow[];
+	routines: InsightHabitRow[];
+	tasks: InsightHabitRow[];
+	unknown: InsightHabitRow[];
+}
 
 export interface HabitsRepository {
 	getSettings(): Promise<UserSettings>;
 	updateSettings(changes: UpdateUserSettingsRequest): Promise<UserSettings>;
 
-	/** Every habit, archived ones included. */
+	/** Visible live habits (archived included, merged sources excluded). */
 	listHabits(): Promise<Habit[]>;
+	/** All live habits (archived and merged sources included). */
+	listAllHabits(): Promise<Habit[]>;
+	/** Cached desktop organization from the local store. */
+	getDesktopOrganization(): Promise<DesktopOrganization>;
 	createHabit(input: CreateHabitRequest): Promise<Habit>;
 	/** Rename, reschedule, archive (`archived: true`) or unarchive. */
 	updateHabit(habitId: string, changes: UpdateHabitRequest): Promise<Habit>;
@@ -62,21 +90,47 @@ export interface HabitsRepository {
 
 	/** Habits possible on a local date and which of them were completed. */
 	getDay(date: CalendarDate): Promise<DayData>;
-	/** Completed/possible counts per local date of a year. */
 	/**
-	 * The year's days (heatmap, overview). With `habitId`, only that habit
-	 * counts (2.7.0: the history filter and the per-habit rows).
+	 * The year's days (heatmap, overview). With `habitId` or `habitIds`, only
+	 * those habits count (2.7.0: the history filter and the per-habit rows).
 	 */
 	getYearSummary(
 		year: number,
-		options?: { habitId?: string }
+		options?: { habitId?: string; habitIds?: readonly string[] }
 	): Promise<SummaryDay[]>;
+	/** Per-habit insights comparing the last 4 or 12 weeks against the previous period. */
+	getInsightsSummary(
+		today: CalendarDate,
+		weeks: 4 | 12
+	): Promise<InsightsSummary>;
 	/** Idempotent: marking done twice, or undone twice, is a no-op. */
 	setCompletion(
 		habitId: string,
 		date: CalendarDate,
 		completed: boolean
 	): Promise<void>;
+}
+
+/**
+ * Online-only remote endpoints: settings, desktop organization (classifications
+ * and task merges), and archived-task reuse.
+ */
+export interface RemoteRepository {
+	getSettings(): Promise<UserSettings>;
+	updateSettings(changes: UpdateUserSettingsRequest): Promise<UserSettings>;
+	getDesktopOrganization(): Promise<DesktopOrganization>;
+	updateDesktopOrganization(
+		organization: UpdateDesktopOrganizationRequest
+	): Promise<DesktopOrganization>;
+	previewTaskMerge(
+		selection: DesktopTaskMergePreviewRequest
+	): Promise<DesktopTaskMergePreview>;
+	confirmTaskMerge(
+		request: ConfirmDesktopTaskMergeRequest
+	): Promise<DesktopOrganization>;
+	undoTaskMerge(mergeId: string, version: number): Promise<DesktopOrganization>;
+	listArchivedTasks(): Promise<ArchivedTask[]>;
+	reuseArchivedTask(body: ReuseArchivedTaskRequest): Promise<{ id: string }>;
 }
 
 /**

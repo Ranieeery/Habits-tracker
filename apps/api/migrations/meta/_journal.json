@@ -64,6 +64,27 @@
       "when": 1792001955973,
       "tag": "0008_habit_reschedules",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796381283228,
+      "tag": "0009_archived_task_reuses",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796424767890,
+      "tag": "0010_desktop_organization",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796465761026,
+      "tag": "0011_desktop_task_merges",
+      "breakpoints": true
     }
   ]
 }

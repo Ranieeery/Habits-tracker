@@ -89,7 +89,7 @@ async function openDialog(user: User) {
 }
 
 const nameInput = (dialog: HTMLElement) =>
-	within(dialog).getByLabelText("Qual é o hábito?");
+	within(dialog).getByLabelText("Nome");
 
 describe("new habit from today's view", () => {
 	it("opens with the name focused and every day selected, and gives the focus back on close", async () => {
@@ -218,14 +218,33 @@ describe("new habit from today's view", () => {
 
 	it("is the main action of today's empty state", async () => {
 		const { routes } = server([]);
-		const { user } = renderApp("/today", { routes, ids: [NEW_ID] });
+		routes[`PUT /v1/habits/${NEW_ID}/completions/${TODAY}`] = () => json({});
+		const { user, requests } = renderApp("/today", { routes, ids: [NEW_ID] });
 
 		expect(await screen.findByText("Nenhum hábito ainda")).toBeInTheDocument();
-		const dialog = await openDialog(user);
-		await user.type(nameInput(dialog), "Correr{Enter}");
+		await user.click(
+			screen.getByRole("button", { name: "Criar primeiro hábito" })
+		);
+		const dialog = await screen.findByRole("dialog", { name: "Novo hábito" });
 		expect(
-			await screen.findByRole("checkbox", { name: "Correr" })
-		).not.toBeChecked();
+			within(dialog).getByText("Todos os dias, a partir de hoje")
+		).toBeInTheDocument();
+		await user.type(nameInput(dialog), "Correr{Enter}");
+		const checkbox = await screen.findByRole("checkbox", { name: "Correr" });
+		expect(checkbox).not.toBeChecked();
+		await waitFor(() => expect(checkbox).toHaveFocus());
+		expect(checkbox).toHaveAccessibleDescription(
+			"Marque para registrar o primeiro dia."
+		);
+		await user.keyboard(" ");
+		await screen.findByText("Marcado: Correr");
+		expect(
+			requests.some(
+				(request) =>
+					request.method === "PUT" &&
+					request.url.endsWith(`/${NEW_ID}/completions/${TODAY}`)
+			)
+		).toBe(true);
 	});
 
 	it("sends once when submitted twice", async () => {

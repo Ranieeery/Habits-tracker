@@ -180,3 +180,35 @@ export function recentDays(
 		return { date, state };
 	});
 }
+
+export interface InsightPeriods {
+	from: CalendarDate;
+	to: CalendarDate;
+	previousFrom: CalendarDate;
+	previousTo: CalendarDate;
+	current: PeriodProgress;
+	previous: PeriodProgress;
+}
+
+/**
+ * Compares the last `weeks` (4 or 12, i.e. 28 or 84 days) ending yesterday
+ * against the immediately preceding period of equal length.
+ */
+export function insightPeriods(
+	days: readonly SummaryDay[],
+	today: CalendarDate,
+	weeks: 4 | 12
+): InsightPeriods {
+	const to = addDays(today, -1);
+	const from = addDays(to, 1 - weeks * 7);
+	const previousTo = addDays(from, -1);
+	const previousFrom = addDays(previousTo, 1 - weeks * 7);
+	return {
+		from,
+		to,
+		previousFrom,
+		previousTo,
+		current: periodProgress(days, from, to),
+		previous: periodProgress(days, previousFrom, previousTo),
+	};
+}

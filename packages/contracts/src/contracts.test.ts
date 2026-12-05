@@ -609,3 +609,35 @@ describe("habit order (2.4.0)", () => {
 		).toBe("a3");
 	});
 });
+
+describe("SyncPullResponse snapshot metadata", () => {
+	it("accepts pulls with and without snapshot metadata (older API compatibility)", () => {
+		const base = {
+			cursor: "1.42",
+			has_more: false,
+			changes: { habits: [], completions: [] },
+		};
+		expect(SyncPullResponse.parse(base)).toEqual({
+			...base,
+			changes: { habits: [], completions: [], reschedules: [] },
+		});
+		const withSnapshot = {
+			...base,
+			organization_version: 3,
+			recurring_overdue_from: "2026-12-01",
+			facts_seq: 42,
+		};
+		expect(SyncPullResponse.parse(withSnapshot)).toEqual({
+			...withSnapshot,
+			changes: { habits: [], completions: [], reschedules: [] },
+		});
+		expect(
+			SyncPullResponse.parse({
+				...base,
+				organization_version: 0,
+				recurring_overdue_from: null,
+				facts_seq: 0,
+			}).recurring_overdue_from
+		).toBeNull();
+	});
+});

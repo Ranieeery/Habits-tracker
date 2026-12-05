@@ -134,20 +134,19 @@ describe("the habit actions menu", () => {
 		}
 	);
 
-	it("has no menu on the home Hoje panel", async () => {
+	it("shows the day actions on the home Hoje panel", async () => {
 		const { routes } = server();
 		renderApp("/", { routes });
 		const name = await screen.findByText("Beber água", undefined, {
 			timeout: 5000,
 		});
 		expect(
-			screen.queryByRole("button", { name: /^Mais opções de/ })
-		).toBeNull();
-		// The right click there is the browser's own.
+			screen.getByRole("button", { name: "Mais opções de Beber água" })
+		).toBeInTheDocument();
 		const row = name.closest("li");
 		if (!row) throw new Error("no row");
-		expect(fireEvent.contextMenu(row)).toBe(true);
-		expect(screen.queryByRole("menu")).toBeNull();
+		expect(fireEvent.contextMenu(row)).toBe(false);
+		expect(await screen.findByRole("menu")).toBeInTheDocument();
 	});
 
 	it("opens from the button with the name, icons and the items of the case", async () => {
@@ -274,7 +273,7 @@ describe("the habit actions menu", () => {
 		const dialog = await screen.findByRole("dialog", {
 			name: "Editar hábito",
 		});
-		const name = within(dialog).getByLabelText("Qual é o hábito?");
+		const name = within(dialog).getByLabelText("Nome");
 		expect(name).toHaveValue("Ler");
 		await user.clear(name);
 		await user.type(name, "Ler livros");
@@ -298,7 +297,7 @@ describe("the habit actions menu", () => {
 			await screen.findByRole("menuitem", { name: /Editar hábito/ })
 		);
 		const dialog = await screen.findByRole("dialog");
-		const name = within(dialog).getByLabelText("Qual é o hábito?");
+		const name = within(dialog).getByLabelText("Nome");
 		await user.clear(name);
 		await user.type(name, "Ler livros");
 		await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
@@ -307,9 +306,7 @@ describe("the habit actions menu", () => {
 			await screen.findByText("Não foi possível salvar o hábito")
 		).toBeInTheDocument();
 		expect(screen.getByRole("dialog")).toBeInTheDocument();
-		expect(within(dialog).getByLabelText("Qual é o hábito?")).toHaveValue(
-			"Ler livros"
-		);
+		expect(within(dialog).getByLabelText("Nome")).toHaveValue("Ler livros");
 		// The optimistic name was put back (behind the modal dialog).
 		await waitFor(() =>
 			expect(

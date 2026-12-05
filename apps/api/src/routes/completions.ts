@@ -18,6 +18,10 @@ import {
 import { userToday } from "../http/today.ts";
 import { uuidV7 } from "../lib/ids.ts";
 import { setCompletion } from "../repos/completions.ts";
+import {
+	checkHabitMergeWriteConflict,
+	readDesktopOrganization,
+} from "../repos/desktop-organization.ts";
 import { getHabit } from "../repos/habits.ts";
 
 const setRoute = createRoute({
@@ -41,8 +45,22 @@ export const completionRoutes = router().openapi(setRoute, async (c) => {
 	const { completed, id } = c.req.valid("json");
 	const { db, userId } = c.var;
 
-	if (!(await getHabit(db, userId, habit_id))) {
+	const [habit, org] = await Promise.all([
+		getHabit(db, userId, habit_id),
+		readDesktopOrganization(db, userId),
+	]);
+	if (!habit) {
 		return c.json(errorBody("not_found", "Habit not found"), 404);
+	}
+	const mergeError = await checkHabitMergeWriteConflict(
+		db,
+		userId,
+		habit,
+		date,
+		org
+	);
+	if (mergeError) {
+		return c.json({ error: mergeError }, 409);
 	}
 	const { now, today } = await userToday(c);
 	if (!isWithinWriteWindow(date, today)) {

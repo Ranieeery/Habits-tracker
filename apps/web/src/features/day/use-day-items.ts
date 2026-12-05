@@ -1,10 +1,12 @@
 import type { CalendarDate } from "@habits/contracts";
 import { dayItems } from "@habits/core";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
 import { dayQuery } from "@/lib/queries.ts";
 import { useServices } from "@/lib/services.ts";
-import { useToggleCompletion } from "./use-toggle-completion.ts";
+import {
+	useToggleCompletion,
+	withCompletion,
+} from "./use-toggle-completion.ts";
 
 /**
  * The rows of a day and their toggle. On today these are "today's items"
@@ -19,9 +21,10 @@ export function useDayItems(date: CalendarDate) {
 	const { api } = useServices();
 	const day = useQuery(dayQuery(api, date));
 	const toggle = useToggleCompletion(date);
-	const view = useMemo(
-		() => (day.data ? dayItems(day.data) : null),
-		[day.data]
-	);
+	let displayed = day.data;
+	for (const { pending, change } of toggle.rows.values()) {
+		if (displayed && pending) displayed = withCompletion(displayed, change);
+	}
+	const view = displayed ? dayItems(displayed) : null;
 	return { day, view, toggle };
 }

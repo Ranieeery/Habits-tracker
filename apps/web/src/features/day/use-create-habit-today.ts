@@ -1,4 +1,9 @@
-import type { CalendarDate, DayResponse, Schedule } from "@habits/contracts";
+import type {
+	CalendarDate,
+	DayResponse,
+	Habit,
+	Schedule,
+} from "@habits/contracts";
 import {
 	deadlineOf,
 	NO_RESCHEDULES,
@@ -8,9 +13,15 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { toast } from "sonner";
-import { createHabit, invalidateHabitData, queryKeys } from "@/lib/queries.ts";
+import {
+	createHabit,
+	invalidateHabitData,
+	queryKeys,
+	reuseArchivedTask,
+} from "@/lib/queries.ts";
 import { useServices } from "@/lib/services.ts";
 import { useUserTimeZone } from "@/lib/use-today.ts";
+import type { HabitFormValues } from "../habits/habit-form.tsx";
 
 export interface NewHabitInput {
 	/** Generated once per opening of the form, so a retry never duplicates. */
@@ -21,6 +32,7 @@ export interface NewHabitInput {
 	schedule: Schedule;
 	/** "Começa em" from the form (today by default). */
 	start_date: CalendarDate;
+	reuse?: HabitFormValues["reuse"];
 }
 
 /**
@@ -39,8 +51,18 @@ export function useCreateHabitToday(today: CalendarDate) {
 
 	const mutation = useMutation({
 		mutationKey: ["habit", "create", today],
-		mutationFn: (input: NewHabitInput) => createHabit(api, input),
+		mutationFn: async (input: NewHabitInput) => {
+			if (!input.reuse) return createHabit(api, input);
+			await reuseArchivedTask(api, {
+				id: input.id,
+				name: input.name,
+				description: input.description ?? "",
+				...input.reuse,
+			});
+			return null;
+		},
 		onMutate: async (input) => {
+			if (input.reuse) return { previous: undefined };
 			// The server gives it the key after the last habit; until then an
 			// empty key also sorts last.
 			const habit = newHabit({ ...input, sort_key: "" }, now());
@@ -85,6 +107,7 @@ export function useCreateHabitToday(today: CalendarDate) {
 			if (context?.previous) queryClient.setQueryData(key, context.previous);
 		},
 		onSuccess: (habit) => {
+			if (!habit) return;
 			const notice = newHabitNotice(habit, today, {
 				timeZone,
 				reschedules: NO_RESCHEDULES,
@@ -97,7 +120,10 @@ export function useCreateHabitToday(today: CalendarDate) {
 		},
 	});
 
-	const submit = (input: NewHabitInput, onCreated: () => void) => {
+	const submit = (
+		input: NewHabitInput,
+		onCreated: (habit: Habit | null) => void
+	) => {
 		if (inFlight.current) return;
 		inFlight.current = true;
 		mutation.mutate(input, { onSuccess: onCreated });

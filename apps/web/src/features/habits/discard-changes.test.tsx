@@ -151,7 +151,7 @@ async function openForm(entry: (typeof ENTRIES)[number]) {
 }
 
 const nameField = (dialog: HTMLElement) =>
-	within(dialog).getByLabelText("Qual é o hábito?");
+	within(dialog).getByLabelText("Nome");
 
 const closed = () =>
 	waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

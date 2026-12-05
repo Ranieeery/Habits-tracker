@@ -1,0 +1,349 @@
+import {
+	insightPeriods,
+	parseCalendarDate,
+	trendNeedsPreviousYear,
+} from "@habits/core";
+import { useRouter } from "expo-router";
+import { memo, useCallback, useMemo, useState } from "react";
+import { FlatList, Text, View } from "react-native";
+import {
+	isSettled,
+	useHabits,
+	useInsights,
+	useRefreshAll,
+	useYearSummary,
+} from "@/data/hooks.ts";
+import type { InsightHabitRow } from "@/data/repository.ts";
+import { useToday } from "@/data/today.ts";
+import { HighlightsSection } from "@/features/heatmap/highlights-section.tsx";
+import {
+	formatInsightsPeriodRange,
+	habitPeriodSubtitle,
+	summarizeInsightGroup,
+} from "@/features/heatmap/insights-format.ts";
+import { PerHabitSection } from "@/features/heatmap/per-habit-section.tsx";
+import { TrendSection } from "@/features/heatmap/trend-section.tsx";
+import { TimezoneBanner } from "@/features/settings/timezone-banner.tsx";
+import { TabHeader } from "@/features/shell/tab-header.tsx";
+import { useTodayState } from "@/features/today/today-state.tsx";
+import { Backdrop } from "@/ui/backdrop.tsx";
+import { DisplayText } from "@/ui/display-text.tsx";
+import { PressableScale } from "@/ui/pressable-scale.tsx";
+import { ProgressBar } from "@/ui/progress-bar.tsx";
+import { Screen } from "@/ui/screen.tsx";
+import { useHideSplashWhen } from "@/ui/splash.ts";
+import { QueryState } from "@/ui/states.tsx";
+
+const PERIOD_OPTIONS: readonly { weeks: 4 | 12; label: string }[] = [
+	{ weeks: 4, label: "4 semanas" },
+	{ weeks: 12, label: "12 semanas" },
+];
+
+/**
+ * The "Insights" tab: compares the last 4 or 12 complete weeks ending
+ * yesterday against the immediately preceding period of equal length,
+ * separated into Rotinas, Tarefas, and Sem classificação, followed by the
+ * quieter native trend, year highlights, and 30-day per-habit sections.
+ */
+export function InsightsScreen() {
+	const router = useRouter();
+	const today = useToday();
+	const [weeks, setWeeks] = useState<4 | 12>(4);
+	const insights = useInsights(weeks);
+	const habits = useHabits();
+	const { openHabitInHistory } = useTodayState();
+	const { refresh, refreshing } = useRefreshAll();
+	useHideSplashWhen(isSettled(insights));
+
+	const currentYear = parseCalendarDate(today).year;
+	const needsPreviousYear = trendNeedsPreviousYear(today);
+	const currentSummary = useYearSummary(currentYear);
+	const previousSummary = useYearSummary(currentYear - 1, {
+		enabled: needsPreviousYear,
+	});
+
+	const period = useMemo(
+		() => insights.data?.period ?? insightPeriods([], today, weeks),
+		[insights.data?.period, today, weeks]
+	);
+	const trendDays = useMemo(
+		() => [...(previousSummary.data ?? []), ...(currentSummary.data ?? [])],
+		[previousSummary.data, currentSummary.data]
+	);
+	const activeHabits = useMemo(
+		() =>
+			(habits.data ?? []).filter(
+				(habit) => habit.archived_at === null && habit.deleted_at === null
+			),
+		[habits.data]
+	);
+	const noHabits = habits.data?.length === 0;
+	const handleSelectHabit = useCallback(
+		(habitId: string) => {
+			openHabitInHistory(habitId, currentYear);
+			router.navigate("/");
+		},
+		[openHabitInHistory, currentYear, router]
+	);
+
+	return (
+		<Screen
+			inTabs
+			onRefresh={() => void refresh()}
+			refreshing={refreshing}
+			background={<Backdrop />}
+		>
+			<View className="gap-1">
+				<TabHeader
+					title={
+						<DisplayText
+							accessibilityRole="header"
+							className="text-3xl tracking-tight text-night-foreground"
+						>
+							Insights
+						</DisplayText>
+					}
+				/>
+				<Text className="text-sm text-night-muted">
+					Seu progresso até ontem
+				</Text>
+			</View>
+
+			<TimezoneBanner />
+
+			<View className="gap-3">
+				<View
+					accessibilityRole="tablist"
+					accessibilityLabel="Período"
+					className="flex-row gap-2"
+				>
+					{PERIOD_OPTIONS.map((option) => {
+						const active = weeks === option.weeks;
+						return (
+							<PressableScale
+								key={option.weeks}
+								outerStyle={{ flex: 1 }}
+								accessibilityRole="tab"
+								accessibilityLabel={option.label}
+								accessibilityState={{ selected: active }}
+								onPress={() => setWeeks(option.weeks)}
+								className={`min-h-touch items-center justify-center rounded-md border px-4 py-2.5 ${
+									active
+										? "border-night-accent bg-night-accent active:bg-night-accent-hover"
+										: "border-night-border-strong bg-night-surface active:bg-night-surface-raised"
+								}`}
+							>
+								<Text
+									className={`text-sm font-semibold ${
+										active ? "text-night-accent-on" : "text-night-muted"
+									}`}
+								>
+									{option.label}
+								</Text>
+							</PressableScale>
+						);
+					})}
+				</View>
+				<Text
+					className="text-xs text-night-muted"
+					style={{ fontVariant: ["tabular-nums"] }}
+				>
+					{formatInsightsPeriodRange(period)}
+				</Text>
+			</View>
+
+			<QueryState query={insights} loadingLabel="Carregando insights…">
+				{(data) => (
+					<View className="gap-8">
+						<InsightGroup title="Rotinas" rows={data.routines} />
+						<InsightGroup title="Tarefas" rows={data.tasks} />
+						{data.unknown.length > 0 ? (
+							<InsightGroup title="Sem classificação" rows={data.unknown} />
+						) : null}
+						<Text className="text-sm text-night-muted">
+							A taxa segue a contagem do mapa. Uma conclusão atrasada conta no
+							dia do registro e mantém a falta no dia previsto. As tarefas ficam
+							fora da taxa das rotinas.
+						</Text>
+					</View>
+				)}
+			</QueryState>
+
+			{noHabits ||
+			!currentSummary.data ||
+			(needsPreviousYear && previousSummary.data === undefined) ? null : (
+				<TrendSection days={trendDays} today={today} />
+			)}
+			{noHabits || !currentSummary.data ? null : (
+				<HighlightsSection
+					days={currentSummary.data}
+					today={today}
+					year={currentYear}
+					currentYear
+				/>
+			)}
+			{noHabits ? null : (
+				<PerHabitSection
+					habits={activeHabits}
+					today={today}
+					onSelect={handleSelectHabit}
+				/>
+			)}
+		</Screen>
+	);
+}
+
+function InsightGroup({
+	title,
+	rows,
+}: {
+	title: string;
+	rows: readonly InsightHabitRow[];
+}) {
+	const { current, previous } = useMemo(
+		() => summarizeInsightGroup(rows),
+		[rows]
+	);
+
+	return (
+		<View className="gap-3">
+			<DisplayText
+				weight="semibold"
+				accessibilityRole="header"
+				className="text-xl text-night-foreground"
+			>
+				{title}
+			</DisplayText>
+
+			{current.percent === null ? (
+				<View
+					accessible
+					accessibilityLabel={`${title}: sem dados suficientes no período`}
+					className="gap-1"
+				>
+					<View className="flex-row flex-wrap items-baseline gap-x-3 gap-y-1">
+						<DisplayText
+							className="text-3xl text-night-foreground"
+							style={{ fontVariant: ["tabular-nums"] }}
+						>
+							—
+						</DisplayText>
+						<Text className="text-sm text-night-muted">
+							{rows.length === 0
+								? "Nenhum dado para mostrar."
+								: "Sem dados suficientes no período."}
+						</Text>
+					</View>
+					{previous.percent !== null ? (
+						<Text
+							className="text-sm text-night-muted"
+							style={{ fontVariant: ["tabular-nums"] }}
+						>
+							{previous.percent}% no período anterior
+						</Text>
+					) : null}
+				</View>
+			) : (
+				<View className="gap-2">
+					<View
+						accessible
+						accessibilityLabel={`${title}: ${current.percent}%, ${current.completed} de ${current.possible} no período${previous.percent !== null ? `, ${previous.percent}% no período anterior` : ""}`}
+						className="flex-row flex-wrap items-baseline gap-x-3 gap-y-1"
+					>
+						<DisplayText
+							className="text-3xl text-night-foreground"
+							style={{ fontVariant: ["tabular-nums"] }}
+						>
+							{current.percent}%
+						</DisplayText>
+						<Text
+							className="text-sm text-night-foreground"
+							style={{ fontVariant: ["tabular-nums"] }}
+						>
+							{current.completed} de {current.possible} no período
+						</Text>
+						{previous.percent !== null ? (
+							<Text
+								className="text-sm text-night-muted"
+								style={{ fontVariant: ["tabular-nums"] }}
+							>
+								{previous.percent}% no período anterior
+							</Text>
+						) : null}
+					</View>
+					<ProgressBar
+						ratio={current.ratio}
+						label={`Conclusão de ${title.toLowerCase()}`}
+						valueText={`${current.percent}%, ${current.completed} de ${current.possible} no período`}
+					/>
+				</View>
+			)}
+
+			{rows.length > 0 ? (
+				<View className="overflow-hidden rounded-xl border border-night-border bg-night-surface">
+					<FlatList
+						data={rows}
+						keyExtractor={(row) => row.habit.id}
+						scrollEnabled={false}
+						initialNumToRender={12}
+						maxToRenderPerBatch={12}
+						windowSize={5}
+						renderItem={({ item, index }) => (
+							<InsightHabitItem row={item} divider={index > 0} />
+						)}
+					/>
+				</View>
+			) : null}
+		</View>
+	);
+}
+
+const InsightHabitItem = memo(function InsightHabitItem({
+	row,
+	divider,
+}: {
+	row: InsightHabitRow;
+	divider: boolean;
+}) {
+	const { habit, current, previous } = row;
+	const subtitle = habitPeriodSubtitle(habit);
+	const currentText =
+		current.possible > 0
+			? `${Math.round(current.ratio * 100)}% · ${current.completed} de ${current.possible}`
+			: "Nada previsto no período";
+	const previousText =
+		previous.possible > 0
+			? `Anterior: ${Math.round(previous.ratio * 100)}% · ${previous.completed} de ${previous.possible}`
+			: "Sem dados no período anterior";
+
+	return (
+		<View
+			accessible
+			accessibilityLabel={`${habit.name}${subtitle ? `, ${subtitle}` : ""}. ${currentText}. ${previousText}`}
+			className={`gap-1.5 px-4 py-3.5 ${divider ? "border-t border-night-border" : ""}`}
+		>
+			<View className="gap-0.5">
+				<Text className="text-base font-medium text-night-foreground">
+					{habit.name}
+				</Text>
+				{subtitle ? (
+					<Text className="text-sm text-night-muted">{subtitle}</Text>
+				) : null}
+			</View>
+			<View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+				<Text
+					className="text-sm font-medium text-night-foreground"
+					style={{ fontVariant: ["tabular-nums"] }}
+				>
+					{currentText}
+				</Text>
+				<Text
+					className="text-xs text-night-muted"
+					style={{ fontVariant: ["tabular-nums"] }}
+				>
+					{previousText}
+				</Text>
+			</View>
+		</View>
+	);
+});

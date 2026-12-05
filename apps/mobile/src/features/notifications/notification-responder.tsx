@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { useEffect } from "react";
 import { useSyncPushRegistration } from "@/data/push-hooks.ts";
 import { notificationPath } from "@/data/push-logic.ts";
+import { useTodayState } from "@/features/today/today-state.tsx";
 import { useToast } from "@/ui/toast.tsx";
 
 // With the app open, a reminder only lands in the notification list (no
@@ -27,6 +28,7 @@ const handled = new Set<string>();
 export function NotificationResponder() {
 	const router = useRouter();
 	const toast = useToast();
+	const { openExpandedHistory } = useTodayState();
 	useSyncPushRegistration();
 
 	useEffect(() => {
@@ -40,6 +42,11 @@ export function NotificationResponder() {
 				return;
 			}
 			const path = notificationPath(response.notification.request.content.data);
+			if (path === "/history" || path.startsWith("/history?")) {
+				openExpandedHistory();
+				router.navigate("/");
+				return;
+			}
 			// Typed routes cannot check a path that arrives at runtime.
 			// navigate: "/" switches to the Hoje tab instead of stacking a copy.
 			router.navigate(path as Parameters<typeof router.navigate>[0]);
@@ -60,7 +67,7 @@ export function NotificationResponder() {
 			responses.remove();
 			received.remove();
 		};
-	}, [router, toast]);
+	}, [openExpandedHistory, router, toast]);
 
 	return null;
 }

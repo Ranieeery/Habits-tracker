@@ -228,5 +228,11 @@ export const SyncPullResponse = z.object({
 	reset: z.boolean().optional(),
 	/** Records still to pull after this page (for progress bars). */
 	remaining: z.int().nonnegative().optional(),
+	/** Server desktop organization version at this pull snapshot (optional for older APIs). */
+	organization_version: z.int().nonnegative().optional(),
+	/** Account recurring overdue rollout date configured on the server, or null. */
+	recurring_overdue_from: CalendarDate.nullable().optional(),
+	/** Facts sync_state sequence at this pull snapshot. */
+	facts_seq: z.int().nonnegative().optional(),
 });
 export type SyncPullResponse = z.infer<typeof SyncPullResponse>;

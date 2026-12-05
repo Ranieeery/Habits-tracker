@@ -1,3 +1,4 @@
+import type { CalendarDate } from "@habits/contracts";
 import type { GridCell } from "@habits/core";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
@@ -25,12 +26,16 @@ export function HeatmapCell({
 	step = 0,
 	tabbable = false,
 	currentWeek = false,
+	selected = false,
+	onSelect,
 }: {
 	cell: GridCell;
 	col: number;
 	step?: number;
 	tabbable?: boolean;
 	currentWeek?: boolean;
+	selected?: boolean;
+	onSelect?: (date: CalendarDate) => void;
 }) {
 	const style = { "--step": step } as CSSProperties;
 	const position = {
@@ -67,7 +72,12 @@ export function HeatmapCell({
 
 	const isToday = cell.relation === "today";
 	return (
-		<div role="gridcell" {...position} className="shrink-0">
+		<div
+			role="gridcell"
+			aria-selected={onSelect ? selected : undefined}
+			{...position}
+			className="shrink-0"
+		>
 			<Link
 				to="/day/$date"
 				params={{ date: cell.date }}
@@ -79,6 +89,19 @@ export function HeatmapCell({
 				data-preview={cell.preview ? "" : undefined}
 				data-heat-cell=""
 				aria-current={isToday ? "date" : undefined}
+				onClick={(event) => {
+					if (
+						!onSelect ||
+						event.button !== 0 ||
+						event.metaKey ||
+						event.ctrlKey ||
+						event.altKey ||
+						event.shiftKey
+					)
+						return;
+					event.preventDefault();
+					onSelect(cell.date);
+				}}
 				style={style}
 				className={cn(
 					SHAPE,
@@ -86,7 +109,10 @@ export function HeatmapCell({
 					// Hover and focus are marked by the grid's lens; the cell only
 					// brightens (no motion of its own).
 					"hover:brightness-125",
-					isToday && "outline-2 outline-offset-2 outline-night-foreground"
+					isToday && "outline-2 outline-offset-2 outline-night-foreground",
+					selected &&
+						!isToday &&
+						"outline-2 outline-offset-2 outline-night-accent-text"
 				)}
 			/>
 		</div>

@@ -1,3 +1,4 @@
+import type { CalendarDate } from "@habits/contracts";
 import { nightColors } from "@habits/design-tokens";
 import type { GridCell, GridWeek, YearGrid } from "@habits/core";
 import { monthLabels } from "@habits/core";
@@ -77,11 +78,19 @@ const PREVIEW_HOLD_MS = 300;
 export function HeatmapGrid({
 	grid,
 	filtered = false,
+	selectedDate = null,
+	initialScrollOffset = null,
+	onScrollOffsetChange,
 	onOpenDay,
 }: {
 	grid: YearGrid;
 	/** The history shows one habit: the preview says "Feito"/"Não feito". */
 	filtered?: boolean;
+	/** Selected date in Hoje (gets `nightColors.accent.text` ring when not today). */
+	selectedDate?: CalendarDate | null;
+	/** Restored horizontal scroll offset for this year, if already scrolled. */
+	initialScrollOffset?: number | null;
+	onScrollOffsetChange?: (offset: number) => void;
 	onOpenDay: (cell: GridCell) => void;
 }) {
 	const { width } = useWindowDimensions();
@@ -92,9 +101,15 @@ export function HeatmapGrid({
 		weekCount: grid.weeks.length,
 		visibleWeeks,
 	});
+	const hasRestoredOffset = initialScrollOffset !== null;
 	const sweepFrom = grid.today_week_index ?? grid.weeks.length - 1;
 	const reduced = useReducedMotion();
-	const sweep = useSweep(grid.year, grid.weeks.length, sweepFrom, reduced);
+	const sweep = useSweep(
+		grid.year,
+		grid.weeks.length,
+		sweepFrom,
+		reduced || hasRestoredOffset
+	);
 	const labels = useMemo(() => {
 		const byWeek = new Map<number, string>();
 		for (const label of monthLabels(grid)) {
@@ -104,7 +119,26 @@ export function HeatmapGrid({
 	}, [grid]);
 
 	// Day preview: the day under a holding finger, from the list's offset.
-	const scrollX = useSharedValue(0);
+	const flatListRef = useRef<FlatList<GridWeek>>(null);
+	const restoredForYear = useRef<number | null>(null);
+	const userScrolled = useRef(false);
+	const onScrollOffsetChangeRef = useRef(onScrollOffsetChange);
+	useEffect(() => {
+		onScrollOffsetChangeRef.current = onScrollOffsetChange;
+	}, [onScrollOffsetChange]);
+	const scrollX = useSharedValue(
+		hasRestoredOffset ? initialScrollOffset : initialIndex * CELL_PITCH
+	);
+	useEffect(() => {
+		userScrolled.current = false;
+	}, [grid.year]);
+	useEffect(() => {
+		return () => {
+			if (userScrolled.current) {
+				onScrollOffsetChangeRef.current?.(scrollX.get());
+			}
+		};
+	}, [scrollX]);
 	const [preview, setPreview] = useState<Preview | null>(null);
 	// The whole hold, also while the finger is over a day without a preview
 	// (future, outside the year): the list must not start scrolling then.
@@ -155,7 +189,8 @@ export function HeatmapGrid({
 			<GestureDetector gesture={holdGesture}>
 				<View style={styles.list}>
 					<FlatList
-						// A new list per year, so initialScrollIndex applies again.
+						ref={flatListRef}
+						// A new list per year, so initialScrollIndex / restored offset applies per year.
 						key={grid.year}
 						horizontal
 						data={grid.weeks}
@@ -167,6 +202,7 @@ export function HeatmapGrid({
 								monthLabel={labels.get(index)}
 								elapsed={sweep.elapsed}
 								reduced={reduced}
+								selectedDate={selectedDate}
 								onTouch={sweep.finish}
 								onOpenDay={onOpenDay}
 								previewDay={
@@ -174,19 +210,50 @@ export function HeatmapGrid({
 								}
 							/>
 						)}
-						extraData={preview}
+						extraData={{ preview, selectedDate }}
 						getItemLayout={(_, index) => ({
 							length: CELL_PITCH,
 							offset: CELL_PITCH * index,
 							index,
 						})}
-						initialScrollIndex={initialIndex}
+						initialScrollIndex={hasRestoredOffset ? undefined : initialIndex}
+						contentOffset={
+							hasRestoredOffset ? { x: initialScrollOffset, y: 0 } : undefined
+						}
+						onLayout={() => {
+							if (hasRestoredOffset && restoredForYear.current !== grid.year) {
+								restoredForYear.current = grid.year;
+								scrollX.set(initialScrollOffset);
+								flatListRef.current?.scrollToOffset({
+									offset: initialScrollOffset,
+									animated: false,
+								});
+							}
+						}}
 						initialNumToRender={visibleWeeks + 2}
 						maxToRenderPerBatch={8}
 						windowSize={5}
-						onScrollBeginDrag={sweep.finish}
+						onScrollBeginDrag={() => {
+							sweep.finish();
+							userScrolled.current = true;
+						}}
 						onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
-							scrollX.set(event.nativeEvent.contentOffset.x);
+							const x = event.nativeEvent.contentOffset.x;
+							scrollX.set(x);
+						}}
+						onScrollEndDrag={(
+							event: NativeSyntheticEvent<NativeScrollEvent>
+						) => {
+							onScrollOffsetChangeRef.current?.(
+								event.nativeEvent.contentOffset.x
+							);
+						}}
+						onMomentumScrollEnd={(
+							event: NativeSyntheticEvent<NativeScrollEvent>
+						) => {
+							onScrollOffsetChangeRef.current?.(
+								event.nativeEvent.contentOffset.x
+							);
 						}}
 						scrollEventThrottle={16}
 						// Holding a square sweeps days instead of scrolling.
@@ -307,10 +374,19 @@ interface WeekColumnProps {
 	monthLabel: string | undefined;
 	elapsed: SharedValue<number>;
 	reduced: boolean;
+	selectedDate: CalendarDate | null;
 	onTouch: () => void;
 	onOpenDay: (cell: GridCell) => void;
 	/** The day of this week under a holding finger (day preview), if any. */
 	previewDay: number | null;
+}
+
+function selectedInWeek(
+	week: GridWeek,
+	date: CalendarDate | null | undefined
+): CalendarDate | null {
+	if (!date) return null;
+	return week.days.some((day) => day.date === date) ? date : null;
 }
 
 const WeekColumn = memo(
@@ -320,13 +396,16 @@ const WeekColumn = memo(
 		monthLabel,
 		elapsed,
 		reduced,
+		selectedDate,
 		onTouch,
 		onOpenDay,
 		previewDay,
 	}: WeekColumnProps) {
 		const [pressed, setPressed] = useState<number | null>(null);
 		// The day a screen reader is on (swipe up/down changes it).
-		const [chosen, setChosen] = useState(() => defaultDayIndex(week));
+		const [chosen, setChosen] = useState(() =>
+			defaultDayIndex(week, selectedDate)
+		);
 		const openable = week.days.some((day) => canOpen(day));
 
 		const fade = useAnimatedStyle(() => {
@@ -399,6 +478,7 @@ const WeekColumn = memo(
 						<DayCell
 							key={cell.date}
 							cell={cell}
+							selected={selectedDate === cell.date}
 							pressed={pressed === index || previewDay === index}
 							reduced={reduced}
 						/>
@@ -416,15 +496,19 @@ const WeekColumn = memo(
 		prev.elapsed === next.elapsed &&
 		prev.onOpenDay === next.onOpenDay &&
 		prev.previewDay === next.previewDay &&
+		selectedInWeek(prev.week, prev.selectedDate) ===
+			selectedInWeek(next.week, next.selectedDate) &&
 		weekSignature(prev.week) === weekSignature(next.week)
 );
 
 function DayCell({
 	cell,
+	selected,
 	pressed,
 	reduced,
 }: {
 	cell: GridCell;
+	selected: boolean;
 	pressed: boolean;
 	reduced: boolean;
 }) {
@@ -438,7 +522,12 @@ function DayCell({
 		return (
 			<View style={styles.slot}>
 				<View
-					style={[styles.cell, styles.preview, pressed && styles.pressed]}
+					style={[
+						styles.cell,
+						styles.preview,
+						selected && styles.selected,
+						pressed && styles.pressed,
+					]}
 				/>
 			</View>
 		);
@@ -452,6 +541,7 @@ function DayCell({
 					cell.level === 0 && styles.empty,
 					hasGlow(cell.level) && styles.glow,
 					cell.relation === "future" && styles.future,
+					selected && styles.selected,
 					pressed && styles.pressed,
 				]}
 			/>
@@ -523,5 +613,6 @@ const styles = StyleSheet.create({
 		borderStyle: "dashed",
 		borderColor: nightColors.subtle,
 	},
+	selected: { borderWidth: 2, borderColor: nightColors.accent.text },
 	pressed: { borderWidth: 2, borderColor: nightColors.accent.text },
 });

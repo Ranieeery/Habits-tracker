@@ -1,0 +1,189 @@
+import type {
+	ConfirmDesktopTaskMergeRequest,
+	DesktopOrganization,
+	DesktopTaskMergePreviewRequest,
+	UpdateDesktopOrganizationRequest,
+} from "@habits/contracts";
+import { screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { defaultRoutes, habit, json, renderApp } from "@/test/harness.tsx";
+
+const activeId = "0199c9a0-4444-7000-8000-000000000001";
+const archivedId = "0199c9a0-4444-7000-8000-000000000002";
+const mergeId = "0199c9a0-4444-7000-8000-000000000003";
+const path = "/v1/desktop-organization";
+
+it("classifies an archived item, previews a merge, and restores the source when undone", async () => {
+	const items = [
+		habit({
+			id: activeId,
+			name: "Entregar documentos",
+			schedule: { type: "once", date: "2026-10-12" },
+		}),
+		habit({
+			id: archivedId,
+			name: "Conferir comprovantes",
+			archived_at: 1,
+		}),
+	];
+	let organization: DesktopOrganization = {
+		version: 0,
+		classifications: {},
+		merges: [],
+	};
+	const preview = {
+		primaryId: activeId,
+		sourceIds: [archivedId],
+		version: 1,
+		syncVersion: 3,
+		effectiveDate: "2026-10-09",
+		startDate: "2026-01-01",
+		impact: {
+			fromYear: 2026,
+			throughYear: 2026,
+			before: { possible: 3, completed: 2 },
+			after: { possible: 2, completed: 1 },
+		},
+		historicalCompletedDates: ["2026-10-02", "2026-10-04"],
+		historicalAddedDates: ["2026-10-04"],
+	};
+	const routes = defaultRoutes({
+		"GET /v1/habits": () => json({ habits: items }),
+		[`GET ${path}`]: () => json(organization),
+		[`PUT ${path}`]: async (request) => {
+			const update = (await request.json()) as UpdateDesktopOrganizationRequest;
+			expect(update.version).toBe(organization.version);
+			organization = {
+				...organization,
+				...update,
+				version: update.version + 1,
+			};
+			return json(organization);
+		},
+		[`POST ${path}/merge-preview`]: async (request) => {
+			const selection =
+				(await request.json()) as DesktopTaskMergePreviewRequest;
+			expect(selection).toEqual({
+				primaryId: activeId,
+				sourceIds: [archivedId],
+			});
+			return json(preview);
+		},
+		[`POST ${path}/merges`]: async (request) => {
+			const merge = (await request.json()) as ConfirmDesktopTaskMergeRequest;
+			expect(merge).toEqual({ ...preview, id: mergeId });
+			organization = {
+				...organization,
+				version: organization.version + 1,
+				merges: [
+					{
+						id: mergeId,
+						primaryId: activeId,
+						sourceIds: [archivedId],
+						effectiveDate: preview.effectiveDate,
+						startDate: "2026-01-01",
+					},
+				],
+			};
+			return json(organization);
+		},
+		[`DELETE ${path}/merges/${mergeId}`]: (request) => {
+			expect(new URL(request.url).searchParams.get("version")).toBe("2");
+			organization = { ...organization, version: 3, merges: [] };
+			return json(organization);
+		},
+	});
+	const { user } = renderApp("/habits", { routes, ids: [mergeId] });
+
+	await user.click(await screen.findByText("Arquivados (1)"));
+	await user.click(
+		await screen.findByRole("button", {
+			name: "Classificar Conferir comprovantes",
+		})
+	);
+	await user.click(
+		screen.getByRole("menuitem", { name: "Definir como tarefa" })
+	);
+	await waitFor(() =>
+		expect(organization.classifications[archivedId]).toBe("task")
+	);
+	await waitFor(() =>
+		expect(screen.getByRole("button", { name: "Unir tarefas" })).toBeEnabled()
+	);
+
+	await user.click(screen.getByRole("button", { name: "Unir tarefas" }));
+	const dialog = screen.getByRole("dialog");
+	await user.click(
+		within(dialog).getByRole("checkbox", { name: /Entregar documentos/ })
+	);
+	await user.click(
+		within(dialog).getByRole("checkbox", { name: /Conferir comprovantes/ })
+	);
+	await user.click(
+		within(dialog).getByRole("radio", { name: /Entregar documentos/ })
+	);
+	await user.click(
+		within(dialog).getByRole("button", { name: "Prévia da união" })
+	);
+	const review = await within(dialog).findByRole("heading", {
+		name: "Revisar união",
+	});
+	expect(review).toBeVisible();
+	expect(
+		within(dialog).getByText("Novos dias concluídos na principal")
+			.nextElementSibling
+	).toHaveTextContent("1");
+	await user.click(within(dialog).getByText("Datas adicionadas"));
+	expect(within(dialog).getByText("04/10/2026")).toBeVisible();
+	expect(organization.merges).toEqual([]);
+
+	await user.click(
+		within(dialog).getByRole("button", { name: "Confirmar união" })
+	);
+	await waitFor(() => expect(screen.queryByText("Arquivados (1)")).toBeNull());
+	expect(
+		screen.getByRole("button", { name: "Editar Entregar documentos" })
+	).toBeVisible();
+	await user.click(
+		screen.getByRole("button", { name: "Mais ações para Entregar documentos" })
+	);
+	await user.click(screen.getByRole("menuitem", { name: "Desfazer união" }));
+	await user.click(await screen.findByText("Arquivados (1)"));
+	expect(screen.getByText("Conferir comprovantes")).toBeVisible();
+	expect(organization.classifications[archivedId]).toBe("task");
+}, 15000);
+
+it("shows the surviving source and its undo action when the principal was deleted", async () => {
+	const source = habit({
+		id: archivedId,
+		name: "Conferir comprovantes",
+		schedule: { type: "once", date: "2026-10-12" },
+	});
+	const { user } = renderApp("/habits", {
+		routes: defaultRoutes({
+			"GET /v1/habits": () => json({ habits: [source] }),
+			[`GET ${path}`]: () =>
+				json({
+					version: 1,
+					classifications: {},
+					merges: [
+						{
+							id: mergeId,
+							primaryId: activeId,
+							sourceIds: [archivedId],
+							effectiveDate: "2026-10-09",
+							startDate: "2026-01-01",
+						},
+					],
+				} satisfies DesktopOrganization),
+		}),
+	});
+	await user.click(
+		await screen.findByRole("button", {
+			name: "Mais ações para Conferir comprovantes",
+		})
+	);
+	expect(
+		screen.getByRole("menuitem", { name: "Desfazer união" })
+	).toBeEnabled();
+});

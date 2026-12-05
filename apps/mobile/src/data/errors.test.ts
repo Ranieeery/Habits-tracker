@@ -12,6 +12,7 @@ describe("toDataError", () => {
 		const cases = [
 			[new ApiClientError(422, "validation_error", "x"), "invalid"],
 			[new ApiClientError(404, "not_found", "x"), "not_found"],
+			[new ApiClientError(409, "conflict", "x"), "conflict"],
 			[new ApiClientError(422, "date_out_of_range", "x"), "out_of_range"],
 			[new ApiClientError(429, "rate_limited", "x"), "rate_limited"],
 			[new ApiClientError(500, "internal_error", "x"), "unknown"],
@@ -20,6 +21,21 @@ describe("toDataError", () => {
 		for (const [error, kind] of cases) {
 			expect(toDataError(error).kind).toBe(kind);
 		}
+	});
+
+	it("preserves code and details from ApiClientError", () => {
+		const err = toDataError(
+			new ApiClientError(409, "conflict", "Merged", { reason: "merged_source" })
+		);
+		expect(err.kind).toBe("conflict");
+		expect(err.code).toBe("conflict");
+		expect(err.details).toEqual({ reason: "merged_source" });
+	});
+
+	it("treats AbortError as offline", () => {
+		const abort = new Error("aborted");
+		abort.name = "AbortError";
+		expect(toDataError(abort).kind).toBe("offline");
 	});
 
 	it("treats any 401 as unauthorized, whatever the body", () => {
@@ -52,6 +68,9 @@ describe("errorMessage", () => {
 		expect(
 			errorMessage(new ApiClientError(422, "date_out_of_range", "x"))
 		).toBe("Essa data não pode mais ser alterada.");
+		expect(errorMessage(new ApiClientError(409, "conflict", "x"))).toBe(
+			"Houve um conflito com outra alteração. Tente de novo."
+		);
 		expect(errorMessage(new Error("?"))).toBe(
 			"Algo deu errado. Tente de novo."
 		);

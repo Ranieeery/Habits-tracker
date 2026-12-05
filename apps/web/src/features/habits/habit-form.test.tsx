@@ -20,7 +20,7 @@ function setup(initial?: HabitFormInitial) {
 	return { onSubmit, user };
 }
 
-const nameField = () => screen.getByLabelText("Qual é o hábito?");
+const nameField = () => screen.getByLabelText("Nome");
 const submit = () =>
 	screen.getByRole("button", { name: /^(Criar|Salvar|Salvar mesmo assim)$/ });
 const kind = (label: string) => screen.getByRole("radio", { name: label });
@@ -44,7 +44,7 @@ async function pickDate(
 describe("HabitForm: weekdays (default)", () => {
 	it("offers the seven weekdays from Sunday to Saturday, all selected", () => {
 		setup();
-		expect(kind("Dias da semana")).toHaveAttribute("aria-checked", "true");
+		expect(kind("Dias da semana")).toBeChecked();
 		const days = screen.getAllByRole("button", { pressed: true });
 		expect(days.map((day) => day.getAttribute("aria-label"))).toEqual([
 			"domingo",
@@ -100,6 +100,7 @@ describe("HabitForm: weekdays (default)", () => {
 			screen.getByText("Escolha pelo menos um dia da semana.")
 		).toBeInTheDocument();
 		expect(nameField()).toHaveAttribute("aria-invalid", "true");
+		expect(nameField()).toHaveFocus();
 	});
 
 	it("prefills name and days when editing", () => {
@@ -164,7 +165,10 @@ describe("HabitForm: other repetitions", () => {
 	it("a single date: past days cannot be picked", async () => {
 		const { onSubmit, user } = setup();
 		await user.type(nameField(), "Consulta no dermatologista");
-		await user.click(kind("Uma data"));
+		kind("Rotina").focus();
+		await user.keyboard("{ArrowRight}");
+		expect(kind("Tarefa")).toBeChecked();
+		expect(kind("Em uma data")).toBeChecked();
 		expect(
 			screen.queryByRole("button", { name: /^Começa em/ })
 		).not.toBeInTheDocument();
@@ -177,6 +181,17 @@ describe("HabitForm: other repetitions", () => {
 		expect(screen.getByText("novembro de 2026")).toBeInTheDocument();
 		await user.click(screen.getByRole("button", { name: "20/11/2026" }));
 		expect(dateButton("Em qual data?")).toHaveTextContent("20/11/2026");
+		expect(
+			screen.queryByRole("button", { name: "Hoje" })
+		).not.toBeInTheDocument();
+		await user.click(dateButton("Em qual data?"));
+		await user.click(screen.getByRole("button", { name: "Hoje" }));
+		expect(
+			screen.queryByRole("button", { name: "Hoje" })
+		).not.toBeInTheDocument();
+		expect(dateButton("Em qual data?")).toHaveTextContent("09/10/2026");
+		expect(onSubmit).not.toHaveBeenCalled();
+		await pickDate(user, "Em qual data", "20/11/2026", 1);
 
 		await user.click(submit());
 		expect(onSubmit).toHaveBeenCalledWith({
@@ -262,3 +277,24 @@ describe("HabitForm: editing", () => {
 		});
 	});
 });
+
+it.each([false, true])(
+	"Ctrl+Enter submits the validated form (edit=%s)",
+	async (editing) => {
+		const { user, onSubmit } = setup(
+			editing
+				? {
+						name: "Ler",
+						schedule: { type: "weekdays", days: [2, 4] },
+						start_date: TODAY,
+					}
+				: undefined
+		);
+		await user.clear(nameField());
+		await user.keyboard("{Control>}{Enter}{/Control}");
+		expect(onSubmit).not.toHaveBeenCalled();
+		await user.type(nameField(), "Estudar");
+		await user.keyboard("{Control>}{Enter}{/Control}");
+		expect(onSubmit).toHaveBeenCalledTimes(1);
+	}
+);

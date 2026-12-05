@@ -13,6 +13,7 @@ import { requireUser } from "./http/require-user.ts";
 import type { Clock } from "./lib/clock.ts";
 import { errorName, log } from "./lib/log.ts";
 import { completionRoutes } from "./routes/completions.ts";
+import { desktopOrganizationRoutes } from "./routes/desktop-organization.ts";
 import { habitRoutes } from "./routes/habits.ts";
 import { pushRoutes } from "./routes/push.ts";
 import { rescheduleRoutes } from "./routes/reschedules.ts";
@@ -113,6 +114,7 @@ export function createApp({
 
 	return app
 		.route("/", habitRoutes)
+		.route("/", desktopOrganizationRoutes)
 		.route("/", rescheduleRoutes)
 		.route("/", completionRoutes)
 		.route("/", statsRoutes)

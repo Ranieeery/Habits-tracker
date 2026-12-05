@@ -9,42 +9,60 @@ import {
 	type TextInput,
 	useWindowDimensions,
 } from "react-native";
-import { errorMessage, isUnauthorized } from "@/data/errors.ts";
-import { useCreateHabit, useNewId } from "@/data/hooks.ts";
+import { DataError, errorMessage, isUnauthorized } from "@/data/errors.ts";
+import {
+	useCreateHabit,
+	useNewId,
+	useReuseArchivedTask,
+} from "@/data/hooks.ts";
 import { useUserTimeZone } from "@/data/today.ts";
 import {
+	type HabitConfirmRequest,
 	HabitForm,
 	type HabitFormValues,
 } from "@/features/habits/habit-form.tsx";
 import { useDiscardGuard } from "@/features/habits/use-discard-guard.ts";
+import { useTodayState } from "@/features/today/today-state.tsx";
 import { BottomSheet } from "@/ui/bottom-sheet.tsx";
 import { Button } from "@/ui/button.tsx";
 import { ConfirmDialog } from "@/ui/confirm-dialog.tsx";
 import { useToast } from "@/ui/toast.tsx";
 
 /**
- * "Novo hábito" for today's view: a full-width button (the screen's fixed
- * footer, in reach of the thumb) that opens a bottom sheet with the habits
- * form. The habit starts today and is written to the device database (the
- * outbox), so this works offline and the list shows it at once. The sheet is
- * `BottomSheet` (the keyboard pushes it up and the form scrolls inside it,
- * 2.10.1). Closing it gives the accessibility focus back to the button.
- * With unsaved changes, "Fechar", a tap outside and Android back ask first
- * (2.16.2, `useDiscardGuard`); creating closes it without asking.
+ * "Novo hábito" (or "Criar primeiro hábito" when `firstHabit` is true) for
+ * today's view: a full-width button (the screen's fixed footer, in reach of
+ * the thumb) that opens a bottom sheet with the habits form. Normal creations
+ * write to the device database (the outbox), so they work offline; reusing an
+ * archived task requires an active connection. Closing gives accessibility
+ * focus back to the button. With unsaved changes, "Fechar", a tap outside and
+ * Android back ask first (2.16.2, `useDiscardGuard`).
  */
-export function NewHabitSheet({ today }: { today: CalendarDate }) {
+export function NewHabitSheet({
+	today,
+	firstHabit = false,
+}: {
+	today: CalendarDate;
+	firstHabit?: boolean;
+}) {
 	const { height } = useWindowDimensions();
 	const toast = useToast();
 	const newId = useNewId();
 	const timeZone = useUserTimeZone();
+	const { setHighlightedNewHabitId } = useTodayState();
 	const create = useCreateHabit();
+	const reuse = useReuseArchivedTask();
 	// The id of the habit being created: one per opening, null when closed.
 	const [habitId, setHabitId] = useState<string | null>(null);
 	const [error, setError] = useState<string>();
+	const [saveError, setSaveError] = useState<unknown>();
+	const [formConfirm, setFormConfirm] = useState<HabitConfirmRequest | null>(
+		null
+	);
 	const sending = useRef(false);
 	const wasOpen = useRef(false);
 	const buttonRef = useRef<View>(null);
 	const nameRef = useRef<TextInput>(null);
+	const scrollRef = useRef<ScrollView>(null);
 
 	useEffect(() => {
 		if (habitId !== null) {
@@ -64,15 +82,24 @@ export function NewHabitSheet({ today }: { today: CalendarDate }) {
 
 	const open = () => {
 		setError(undefined);
+		setSaveError(undefined);
+		setFormConfirm(null);
 		setHabitId(newId());
 	};
 
 	const guard = useDiscardGuard();
 	const close = () => {
-		if (!sending.current) setHabitId(null);
+		if (sending.current) return;
+		setFormConfirm(null);
+		setHabitId(null);
 	};
 	const requestClose = () => {
-		if (!sending.current) guard.request(close);
+		if (sending.current) return;
+		if (formConfirm) {
+			setFormConfirm(null);
+			return;
+		}
+		guard.request(close);
 	};
 
 	const submit = ({
@@ -80,25 +107,80 @@ export function NewHabitSheet({ today }: { today: CalendarDate }) {
 		description,
 		schedule,
 		start_date,
+		reuse: reuseInput,
 	}: HabitFormValues) => {
-		if (habitId === null || sending.current || !schedule) return;
+		if (habitId === null || sending.current) return;
+		if (reuseInput) {
+			sending.current = true;
+			setError(undefined);
+			setSaveError(undefined);
+			reuse.mutate(
+				{ id: habitId, name, description, ...reuseInput },
+				{
+					onSuccess: ({ id }) => {
+						sending.current = false;
+						setFormConfirm(null);
+						setHabitId(null);
+						const notice = newHabitNotice(
+							{
+								id,
+								schedule: reuseInput.schedule,
+								start_date:
+									reuseInput.schedule.type === "once"
+										? reuseInput.schedule.date
+										: today,
+								archived_at: null,
+								deleted_at: null,
+							},
+							today,
+							{ timeZone, reschedules: NO_RESCHEDULES }
+						);
+						if (notice) toast("success", notice);
+						else setHighlightedNewHabitId(id);
+					},
+					onError: (failure) => {
+						sending.current = false;
+						setFormConfirm(null);
+						setSaveError(failure);
+						if (!isUnauthorized(failure)) {
+							if (failure instanceof DataError && failure.kind === "offline") {
+								setError(
+									"Conecte-se à internet para reutilizar uma tarefa arquivada. Seu rascunho foi mantido."
+								);
+							} else {
+								setError(
+									`Não foi possível criar a tarefa. ${errorMessage(failure)}`
+								);
+							}
+						}
+					},
+				}
+			);
+			return;
+		}
+		if (!schedule) return;
 		sending.current = true;
 		setError(undefined);
+		setSaveError(undefined);
 		create.mutate(
 			// Starts today or later ("Começa em"): never rewrites past days.
 			{ id: habitId, name, description, schedule, start_date },
 			{
 				onSuccess: (habit) => {
 					sending.current = false;
+					setFormConfirm(null);
 					setHabitId(null);
 					const notice = newHabitNotice(habit, today, {
 						timeZone,
 						reschedules: NO_RESCHEDULES,
 					});
 					if (notice) toast("success", notice);
+					else setHighlightedNewHabitId(habit.id);
 				},
 				onError: (failure) => {
 					sending.current = false;
+					setFormConfirm(null);
+					setSaveError(failure);
 					if (!isUnauthorized(failure)) {
 						setError(
 							`Não foi possível criar o hábito. ${errorMessage(failure)}`
@@ -109,32 +191,47 @@ export function NewHabitSheet({ today }: { today: CalendarDate }) {
 		);
 	};
 
+	const pending = create.isPending || reuse.isPending;
+
 	return (
 		<>
 			<Button
 				ref={buttonRef}
 				icon="plus"
-				label="Novo hábito"
+				label={firstHabit ? "Criar primeiro hábito" : "Novo hábito"}
 				accessibilityHint="Abre um formulário para criar um hábito que começa hoje"
 				onPress={open}
 				className="min-h-14"
 			/>
 			<BottomSheet
 				visible={habitId !== null}
-				title="Novo hábito"
+				title={firstHabit ? "Primeiro hábito" : "Novo hábito"}
 				onClose={requestClose}
 				onShow={() => nameRef.current?.focus()}
 				overlay={
-					<ConfirmDialog
-						inline
-						visible={guard.asking}
-						title={DISCARD_CHANGES.title}
-						body={DISCARD_CHANGES.body}
-						cancelLabel={DISCARD_CHANGES.keep}
-						confirmLabel={DISCARD_CHANGES.discard}
-						onCancel={guard.keep}
-						onConfirm={guard.discard}
-					/>
+					guard.asking ? (
+						<ConfirmDialog
+							inline
+							visible
+							title={DISCARD_CHANGES.title}
+							body={DISCARD_CHANGES.body}
+							cancelLabel={DISCARD_CHANGES.keep}
+							confirmLabel={DISCARD_CHANGES.discard}
+							onCancel={guard.keep}
+							onConfirm={guard.discard}
+						/>
+					) : formConfirm ? (
+						<ConfirmDialog
+							inline
+							visible
+							title={formConfirm.title}
+							body={formConfirm.body}
+							cancelLabel={formConfirm.cancelLabel}
+							confirmLabel={formConfirm.confirmLabel}
+							onCancel={() => setFormConfirm(null)}
+							onConfirm={formConfirm.onConfirm}
+						/>
+					) : null
 				}
 			>
 				<Text className="text-sm text-night-muted">
@@ -144,6 +241,7 @@ export function NewHabitSheet({ today }: { today: CalendarDate }) {
 					// The form grows with the repetition fields: it scrolls
 					// inside the sheet, and shrinks with it above the keyboard.
 					<ScrollView
+						ref={scrollRef}
 						style={{ maxHeight: height * 0.6, flexShrink: 1 }}
 						keyboardShouldPersistTaps="handled"
 					>
@@ -151,10 +249,17 @@ export function NewHabitSheet({ today }: { today: CalendarDate }) {
 							key={habitId}
 							today={today}
 							timeZone={timeZone}
-							submitLabel="Criar hábito"
-							pending={create.isPending}
+							firstHabit={firstHabit}
+							allowArchivedReuse
+							submitLabel={
+								firstHabit ? "Criar primeiro hábito" : "Criar hábito"
+							}
+							pending={pending}
 							error={error}
+							saveError={saveError}
 							nameRef={nameRef}
+							scrollRef={scrollRef}
+							onConfirmRequest={setFormConfirm}
 							onDirtyChange={guard.onDirtyChange}
 							onSubmit={submit}
 						/>

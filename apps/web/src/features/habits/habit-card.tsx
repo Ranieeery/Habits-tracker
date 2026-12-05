@@ -1,5 +1,6 @@
 import {
 	type CalendarDate,
+	type DesktopHabitClassification,
 	type Habit,
 	isSupportedSchedule,
 } from "@habits/contracts";
@@ -76,6 +77,8 @@ export interface HabitCardProps {
 	/** The drag handle (reorderable lists only). */
 	handle?: ReactNode;
 	actions: ReactNode;
+	classification?: DesktopHabitClassification | null;
+	merged?: boolean;
 	ref?: Ref<HTMLLIElement>;
 	style?: CSSProperties;
 	className?: string;
@@ -88,6 +91,8 @@ export function HabitCard({
 	muted = false,
 	handle,
 	actions,
+	classification,
+	merged = false,
 	ref,
 	style,
 	className,
@@ -115,6 +120,15 @@ export function HabitCard({
 					>
 						{habit.name}
 					</span>
+					{classification && (
+						<span className="text-xs text-night-muted">
+							{classification === "routine"
+								? "Rotina"
+								: merged
+									? "Tarefa unida"
+									: "Tarefa"}
+						</span>
+					)}
 					{supported && !muted && <NextBadge habit={habit} today={today} />}
 				</div>
 				{supported ? (

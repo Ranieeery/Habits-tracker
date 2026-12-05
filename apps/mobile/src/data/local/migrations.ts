@@ -80,6 +80,18 @@ export const MIGRATIONS: readonly string[] = [
 	);
 	CREATE INDEX reschedules_habit_idx ON reschedules (habit_id);
 	`,
+	// 5: cached desktop organization and composite completions index for
+	// recurring overdue lookups.
+	`
+	CREATE TABLE IF NOT EXISTS desktop_organization (
+		user_id TEXT PRIMARY KEY NOT NULL,
+		version INTEGER NOT NULL,
+		classifications TEXT NOT NULL,
+		merges TEXT NOT NULL,
+		snapshot_seq INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE INDEX IF NOT EXISTS completions_habit_date_idx ON completions (habit_id, date);
+	`,
 ];
 
 export async function migrate(db: SqlDatabase): Promise<number> {

@@ -3,7 +3,11 @@ import { Habit } from "./habit.ts";
 import { CalendarDate, Uuid } from "./primitives.ts";
 import { MovedIn, MovedOut } from "./reschedule.ts";
 
-export const DayQuery = z.object({ date: CalendarDate });
+export const DayQuery = z.object({
+	merged: z.literal("1").optional(),
+	date: CalendarDate,
+	overdue_policy: z.literal("recurring").optional(),
+});
 export type DayQuery = z.infer<typeof DayQuery>;
 
 /**
@@ -54,6 +58,7 @@ export type DeadlineDone = z.infer<typeof DeadlineDone>;
 
 /** Habits possible on a local date and which of them were completed. */
 export const DayResponse = z.object({
+	merged_history_ids: z.array(Uuid).optional(),
 	date: CalendarDate,
 	possible_habits: z.array(Habit),
 	completed_habit_ids: z.array(Uuid),

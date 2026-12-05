@@ -1,20 +1,25 @@
 // Sync protocol: idempotency, natural-key upserts, cursor paging, user scope,
 // permanent rejections, batch limits, migration backfill and the purge.
-import type {
-	Completion,
-	Habit,
-	Mutation,
-	MutationResult,
-	SyncPullResponse,
-	SyncPushResponse,
+import {
+	type Completion,
+	DesktopOrganizationSchema,
+	DesktopTaskMergePreview,
+	type Habit,
+	type Mutation,
+	type MutationResult,
+	SCHEDULE_VERSION,
+	SCHEDULE_VERSION_HEADER,
+	SYNC_PUSH_MAX_MUTATIONS,
+	type SyncPullResponse,
+	type SyncPushResponse,
 } from "@habits/contracts";
-import { SYNC_PUSH_MAX_MUTATIONS } from "@habits/contracts";
 import { env } from "cloudflare:workers";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { isPurgeRun, runSyncPurge } from "../src/cron/sync-purge.ts";
 import {
 	completions,
+	desktopOrganization,
 	habits,
 	processedMutations,
 	syncState,
@@ -512,6 +517,322 @@ describe("GET /v1/sync/pull", () => {
 		expect(ok.reset).toBeUndefined();
 		expect(decodeCursor(ok.cursor)).toBeGreaterThan(0);
 	});
+
+	it("returns organization_version, recurring_overdue_from and facts_seq even when cursor is unchanged", async () => {
+		const initial = await pull(alice);
+		const seq = decodeCursor(initial.cursor);
+		expect(initial.organization_version).toBe(0);
+		expect(initial.recurring_overdue_from).toBe("2026-12-01");
+		expect(initial.facts_seq).toBe(seq);
+
+		// Unchanged cursor: empty changes, same metadata.
+		const unchanged = await pull(alice, initial.cursor);
+		expect(unchanged.changes).toEqual({
+			habits: [],
+			completions: [],
+			reschedules: [],
+		});
+		expect(unchanged.cursor).toBe(initial.cursor);
+		expect(unchanged.organization_version).toBe(0);
+		expect(unchanged.recurring_overdue_from).toBe("2026-12-01");
+		expect(unchanged.facts_seq).toBe(seq);
+
+		// Organization update bumps organization_version without touching facts_seq.
+		const updatedOrg = await api.request(
+			"/v1/desktop-organization",
+			json(
+				{ version: 0, classifications: { [habit.id]: "routine" } },
+				{ method: "PUT", headers: alice.auth() }
+			)
+		);
+		expect(updatedOrg.status).toBe(200);
+		const afterOrg = await pull(alice, initial.cursor);
+		expect(afterOrg.changes).toEqual({
+			habits: [],
+			completions: [],
+			reschedules: [],
+		});
+		expect(afterOrg.organization_version).toBe(1);
+		expect(afterOrg.facts_seq).toBe(seq);
+
+		// Production config handling for recurring_overdue_from.
+		for (const [overrides, expected] of [
+			[{ ENVIRONMENT: "production" }, null],
+			[
+				{ ENVIRONMENT: "production", RECURRING_OVERDUE_FROM: "2026-12-15" },
+				"2026-12-15",
+			],
+			[
+				{ ENVIRONMENT: "production", RECURRING_OVERDUE_FROM: "not-a-date" },
+				null,
+			],
+		] as const) {
+			const prodApi = makeApi(NOW, overrides);
+			const prodPull = await prodApi.request("/v1/sync/pull", {
+				headers: alice.auth(),
+			});
+			expect(prodPull.status).toBe(200);
+			const body = (await prodPull.json()) as SyncPullResponse;
+			expect(body.recurring_overdue_from).toBe(expected);
+		}
+	});
+});
+
+describe("task merge guards in sync", () => {
+	async function createTask(
+		user: TestUser,
+		name: string,
+		date = "2026-10-08"
+	): Promise<Habit> {
+		const response = await api.request(
+			"/v1/habits",
+			json(
+				{ name, schedule: { type: "once", date }, start_date: date },
+				{ method: "POST", headers: user.auth() }
+			)
+		);
+		expect(response.status).toBe(201);
+		return ((await response.json()) as { habit: Habit }).habit;
+	}
+
+	it("rejects completion.set, reschedule.create and reschedule.undo on merged_source and merged_history, and allows after primary soft-delete", async () => {
+		api.setNow("2026-10-08T15:00:00Z");
+		const primary = await createTask(alice, "Consulta", "2026-10-08");
+		const source = await createTask(alice, "Consulta antiga", "2026-10-08");
+
+		const createReschedule = async (habitId: string) => {
+			const rescheduleId = id();
+			const response = await api.request(
+				`/v1/habits/${habitId}/reschedules`,
+				json(
+					{
+						id: rescheduleId,
+						original_date: "2026-10-08",
+						from_date: "2026-10-08",
+						to_date: "2026-10-12",
+						sequence: 1,
+					},
+					{ method: "POST", headers: alice.auth() }
+				)
+			);
+			expect(response.status).toBe(201);
+			return rescheduleId;
+		};
+		const primaryRescheduleId = await createReschedule(primary.id);
+		const sourceRescheduleId = await createReschedule(source.id);
+
+		// Confirm merge on 2026-10-09 so effectiveDate = "2026-10-09".
+		api.setNow(NOW);
+		const previewResponse = await api.request(
+			"/v1/desktop-organization/merge-preview",
+			json(
+				{ primaryId: primary.id, sourceIds: [source.id] },
+				{
+					method: "POST",
+					headers: {
+						...alice.auth(),
+						[SCHEDULE_VERSION_HEADER]: String(SCHEDULE_VERSION),
+					},
+				}
+			)
+		);
+		expect(previewResponse.status).toBe(200);
+		const plan = DesktopTaskMergePreview.parse(await previewResponse.json());
+		expect(plan.effectiveDate).toBe(TODAY);
+
+		const mergeId = id();
+		const confirmResponse = await api.request(
+			"/v1/desktop-organization/merges",
+			json(
+				{ ...plan, id: mergeId },
+				{
+					method: "POST",
+					headers: {
+						...alice.auth(),
+						[SCHEDULE_VERSION_HEADER]: String(SCHEDULE_VERSION),
+					},
+				}
+			)
+		);
+		expect(confirmResponse.status).toBe(200);
+
+		const sourceCompletion = setMutation(true, {
+			habit_id: source.id,
+			date: TODAY,
+		});
+		const primaryHistoryCompletion = setMutation(true, {
+			habit_id: primary.id,
+			date: "2026-10-08",
+		});
+		const sourceRescheduleCreate = {
+			mutation_id: id(),
+			created_at: Date.parse(NOW),
+			type: "reschedule.create" as const,
+			id: id(),
+			habit_id: source.id,
+			original_date: "2026-10-08",
+			from_date: "2026-10-12",
+			to_date: "2026-10-13",
+			sequence: 2,
+			action_date: TODAY,
+		};
+		const primaryHistoryRescheduleCreate = {
+			mutation_id: id(),
+			created_at: Date.parse(NOW),
+			type: "reschedule.create" as const,
+			id: id(),
+			habit_id: primary.id,
+			original_date: "2026-10-08",
+			from_date: "2026-10-12",
+			to_date: "2026-10-13",
+			sequence: 2,
+			action_date: TODAY,
+		};
+		const sourceRescheduleUndo = {
+			mutation_id: id(),
+			created_at: Date.parse(NOW),
+			type: "reschedule.undo" as const,
+			habit_id: source.id,
+			reschedule_id: sourceRescheduleId,
+			action_date: TODAY,
+		};
+		const primaryHistoryRescheduleUndo = {
+			mutation_id: id(),
+			created_at: Date.parse(NOW),
+			type: "reschedule.undo" as const,
+			habit_id: primary.id,
+			reschedule_id: primaryRescheduleId,
+			action_date: TODAY,
+		};
+
+		const outcomes = await push(alice, [
+			sourceCompletion,
+			primaryHistoryCompletion,
+			sourceRescheduleCreate,
+			primaryHistoryRescheduleCreate,
+			sourceRescheduleUndo,
+			primaryHistoryRescheduleUndo,
+		]);
+		expect(outcomes).toEqual([
+			{
+				mutation_id: sourceCompletion.mutation_id,
+				status: "rejected",
+				error: {
+					code: "conflict",
+					message: expect.any(String),
+					details: {
+						reason: "merged_source",
+						merge_id: mergeId,
+						primary_id: primary.id,
+						effective_date: TODAY,
+					},
+				},
+			},
+			{
+				mutation_id: primaryHistoryCompletion.mutation_id,
+				status: "rejected",
+				error: {
+					code: "conflict",
+					message: expect.any(String),
+					details: {
+						reason: "merged_history",
+						merge_id: mergeId,
+						primary_id: primary.id,
+						effective_date: TODAY,
+					},
+				},
+			},
+			{
+				mutation_id: sourceRescheduleCreate.mutation_id,
+				status: "rejected",
+				error: {
+					code: "conflict",
+					message: expect.any(String),
+					details: {
+						reason: "merged_source",
+						merge_id: mergeId,
+						primary_id: primary.id,
+						effective_date: TODAY,
+					},
+				},
+			},
+			{
+				mutation_id: primaryHistoryRescheduleCreate.mutation_id,
+				status: "rejected",
+				error: {
+					code: "conflict",
+					message: expect.any(String),
+					details: {
+						reason: "merged_history",
+						merge_id: mergeId,
+						primary_id: primary.id,
+						effective_date: TODAY,
+					},
+				},
+			},
+			{
+				mutation_id: sourceRescheduleUndo.mutation_id,
+				status: "rejected",
+				error: {
+					code: "conflict",
+					message: expect.any(String),
+					details: {
+						reason: "merged_source",
+						merge_id: mergeId,
+						primary_id: primary.id,
+						effective_date: TODAY,
+					},
+				},
+			},
+			{
+				mutation_id: primaryHistoryRescheduleUndo.mutation_id,
+				status: "rejected",
+				error: {
+					code: "conflict",
+					message: expect.any(String),
+					details: {
+						reason: "merged_history",
+						merge_id: mergeId,
+						primary_id: primary.id,
+						effective_date: TODAY,
+					},
+				},
+			},
+		]);
+
+		// Primary writes on or after effectiveDate remain allowed.
+		const [primaryEffective] = await push(alice, [
+			setMutation(true, { habit_id: primary.id, date: TODAY }),
+		]);
+		expect(primaryEffective?.status).toBe("applied");
+
+		// Soft-deleting the primary suspends the merge, so previously rejected
+		// source mutations can be retried and succeed.
+		expect(
+			(
+				await api.request(
+					`/v1/habits/${primary.id}`,
+					json({ archived: true }, { method: "PATCH", headers: alice.auth() })
+				)
+			).status
+		).toBe(200);
+		expect(
+			(
+				await api.request(`/v1/habits/${primary.id}`, {
+					method: "DELETE",
+					headers: alice.auth(),
+				})
+			).status
+		).toBe(200);
+
+		// Reset clock to 2026-10-08 so sourceRescheduleUndo's from_date >= action_date.
+		api.setNow("2026-10-08T15:00:00Z");
+		const retried = await push(alice, [
+			sourceCompletion,
+			{ ...sourceRescheduleUndo, action_date: "2026-10-08" },
+		]);
+		expect(retried.map((r) => r.status)).toEqual(["applied", "applied"]);
+	});
 });
 
 describe("tombstone purge", () => {
@@ -559,6 +880,87 @@ describe("tombstone purge", () => {
 		]);
 		await runSyncPurge({ db, now: Date.parse("2026-10-10T06:00:00Z") });
 		expect(await storedCompletions()).toHaveLength(1);
+	});
+
+	it("fires SQLite merge-pruning triggers during purge and surfaces new organization_version on pull", async () => {
+		const headers = {
+			...alice.auth(),
+			[SCHEDULE_VERSION_HEADER]: String(SCHEDULE_VERSION),
+		};
+		const createTask = async (name: string) => {
+			const response = await api.request(
+				"/v1/habits",
+				json(
+					{
+						name,
+						schedule: { type: "once", date: TODAY },
+						start_date: TODAY,
+					},
+					{ method: "POST", headers }
+				)
+			);
+			expect(response.status).toBe(201);
+			return ((await response.json()) as { habit: Habit }).habit;
+		};
+		const primary = await createTask("Primary");
+		const source = await createTask("Purged source");
+		const remaining = await createTask("Remaining source");
+
+		const previewResponse = await api.request(
+			"/v1/desktop-organization/merge-preview",
+			json(
+				{ primaryId: primary.id, sourceIds: [source.id, remaining.id] },
+				{ method: "POST", headers }
+			)
+		);
+		expect(previewResponse.status).toBe(200);
+		const plan = DesktopTaskMergePreview.parse(await previewResponse.json());
+		const confirmed = await api.request(
+			"/v1/desktop-organization/merges",
+			json({ ...plan, id: id() }, { method: "POST", headers })
+		);
+		expect(confirmed.status).toBe(200);
+		const orgBefore = DesktopOrganizationSchema.parse(await confirmed.json());
+		expect(orgBefore.version).toBe(1);
+
+		expect(
+			(
+				await api.request(
+					`/v1/habits/${source.id}`,
+					json({ archived: true }, { method: "PATCH", headers })
+				)
+			).status
+		).toBe(200);
+		expect(
+			(
+				await api.request(`/v1/habits/${source.id}`, {
+					method: "DELETE",
+					headers,
+				})
+			).status
+		).toBe(200);
+
+		const beforePurgePull = await pullAll(alice);
+		expect(beforePurgePull.pages.at(-1)?.organization_version).toBe(1);
+
+		// A later write gives a device cursor past the purged tombstone so it keeps going without reset.
+		await push(alice, [setMutation(true, { date: TODAY })]);
+		const afterWritePull = await pullAll(alice, beforePurgePull.cursor);
+
+		const purgeAt = Date.parse(NOW) + 91 * DAY;
+		const purgeRun = purgeAt - (purgeAt % DAY) + 6 * 60 * 60_000;
+		await runSyncPurge({ db, now: purgeRun });
+
+		const [orgRow] = await db
+			.select()
+			.from(desktopOrganization)
+			.where(eq(desktopOrganization.user_id, alice.id));
+		expect(orgRow?.version).toBe(2);
+		expect(orgRow?.merges[0]?.sourceIds).toEqual([remaining.id]);
+
+		const afterPurgePull = await pull(alice, afterWritePull.cursor);
+		expect(afterPurgePull.reset).toBeUndefined();
+		expect(afterPurgePull.organization_version).toBe(2);
 	});
 });
 

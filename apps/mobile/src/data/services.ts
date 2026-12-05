@@ -19,6 +19,7 @@ import {
 import type {
 	HabitsRepository,
 	NotificationsRepository,
+	RemoteRepository,
 } from "./repository.ts";
 import { createSyncEngine, type SyncEngine } from "./sync/engine.ts";
 import { createSyncTransport, observingFetch } from "./sync/transport.ts";
@@ -36,6 +37,8 @@ export interface SyncHandlers {
 export interface Services {
 	/** Local-first: reads and writes the device database (see `local/`). */
 	repository: HabitsRepository;
+	/** Online-only endpoints: settings, desktop organization, task merges, archived tasks. */
+	remote: RemoteRepository;
 	notifications: NotificationsRepository;
 	/** Permission, channel and push token of this device. */
 	pushDevice: PushDevice;
@@ -113,6 +116,7 @@ function createServices(): Services {
 			newId,
 			onWrite: () => engine.notifyLocalWrite(),
 		}),
+		remote,
 		notifications: createRemoteNotifications(api),
 		pushDevice: createPushDevice(),
 		auth,

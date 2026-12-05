@@ -49,16 +49,32 @@ export function TrendSection({
 
 	if (!sentence) return null;
 	const current = trend.at(-1);
+	const currentWeekText =
+		current && current.possible > 0
+			? `Esta semana ${formatPercent(current.ratio)}`
+			: null;
 
 	return (
 		<View
 			accessible
-			accessibilityLabel={`Tendência. ${sentence}`}
+			accessibilityLabel={`Tendência das últimas 12 semanas. ${sentence}${currentWeekText ? ` ${currentWeekText}.` : ""}`}
 			className="gap-3"
 		>
-			<DisplayText weight="semibold" className="text-lg text-night-foreground">
-				Tendência
-			</DisplayText>
+			<View className="gap-1">
+				<View className="flex-row flex-wrap items-baseline justify-between gap-2">
+					<DisplayText
+						weight="semibold"
+						accessibilityRole="header"
+						className="text-lg text-night-foreground"
+					>
+						Tendência
+					</DisplayText>
+					<Text className="text-xs text-night-muted">Últimas 12 semanas</Text>
+				</View>
+				<Text className="text-xs text-night-subtle">
+					Comparação das últimas 4 semanas com as 4 anteriores
+				</Text>
+			</View>
 			<View style={styles.bars} importantForAccessibility="no-hide-descendants">
 				{trend.map((week) => (
 					<View key={week.start} style={styles.slot}>
@@ -85,9 +101,12 @@ export function TrendSection({
 			</View>
 			<View className="flex-row items-baseline justify-between gap-3">
 				<Text className="flex-1 text-sm text-night-muted">{sentence}</Text>
-				{current && current.possible > 0 ? (
-					<Text className="text-xs text-night-subtle">
-						Esta semana {formatPercent(current.ratio)}
+				{currentWeekText ? (
+					<Text
+						className="text-xs text-night-subtle"
+						style={{ fontVariant: ["tabular-nums"] }}
+					>
+						{currentWeekText}
 					</Text>
 				) : null}
 			</View>

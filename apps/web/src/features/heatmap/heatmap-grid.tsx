@@ -1,3 +1,4 @@
+import type { CalendarDate } from "@habits/contracts";
 import { type GridCell, monthLabels, type YearGrid } from "@habits/core";
 import {
 	type FocusEvent,
@@ -44,7 +45,15 @@ const TOOLTIP_HALF_WIDTH = 96;
  * current week in view (the end of the year for past years). Mount it with
  * `key={year}`: the entrance sweep plays once per mount.
  */
-export function HeatmapGrid({ grid }: { grid: YearGrid }) {
+export function HeatmapGrid({
+	grid,
+	selectedDate,
+	onSelect,
+}: {
+	grid: YearGrid;
+	selectedDate?: CalendarDate;
+	onSelect?: (date: CalendarDate) => void;
+}) {
 	const containerRef = useRef<HTMLDivElement>(null);
 	const scrollerRef = useRef<HTMLDivElement>(null);
 	const reducedMotion = usePrefersReducedMotion();
@@ -120,6 +129,19 @@ export function HeatmapGrid({ grid }: { grid: YearGrid }) {
 			? scrollLeftFor(column, scroller.clientWidth)
 			: scroller.scrollWidth;
 	}, [grid.year, currentWeek, previewWeek]);
+
+	// Keep panel navigation visible without moving the page or stealing focus.
+	useLayoutEffect(() => {
+		const scroller = scrollerRef.current;
+		const cell = scroller?.querySelector<HTMLElement>(
+			'[data-date="' + selectedDate + '"]'
+		);
+		if (!cell || !scroller) return;
+		const box = scroller.getBoundingClientRect(),
+			target = cell.getBoundingClientRect();
+		if (target.left < box.left + 40 || target.right > box.right - 4)
+			scroller.scrollLeft += target.left - box.left - scroller.clientWidth / 2;
+	}, [selectedDate, grid.year]);
 
 	// Pulse today's square when its completed count goes up, dip it when it
 	// goes down.
@@ -298,6 +320,8 @@ export function HeatmapGrid({ grid }: { grid: YearGrid }) {
 										step={Math.max(0, anchor - index)}
 										tabbable={cell.date === tabStop}
 										currentWeek={index === currentWeek}
+										selected={cell.date === selectedDate}
+										onSelect={onSelect}
 									/>
 								);
 							})}

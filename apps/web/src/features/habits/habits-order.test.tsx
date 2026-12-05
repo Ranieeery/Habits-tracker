@@ -237,7 +237,7 @@ describe("reading screens", () => {
 		for (const [path, name] of [
 			["/habits", "Hábitos"],
 			["/settings", "Ajustes"],
-			["/today", undefined],
+			["/insights", "Insights"],
 		] as const) {
 			await router.navigate({ to: path });
 			const heading = await screen.findByRole("heading", {

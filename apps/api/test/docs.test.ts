@@ -15,12 +15,18 @@ describe("OpenAPI docs", () => {
 		expect(spec.openapi).toBe("3.1.0");
 		expect(Object.keys(spec.paths).sort()).toEqual([
 			"/v1/day",
+			"/v1/desktop-organization",
+			"/v1/desktop-organization/merge-preview",
+			"/v1/desktop-organization/merges",
+			"/v1/desktop-organization/merges/{merge_id}",
 			"/v1/habits",
+			"/v1/habits/archived-tasks",
 			"/v1/habits/{habit_id}",
 			"/v1/habits/{habit_id}/completions/{date}",
 			"/v1/habits/{habit_id}/reschedules",
 			"/v1/habits/{habit_id}/reschedules/{reschedule_id}",
 			"/v1/habits/{habit_id}/restore",
+			"/v1/insights",
 			"/v1/push/subscriptions",
 			"/v1/push/subscriptions/{subscription_id}",
 			"/v1/push/test",

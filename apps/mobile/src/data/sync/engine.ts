@@ -6,9 +6,14 @@
 // last cursor written.
 import {
 	type ApiErrorBody,
+	type Completion,
+	type DesktopOrganization,
+	type Habit,
+	type HabitReschedule,
 	type Mutation,
 	type MutationResult,
 	SCHEDULE_VERSION,
+	type SyncPullResponse,
 	type UserSettings,
 } from "@habits/contracts";
 import { blockedBy, habitDependency, orderOutbox } from "@habits/core";
@@ -97,6 +102,10 @@ export interface SyncEngine {
 	refresh(): Promise<void>;
 	retry(mutationIds: readonly string[]): Promise<void>;
 	discard(mutationIds: readonly string[]): Promise<void>;
+	resolveMergedCompletion(
+		mutationId: string,
+		replacement: Mutation
+	): Promise<void>;
 	/**
 	 * Cancels timers and waits for a run in progress; syncs are skipped until
 	 * `start` (sign-out wipes the database right after).
@@ -173,6 +182,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 	let status = INITIAL_STATUS;
 	const listeners = new Set<() => void>();
 	let running: Promise<SyncOutcome> | null = null;
+	let queued: Promise<SyncOutcome> | null = null;
 	let again: SyncReason | null = null;
 	let failures = 0;
 	let retryTimer: unknown = null;
@@ -282,18 +292,16 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 	}
 
 	async function pullAll(): Promise<boolean> {
-		let cursor = await store.getMeta("cursor");
-		let received = 0;
-		let resets = 0;
+		let storedCursor = await store.getMeta("cursor");
 		let changed = false;
 		// A mirror pulled by an older build (2.1.0 announced no schedule
 		// version) lacks the habits the API left out for it, behind its cursor:
 		// pull everything again (the outbox stays).
 		const pulledWith = Number((await store.getMeta("schedule_version")) ?? 1);
 		if (pulledWith < SCHEDULE_VERSION) {
-			if (cursor !== null) {
+			if (storedCursor !== null) {
 				await store.resetMirror();
-				cursor = null;
+				storedCursor = null;
 				changed = true;
 			}
 			await store.setMeta("schedule_version", String(SCHEDULE_VERSION));
@@ -302,33 +310,115 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 		// the cursor of a mirror pulled without them: pull everything once.
 		const mirrorWith = Number((await store.getMeta("mirror_version")) ?? 1);
 		if (mirrorWith < MIRROR_VERSION) {
-			if (cursor !== null) {
+			if (storedCursor !== null) {
 				await store.resetMirror();
-				cursor = null;
+				storedCursor = null;
 				changed = true;
 			}
 			await store.setMeta("mirror_version", String(MIRROR_VERSION));
 		}
-		for (;;) {
-			const page = await transport.pull(cursor, PULL_PAGE_SIZE);
-			if (page.reset) {
-				// Our cursor is too old (or unknown): start over from nothing.
-				if (++resets > 1) throw new Error("Pull keeps asking for a reset");
-				await store.resetMirror();
-				cursor = null;
-				received = 0;
-				changed = true;
-				continue;
+
+		const localOrg = await store.getDesktopOrganization();
+		const orgSynced = (await store.getMeta("org_synced")) === "1";
+		const prevRecurringOverdueFrom = await store.getRecurringOverdueFrom();
+		let fetchedOrg: DesktopOrganization | undefined;
+		let shouldResetMirror = false;
+
+		for (let attempt = 0; attempt < 3; attempt++) {
+			let cursor = shouldResetMirror ? null : storedCursor;
+			const habits: Habit[] = [];
+			const completions: Completion[] = [];
+			const reschedules: HabitReschedule[] = [];
+			let received = 0;
+			let resets = 0;
+			let firstOrgVersion: number | undefined;
+			let sawVersionMismatch = false;
+			let lastPage: SyncPullResponse | undefined;
+
+			for (;;) {
+				const page = await transport.pull(cursor, PULL_PAGE_SIZE);
+				if (page.reset) {
+					// Our cursor is too old (or unknown): start over from nothing.
+					if (++resets > 1) throw new Error("Pull keeps asking for a reset");
+					shouldResetMirror = true;
+					cursor = null;
+					habits.length = 0;
+					completions.length = 0;
+					reschedules.length = 0;
+					received = 0;
+					firstOrgVersion = undefined;
+					sawVersionMismatch = false;
+					changed = true;
+					continue;
+				}
+				const pageReschedules = page.changes.reschedules ?? [];
+				habits.push(...page.changes.habits);
+				completions.push(...page.changes.completions);
+				reschedules.push(...pageReschedules);
+				received +=
+					page.changes.habits.length +
+					page.changes.completions.length +
+					pageReschedules.length;
+				if (page.organization_version !== undefined) {
+					if (firstOrgVersion === undefined) {
+						firstOrgVersion = page.organization_version;
+					} else if (page.organization_version !== firstOrgVersion) {
+						sawVersionMismatch = true;
+					}
+				}
+				cursor = page.cursor;
+				lastPage = page;
+				set({ progress: { received, remaining: page.remaining ?? null } });
+				if (!page.has_more) break;
 			}
-			await store.applyPullPage(page);
-			cursor = page.cursor;
-			const count =
-				page.changes.habits.length + page.changes.completions.length;
-			received += count;
-			if (count > 0) changed = true;
-			set({ progress: { received, remaining: page.remaining ?? null } });
-			if (!page.has_more) return changed;
+
+			if (sawVersionMismatch) {
+				if (attempt < 2) continue;
+				throw new Error("Organization changed during pull");
+			}
+
+			const pageOrgVersion = lastPage?.organization_version;
+			if (
+				pageOrgVersion !== undefined &&
+				(!orgSynced || pageOrgVersion !== localOrg.version)
+			) {
+				if (!fetchedOrg || fetchedOrg.version !== pageOrgVersion) {
+					fetchedOrg = await transport.getDesktopOrganization();
+				}
+				if (fetchedOrg.version > pageOrgVersion) {
+					if (attempt < 2) continue;
+					throw new Error("Organization changed during pull");
+				}
+			}
+
+			const recordCount =
+				habits.length + completions.length + reschedules.length;
+			const recurringOverdueFrom = lastPage?.recurring_overdue_from;
+			const recurringChanged =
+				recurringOverdueFrom !== undefined &&
+				recurringOverdueFrom !== prevRecurringOverdueFrom;
+			const orgChanged =
+				fetchedOrg !== undefined &&
+				(!orgSynced ||
+					fetchedOrg.version !== localOrg.version ||
+					JSON.stringify(fetchedOrg) !== JSON.stringify(localOrg));
+
+			await store.commitSyncPull({
+				changes: { habits, completions, reschedules },
+				cursor: lastPage!.cursor,
+				clearAppliedOutbox: true,
+				...(fetchedOrg !== undefined && { organization: fetchedOrg }),
+				...(recurringOverdueFrom !== undefined && { recurringOverdueFrom }),
+				...(lastPage?.facts_seq !== undefined && {
+					snapshotSeq: lastPage.facts_seq,
+				}),
+				...(shouldResetMirror && { reset: true }),
+			});
+
+			if (recordCount > 0 || orgChanged || recurringChanged) changed = true;
+			return changed;
 		}
+		return changed;
 	}
 
 	async function refreshSettings() {
@@ -400,7 +490,15 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 			if (stopped) return "skipped";
 			if (running) {
 				again = reason;
-				return running;
+				queued ??= running
+					.catch(() => "failed" as const)
+					.then(() => {
+						queued = null;
+						const next = again;
+						again = null;
+						return next && !stopped ? engine.sync(next) : "skipped";
+					});
+				return queued;
 			}
 			if (
 				PATIENT_REASONS.has(reason) &&
@@ -416,13 +514,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 			running = runOnce().finally(() => {
 				running = null;
 			});
-			const outcome = await running;
-			if (again && !stopped) {
-				const next = again;
-				again = null;
-				return engine.sync(next);
-			}
-			return outcome;
+			return await running;
 		},
 		notifyLocalWrite() {
 			void refreshCounts().catch(() => undefined);
@@ -465,6 +557,12 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 			await refreshCounts();
 			deps.onDataChanged();
 		},
+		async resolveMergedCompletion(mutationId, replacement) {
+			await store.replaceFailedMutation(mutationId, replacement, now());
+			await refreshCounts();
+			deps.onDataChanged();
+			void engine.sync("manual");
+		},
 		async stop() {
 			stopped = true;
 			clearTimer(retryTimer);
@@ -474,6 +572,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 			failures = 0;
 			again = null;
 			await running?.catch(() => undefined);
+			await queued?.catch(() => undefined);
 			status = INITIAL_STATUS;
 			for (const listener of listeners) listener();
 		},

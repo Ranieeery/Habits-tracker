@@ -35,6 +35,7 @@ import {
 } from "../http/schedule-version.ts";
 import { userToday } from "../http/today.ts";
 import type { HabitFieldChanges } from "../repos/habits.ts";
+import { readDesktopOrganization } from "../repos/desktop-organization.ts";
 import { uuidV7 } from "../lib/ids.ts";
 import {
 	findProcessedMutations,
@@ -145,11 +146,24 @@ export const syncRoutes = router()
 				}
 			}
 		}
-		const processed = await findProcessedMutations(
-			db,
-			userId,
-			valid.map(({ mutation }) => mutation.mutation_id)
-		);
+		const [processed, org] = await Promise.all([
+			findProcessedMutations(
+				db,
+				userId,
+				valid.map(({ mutation }) => mutation.mutation_id)
+			),
+			readDesktopOrganization(db, userId),
+		]);
+		// Load referenced merge primaries so applyMutation knows whether each merge
+		// is active (live primary) even when the batch only touches a source task.
+		for (const merge of org.merges) {
+			if (
+				habitIds.has(merge.primaryId) ||
+				merge.sourceIds.some((id) => habitIds.has(id))
+			) {
+				habitIds.add(merge.primaryId);
+			}
+		}
 		const window = writeWindow(today);
 		const [records, taken] = await Promise.all([
 			loadSyncRecords(db, userId, [...habitIds], window, [...historyIds]),
@@ -168,6 +182,11 @@ export const syncRoutes = router()
 		for (const id of existingReschedules) taken.delete(id);
 		const changedReschedules = new Set<string>();
 		const existingHabits = new Set(records.habits.map((habit) => habit.id));
+		const liveHabitIds = new Set(
+			records.habits
+				.filter((habit) => habit.deleted_at === null)
+				.map((habit) => habit.id)
+		);
 		const createdHabits: string[] = [];
 		const habitChanges = new Map<string, HabitFieldChanges>();
 		const changedCompletions = new Set<string>();
@@ -179,6 +198,8 @@ export const syncRoutes = router()
 			today,
 			isIdTaken: (id: string) => taken.has(id),
 			newId: () => uuidV7(now),
+			merges: org.merges,
+			liveHabitIds,
 		};
 
 		for (const { index, mutation } of valid) {
@@ -322,6 +343,9 @@ export const syncRoutes = router()
 			has_more: merged.length > limit,
 			changes: { habits: [], completions: [], reschedules: [] },
 			remaining: Math.max(0, page.total - delivered.length),
+			organization_version: page.organizationVersion,
+			recurring_overdue_from: c.var.config.recurringOverdueFrom,
+			facts_seq: page.position.seq,
 		};
 		for (const item of delivered) {
 			const habitId =

@@ -124,6 +124,14 @@ A leitura usa `StoredSchedule`, que guarda um tipo desconhecido como `Unsupporte
 
 ### Atrasados
 
+#### Extensão opcional para desktop
+
+O web solicita `overdue_policy=recurring` em `GET /v1/day`. Só Hoje usa a extensão. A API exige uma data válida de ativação em `RECURRING_OVERDUE_FROM` (AAAA-MM-DD, calendário local da conta). Em desenvolvimento o padrão é 01/12/2026. Em produção, sem configuração, continua valendo a regra anterior. O aplicativo nativo e os lembretes continuam na regra anterior.
+
+A partir da ativação, dias específicos da semana, do mês e do ano carregam a última ocorrência perdida até a próxima. A tarefa única ou com prazo mantém os 15 dias. O cálculo respeita adiamentos e o limite da próxima ocorrência nominal. A API inclui conclusões antigas de agendas mensais e anuais em uma janela limitada. Não há escrita ao consultar pendências. O mapa mantém a falha na data original e conta a conclusão tardia na data efetiva.
+
+#### Regra anterior e clientes sem ativação
+
 `packages/core/src/overdue.ts`. Só hábitos de dia fixo (`monthly_days`, `once`, `yearly` e `deadline`), nunca arquivados ou apagados.
 
 - Uma ocorrência O perdida fica "Atrasado desde DD/MM" no topo da lista de **hoje** de O+1 até O + `OVERDUE_DAYS` (15).
@@ -132,7 +140,19 @@ A leitura usa `StoredSchedule`, que guarda um tipo desconhecido como `Unsupporte
 - Depois de 15 dias sai da lista e O mantém a falha. Não há "Dispensar".
 - `GET /v1/day` traz `overdue` só para o hoje do usuário; o mobile calcula o mesmo localmente (`todayView`).
 
+### Organização do histórico no desktop
+
+A migração 0010 guarda a classificação manual por conta. A 0011 acrescenta uniões reversíveis com ID principal, IDs substituídos e data efetiva no fuso da conta. Grupos antigos ficam inativos. A confirmação revalida versão, sequência de sincronização e participantes. A exclusão lógica da principal suspende a projeção, e o expurgo remove os vínculos inválidos.
+
+No desktop, as consultas de dia e resumo usam merged=1. Antes da data efetiva, a união conta uma oportunidade se algum participante contou e uma conclusão se qualquer um concluiu. Prazos e adiamentos são avaliados por ID antes da união. Desde a data efetiva vale a principal. A prévia apresenta os totais selecionados de até 25 anos e as datas com mudança. Uma marcação atual ou futura exclusiva da origem bloqueia a união. A edição de uma ocorrência histórica unificada exige desfazer a união primeiro.
+
+Os registros originais permanecem disponíveis para reversão. Insights aplica a mesma regra e o filtro da principal inclui a história unificada. Clientes antigos e lembretes continuam usando os registros individuais. Aplicar ambas as migrações antes da API correspondente. A ativação em produção depende da validação de compatibilidade entre clientes.
+
 ### Tarefas com prazo
+
+No desktop, `once` e `deadline` são apresentados como tarefas. A classificação padrão vem da agenda e pode ser substituída manualmente sem alterar a repetição. `GET /v1/habits/archived-tasks` lista origens elegíveis da conta. `POST` no mesmo caminho cria outra tarefa, com ID próprio e verificação da versão da origem. A migração aditiva 0009 guarda recibos em `archived_task_reuses`. A origem e suas conclusões permanecem intactas. O recibo não participa do mapa nem do protocolo de sincronização. A nova tarefa segue a sincronização normal.
+
+O filtro opcional `habit_id` de `GET /v1/summary` aceita um UUID ou uma lista de UUIDs separados por vírgula. A API restringe o cálculo aos itens da conta, sem duplicar IDs. A proporção usa a soma das conclusões e dos itens contados por dia. `GET /v1/insights` fornece fatos para comparar dois períodos de até 84 dias, com exceções para prazos e adiamentos. O web aplica as regras de contagem do núcleo. Nenhuma dessas leituras reclassifica registros.
 
 `packages/core/src/deadline.ts`. D = prazo, S = início, F = **primeira** conclusão viva.
 

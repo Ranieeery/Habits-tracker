@@ -1,4 +1,8 @@
-import { type Habit, isSupportedSchedule } from "@habits/contracts";
+import {
+	type DesktopHabitClassification,
+	type Habit,
+	isSupportedSchedule,
+} from "@habits/contracts";
 import { isDeadlineSettled } from "@habits/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -8,10 +12,11 @@ import {
 	ArrowUpIcon,
 	EllipsisVerticalIcon,
 	GripVerticalIcon,
+	MergeIcon,
 	PencilIcon,
 	PlusIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DiscardChangesDialog } from "@/components/discard-changes-dialog.tsx";
 import { EmptyState, ErrorState } from "@/components/states.tsx";
@@ -27,15 +32,18 @@ import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
+	DropdownMenuLabel,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
+import { habitClassification } from "@/lib/desktop-organization.ts";
 import { errorMessage } from "@/lib/errors.ts";
 import {
 	createHabit,
 	deadlineFirstsQuery,
 	habitsQuery,
 	invalidateHabitData,
+	reuseArchivedTask,
 	updateHabit,
 } from "@/lib/queries.ts";
 import { isUnauthorized } from "@/lib/query-client.ts";
@@ -46,14 +54,19 @@ import { cn } from "@/lib/utils.ts";
 import { DeleteHabitButton } from "./delete-habit-button.tsx";
 import { HabitCard } from "./habit-card.tsx";
 import { HabitForm, type HabitFormValues } from "./habit-form.tsx";
+import { TaskMergeDialog } from "./task-merge-dialog.tsx";
 import { useDeleteHabit } from "./use-delete-habit.ts";
 import { useDiscardGuard } from "./use-discard-guard.ts";
+import { useHabitOrganization } from "./use-habit-organization.ts";
 import { useReorderHabit } from "./use-reorder-habit.ts";
 import { useSortableList } from "./use-sortable-list.ts";
 
 /** A new habit gets its id once per opening (a double submit creates one). */
 type Editing =
 	{ mode: "create"; id: string } | { mode: "edit"; habit: Habit } | null;
+
+const classifications = { routine: "Rotina", task: "Tarefa" } as const;
+const classificationOptions = ["routine", "task"] as const;
 
 /** A single-date habit whose date has passed (kept, not archived). */
 function isPastOnce(habit: Habit, today: string): boolean {
@@ -80,16 +93,17 @@ export function HabitsPage() {
 	const { options: scheduleOptions } = useScheduleOptions();
 	const habits = useQuery(habitsQuery(api));
 	const firsts = useQuery(deadlineFirstsQuery(api));
+	const organization = useHabitOrganization();
+	const [merging, setMerging] = useState(false);
 	const [editing, setEditing] = useState<Editing>(null);
-	// 2.16.2: Esc, a click outside or "Fechar" with unsaved changes ask first.
-	const guard = useDiscardGuard(() => setEditing(null));
-
+	const saving = useRef(false);
 	const save = useMutation({
-		mutationFn: ({
+		mutationFn: async ({
 			name,
 			description,
 			schedule,
 			start_date,
+			reuse,
 		}: HabitFormValues) => {
 			if (editing?.mode === "edit") {
 				return updateHabit(api, editing.habit.id, {
@@ -99,6 +113,15 @@ export function HabitsPage() {
 				});
 			}
 			if (!schedule || !editing) throw new Error("Missing schedule");
+			if (reuse) {
+				await reuseArchivedTask(api, {
+					id: editing.id,
+					name,
+					description,
+					...reuse,
+				});
+				return;
+			}
 			return createHabit(api, {
 				id: editing.id,
 				name,
@@ -113,8 +136,16 @@ export function HabitsPage() {
 			);
 			setEditing(null);
 		},
-		onError: notifyError("Não foi possível salvar o hábito"),
-		onSettled: () => invalidateHabitData(queryClient),
+		onSettled: () => {
+			saving.current = false;
+			return invalidateHabitData(queryClient);
+		},
+	});
+
+	// 2.16.2: Esc, a click outside or "Fechar" with unsaved changes ask first.
+	const guard = useDiscardGuard(() => {
+		save.reset();
+		setEditing(null);
 	});
 
 	const archive = useMutation({
@@ -131,15 +162,93 @@ export function HabitsPage() {
 	const deletion = useDeleteHabit();
 
 	// Already in the user's order (the API sorts by `sort_key`).
-	const live = habits.data?.filter((habit) => habit.archived_at === null);
+	const all = habits.data ?? [];
+	const live = all.filter((habit) => habit.archived_at === null);
 	// Past single dates, and deadline tasks done or past their overdue
 	// window (2.13.0), go to "Passados".
 	const isPast = (habit: Habit) =>
 		isPastOnce(habit, today) ||
 		isDeadlineSettled(habit, firsts.data?.[habit.id], today);
-	const active = live?.filter((habit) => !isPast(habit));
-	const past = live?.filter(isPast);
-	const archived = habits.data?.filter((habit) => habit.archived_at !== null);
+	const active = live.filter((habit) => !isPast(habit));
+	const past = live.filter(isPast);
+	const archived = all.filter((habit) => habit.archived_at !== null);
+	const arrangement = organization.query.data;
+	const merges = arrangement?.merges ?? [];
+	const mergeByParticipant = new Map(
+		merges.flatMap((merge) =>
+			[merge.primaryId, ...merge.sourceIds].map((id) => [id, merge] as const)
+		)
+	);
+	const kind = (habit: Habit) =>
+		arrangement ? habitClassification(habit, arrangement) : null;
+	const isPrincipal = (habit: Habit) =>
+		mergeByParticipant.get(habit.id)?.primaryId === habit.id;
+	const tasks = all.filter(
+		(habit) => kind(habit) === "task" && !mergeByParticipant.has(habit.id)
+	);
+	const classifyItems = (habit: Habit) => {
+		if (!arrangement) return null;
+		const merge = mergeByParticipant.get(habit.id);
+		if (merge) {
+			return (
+				<>
+					<DropdownMenuLabel className="max-w-56 whitespace-normal">
+						Desfaça a união para alterar a classificação.
+					</DropdownMenuLabel>
+					<DropdownMenuItem
+						disabled={organization.isPending}
+						onSelect={() => organization.undoMerge(merge.id)}
+					>
+						Desfazer união
+					</DropdownMenuItem>
+				</>
+			);
+		}
+		const explicit = arrangement.classifications[habit.id];
+		return (
+			<>
+				{classificationOptions.map((value) => (
+					<DropdownMenuItem
+						key={value}
+						disabled={organization.isPending || explicit === value}
+						onSelect={() => {
+							void organization.classify(habit, value);
+						}}
+					>
+						Definir como {classifications[value].toLocaleLowerCase("pt-BR")}
+					</DropdownMenuItem>
+				))}
+				{explicit && (
+					<DropdownMenuItem
+						disabled={organization.isPending}
+						onSelect={() => {
+							void organization.classify(habit, null);
+						}}
+					>
+						Usar classificação automática
+					</DropdownMenuItem>
+				)}
+			</>
+		);
+	};
+
+	const classificationMenu = (habit: Habit) =>
+		arrangement && (
+			<DropdownMenu>
+				<DropdownMenuTrigger asChild>
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label={`Classificar ${habit.name}`}
+					>
+						<EllipsisVerticalIcon aria-hidden="true" />
+					</Button>
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="end">
+					{classifyItems(habit)}
+				</DropdownMenuContent>
+			</DropdownMenu>
+		);
 
 	const editAndArchive = (habit: Habit) => (
 		<>
@@ -160,7 +269,61 @@ export function HabitsPage() {
 			>
 				<ArchiveIcon aria-hidden="true" />
 			</Button>
+			{classificationMenu(habit)}
 		</>
+	);
+
+	const renderInactive = (items: Habit[]) => (
+		<ul className="flex flex-col gap-2 p-2">
+			{items.map((habit) => (
+				<HabitCard
+					key={habit.id}
+					habit={habit}
+					today={today}
+					muted
+					classification={kind(habit)}
+					merged={isPrincipal(habit)}
+					actions={
+						habit.archived_at === null ? (
+							editAndArchive(habit)
+						) : (
+							<>
+								<Button
+									variant="ghost"
+									size="sm"
+									disabled={archive.isPending || deletion.isPending}
+									onClick={() =>
+										archive.mutate({ id: habit.id, archived: false })
+									}
+								>
+									<ArchiveRestoreIcon aria-hidden="true" />
+									Desarquivar
+								</Button>
+								<DeleteHabitButton
+									habit={habit}
+									disabled={archive.isPending || deletion.isPending}
+									onDelete={deletion.remove}
+								/>
+								{classificationMenu(habit)}
+							</>
+						)
+					}
+				/>
+			))}
+		</ul>
+	);
+
+	const renderActive = (items: Habit[]) => (
+		<ActiveList
+			habits={items}
+			today={today}
+			archiving={archive.isPending}
+			onEdit={(habit) => setEditing({ mode: "edit", habit })}
+			onArchive={(habit) => archive.mutate({ id: habit.id, archived: true })}
+			classification={kind}
+			isPrincipal={isPrincipal}
+			classifyItems={arrangement ? classifyItems : undefined}
+		/>
 	);
 
 	return (
@@ -175,14 +338,39 @@ export function HabitsPage() {
 				>
 					Hábitos
 				</h1>
-				<Button
-					variant="outline"
-					onClick={() => setEditing({ mode: "create", id: newId() })}
-				>
-					<PlusIcon className="text-night-accent-text" aria-hidden="true" />
-					Novo hábito
-				</Button>
+				<div className="flex flex-wrap gap-2">
+					{arrangement && all.length > 0 && (
+						<Button
+							variant="outline"
+							disabled={organization.isPending}
+							onClick={() => setMerging(true)}
+						>
+							<MergeIcon aria-hidden="true" />
+							Unir tarefas
+						</Button>
+					)}
+					<Button
+						variant="outline"
+						onClick={() => setEditing({ mode: "create", id: newId() })}
+					>
+						<PlusIcon className="text-night-accent-text" aria-hidden="true" />
+						Novo hábito
+					</Button>
+				</div>
 			</header>
+
+			{organization.query.isError && (
+				<div className="flex flex-wrap items-center gap-2 text-sm text-night-muted">
+					<p>Não foi possível carregar a organização dos hábitos.</p>
+					<Button
+						variant="ghost"
+						size="sm"
+						onClick={() => organization.query.refetch()}
+					>
+						Tentar novamente
+					</Button>
+				</div>
+			)}
 
 			{habits.isPending ? (
 				<div className="flex flex-col gap-2" aria-busy="true">
@@ -193,86 +381,47 @@ export function HabitsPage() {
 				<ErrorState error={habits.error} onRetry={() => habits.refetch()} />
 			) : (
 				<>
-					{active?.length === 0 ? (
+					{active.length === 0 ? (
 						<EmptyState
 							title="Nenhum hábito ainda"
 							description="Crie um hábito e escolha como ele se repete: dias da semana, a cada N dias, dias do mês, uma data ou todo ano."
 						/>
 					) : (
-						<ActiveList
-							habits={active ?? []}
-							today={today}
-							archiving={archive.isPending}
-							onEdit={(habit) => setEditing({ mode: "edit", habit })}
-							onArchive={(habit) =>
-								archive.mutate({ id: habit.id, archived: true })
-							}
-						/>
+						renderActive(active)
 					)}
 
-					{past && past.length > 0 && (
+					{past.length > 0 && (
 						<details className="group rounded-xl border border-night-border">
 							<summary className="flex min-h-touch cursor-pointer items-center rounded-xl px-4 font-semibold text-night-muted hover:text-night-foreground">
 								Passados ({past.length})
 							</summary>
-							<ul className="flex flex-col gap-2 p-2">
-								{past.map((habit) => (
-									<HabitCard
-										key={habit.id}
-										habit={habit}
-										today={today}
-										muted
-										actions={editAndArchive(habit)}
-									/>
-								))}
-							</ul>
+							{renderInactive(past)}
 						</details>
 					)}
 
-					{archived && archived.length > 0 && (
+					{archived.length > 0 && (
 						<details className="group rounded-xl border border-night-border">
 							<summary className="flex min-h-touch cursor-pointer items-center rounded-xl px-4 font-semibold text-night-muted hover:text-night-foreground">
 								Arquivados ({archived.length})
 							</summary>
-							<ul className="flex flex-col gap-2 p-2">
-								{archived.map((habit) => (
-									<HabitCard
-										key={habit.id}
-										habit={habit}
-										today={today}
-										muted
-										actions={
-											<>
-												<Button
-													variant="ghost"
-													size="sm"
-													disabled={archive.isPending || deletion.isPending}
-													onClick={() =>
-														archive.mutate({ id: habit.id, archived: false })
-													}
-												>
-													<ArchiveRestoreIcon aria-hidden="true" />
-													Desarquivar
-												</Button>
-												<DeleteHabitButton
-													habit={habit}
-													disabled={archive.isPending || deletion.isPending}
-													onDelete={deletion.remove}
-												/>
-											</>
-										}
-									/>
-								))}
-							</ul>
+							{renderInactive(archived)}
 						</details>
 					)}
 				</>
 			)}
 
+			{merging && (
+				<TaskMergeDialog
+					tasks={tasks}
+					organization={organization}
+					onClose={() => setMerging(false)}
+				/>
+			)}
+
 			<Dialog
 				open={editing !== null}
 				onOpenChange={(open) => {
-					if (!open) guard.onOpenChange(false);
+					if (!open && !saving.current) guard.onOpenChange(false);
 				}}
 			>
 				<DialogContent>
@@ -298,10 +447,21 @@ export function HabitsPage() {
 									: undefined
 							}
 							autoFocusName={editing.mode === "create"}
+							allowArchivedReuse={editing.mode === "create"}
 							submitLabel={editing.mode === "edit" ? "Salvar" : "Criar"}
 							pending={save.isPending}
+							error={
+								save.error && !isUnauthorized(save.error)
+									? errorMessage(save.error)
+									: undefined
+							}
+							saveError={save.error}
 							onDirtyChange={guard.onDirtyChange}
-							onSubmit={(values) => save.mutate(values)}
+							onSubmit={(values) => {
+								if (saving.current) return;
+								saving.current = true;
+								save.mutate(values);
+							}}
 						/>
 					)}
 					<DiscardChangesDialog {...guard.confirm} />
@@ -322,12 +482,18 @@ function ActiveList({
 	archiving,
 	onEdit,
 	onArchive,
+	classification,
+	isPrincipal,
+	classifyItems,
 }: {
 	habits: Habit[];
 	today: string;
 	archiving: boolean;
 	onEdit: (habit: Habit) => void;
 	onArchive: (habit: Habit) => void;
+	classification: (habit: Habit) => DesktopHabitClassification | null;
+	isPrincipal: (habit: Habit) => boolean;
+	classifyItems?: (habit: Habit) => ReactNode;
 }) {
 	const reorder = useReorderHabit();
 	const sortable = useSortableList({
@@ -389,6 +555,8 @@ function ActiveList({
 									"border-night-accent-text bg-night-surface-raised shadow-xl shadow-night-bg/80"
 							)}
 							habit={habit}
+							classification={classification(habit)}
+							merged={isPrincipal(habit)}
 							today={today}
 							handle={
 								<button
@@ -449,7 +617,7 @@ function ActiveList({
 											<Button
 												variant="ghost"
 												size="icon"
-												className="md:hidden"
+												className={classifyItems ? undefined : "md:hidden"}
 												aria-label={`Mais ações para ${habit.name}`}
 											>
 												<EllipsisVerticalIcon aria-hidden="true" />
@@ -457,6 +625,7 @@ function ActiveList({
 										</DropdownMenuTrigger>
 										<DropdownMenuContent>
 											<DropdownMenuItem
+												className="md:hidden"
 												disabled={first}
 												onSelect={() => step(habit, index, "up")}
 											>
@@ -464,6 +633,7 @@ function ActiveList({
 												Mover para cima
 											</DropdownMenuItem>
 											<DropdownMenuItem
+												className="md:hidden"
 												disabled={last}
 												onSelect={() => step(habit, index, "down")}
 											>
@@ -471,12 +641,14 @@ function ActiveList({
 												Mover para baixo
 											</DropdownMenuItem>
 											<DropdownMenuItem
+												className="md:hidden"
 												disabled={archiving}
 												onSelect={() => onArchive(habit)}
 											>
 												<ArchiveIcon aria-hidden="true" />
 												Arquivar
 											</DropdownMenuItem>
+											{classifyItems?.(habit)}
 										</DropdownMenuContent>
 									</DropdownMenu>
 								</>

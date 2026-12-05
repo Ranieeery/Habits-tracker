@@ -1,6 +1,13 @@
-import type { Completion, Habit } from "@habits/contracts";
+import {
+	type Completion,
+	DesktopTaskMergePreview,
+	type Habit,
+	SCHEDULE_VERSION,
+	SCHEDULE_VERSION_HEADER,
+} from "@habits/contracts";
 import { BACKFILL_DAYS } from "@habits/core";
 import { beforeEach, describe, expect, it } from "vitest";
+import { uuidV7 } from "../src/lib/ids.ts";
 import {
 	createUser,
 	json,
@@ -278,5 +285,124 @@ describe("PUT /v1/habits/{habit_id}/completions/{date}", () => {
 		expect(await badDate.json()).toMatchObject({
 			error: { code: "validation_error" },
 		});
+	});
+
+	it("returns 409 conflict with merge details on merged_source and merged_history, and allows after primary soft-delete", async () => {
+		const api = makeApi("2026-10-08T15:00:00Z", { ALLOW_SIGNUP: "true" });
+		const owner = await createUser(api, "owner@example.com");
+		const headers = {
+			...owner.auth(),
+			[SCHEDULE_VERSION_HEADER]: String(SCHEDULE_VERSION),
+		};
+		const createTask = async (name: string) => {
+			const response = await api.request(
+				"/v1/habits",
+				json(
+					{
+						name,
+						schedule: { type: "once", date: "2026-10-08" },
+						start_date: "2026-10-08",
+					},
+					{ method: "POST", headers }
+				)
+			);
+			expect(response.status).toBe(201);
+			return ((await response.json()) as { habit: Habit }).habit;
+		};
+		const primary = await createTask("Consulta");
+		const source = await createTask("Consulta antiga");
+
+		api.setNow(NOW);
+		const previewResponse = await api.request(
+			"/v1/desktop-organization/merge-preview",
+			json(
+				{ primaryId: primary.id, sourceIds: [source.id] },
+				{ method: "POST", headers }
+			)
+		);
+		expect(previewResponse.status).toBe(200);
+		const plan = DesktopTaskMergePreview.parse(await previewResponse.json());
+		const mergeId = uuidV7(NOW_MS);
+		expect(
+			(
+				await api.request(
+					"/v1/desktop-organization/merges",
+					json({ ...plan, id: mergeId }, { method: "POST", headers })
+				)
+			).status
+		).toBe(200);
+
+		const sourcePut = await setCompletion(api, owner, source.id, "2026-10-09", {
+			completed: true,
+		});
+		expect(sourcePut.status).toBe(409);
+		expect(await sourcePut.json()).toEqual({
+			error: {
+				code: "conflict",
+				message: expect.any(String),
+				details: {
+					reason: "merged_source",
+					merge_id: mergeId,
+					primary_id: primary.id,
+					effective_date: "2026-10-09",
+				},
+			},
+		});
+
+		const historyPut = await setCompletion(
+			api,
+			owner,
+			primary.id,
+			"2026-10-08",
+			{ completed: true }
+		);
+		expect(historyPut.status).toBe(409);
+		expect(await historyPut.json()).toEqual({
+			error: {
+				code: "conflict",
+				message: expect.any(String),
+				details: {
+					reason: "merged_history",
+					merge_id: mergeId,
+					primary_id: primary.id,
+					effective_date: "2026-10-09",
+				},
+			},
+		});
+
+		const effectivePut = await setCompletion(
+			api,
+			owner,
+			primary.id,
+			"2026-10-09",
+			{ completed: true }
+		);
+		expect(effectivePut.status).toBe(200);
+
+		// Soft-deleting the primary suspends the merge.
+		expect(
+			(
+				await api.request(
+					`/v1/habits/${primary.id}`,
+					json({ archived: true }, { method: "PATCH", headers })
+				)
+			).status
+		).toBe(200);
+		expect(
+			(
+				await api.request(`/v1/habits/${primary.id}`, {
+					method: "DELETE",
+					headers,
+				})
+			).status
+		).toBe(200);
+		const afterDelete = await setCompletion(
+			api,
+			owner,
+			source.id,
+			"2026-10-09",
+			{ completed: true }
+		);
+		expect(afterDelete.status).toBe(200);
 	});
 });

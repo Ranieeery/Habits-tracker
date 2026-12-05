@@ -242,7 +242,8 @@ describe("the preview day screen", () => {
 			{ timeout: 5000 }
 		);
 		await user.click(cell);
-		expect(router.state.location.pathname).toBe("/day/2026-10-14");
+		expect(router.state.location.pathname).toBe("/");
+		expect(cell).toHaveFocus();
 		expect(
 			await screen.findByText("Dia futuro, somente leitura")
 		).toBeInTheDocument();
@@ -257,6 +258,10 @@ describe("the preview day screen", () => {
 		expect(
 			screen.queryByRole("button", { name: /Novo hábito|Editar este dia/ })
 		).toBeNull();
+		await user.click(screen.getByRole("button", { name: "Voltar para hoje" }));
+		expect(
+			await screen.findByRole("region", { name: "Hoje" })
+		).toBeInTheDocument();
 		// Built from the habits already loaded: no day request for it.
 		expect(
 			requests.some((request) =>

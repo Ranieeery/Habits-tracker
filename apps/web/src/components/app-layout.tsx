@@ -1,8 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, Outlet } from "@tanstack/react-router";
+import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import {
 	CalendarCheckIcon,
-	LayoutGridIcon,
+	ChartColumnIcon,
 	ListChecksIcon,
 	type LucideIcon,
 	SettingsIcon,
@@ -17,14 +17,14 @@ import { Backdrop } from "./backdrop.tsx";
 import { Wordmark } from "./wordmark.tsx";
 
 interface NavItem {
-	to: "/" | "/today" | "/habits" | "/settings";
+	to: "/" | "/habits" | "/insights" | "/settings";
 	label: string;
 	icon: LucideIcon;
 }
 
 const NAV: NavItem[] = [
-	{ to: "/today", label: "Hoje", icon: CalendarCheckIcon },
-	{ to: "/", label: "Histórico", icon: LayoutGridIcon },
+	{ to: "/", label: "Hoje", icon: CalendarCheckIcon },
+	{ to: "/insights", label: "Insights", icon: ChartColumnIcon },
 	{ to: "/habits", label: "Hábitos", icon: ListChecksIcon },
 	{ to: "/settings", label: "Ajustes", icon: SettingsIcon },
 ];
@@ -50,10 +50,11 @@ function useRefreshOnNewDay() {
  * marks the active link (`data-status`, `aria-current="page"`).
  */
 function NavLinks({ variant }: { variant: "top" | "bottom" }) {
+	const pathname = useLocation({ select: (location) => location.pathname });
 	return NAV.map(({ to, label, icon: Icon }) => (
 		<Link
 			key={to}
-			to={to}
+			to={to === "/" && pathname === "/today" ? "/today" : to}
 			// A habit's page (/habits/$habitId, 2.12.0) belongs to Hábitos.
 			activeOptions={{ exact: to !== "/habits" }}
 			className={cn(

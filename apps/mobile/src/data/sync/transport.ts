@@ -3,6 +3,8 @@
 // or a permanent rejection of the whole request.
 import {
 	type ApiErrorBody,
+	type DesktopOrganization,
+	DesktopOrganizationSchema,
 	type Mutation,
 	type MutationResult,
 	SYNC_PROTOCOL_VERSION,
@@ -81,6 +83,7 @@ export function classifyFailure(
 export interface SyncTransport {
 	push(mutations: readonly Mutation[]): Promise<MutationResult[]>;
 	pull(cursor: string | null, limit: number): Promise<SyncPullResponse>;
+	getDesktopOrganization(): Promise<DesktopOrganization>;
 	getSettings(): Promise<UserSettings>;
 	/**
 	 * Server clock minus device clock (ms) from the last response's `Date`
@@ -171,6 +174,12 @@ export function createSyncTransport(
 				);
 				return SyncPullResponse.parse(body);
 			}),
+		getDesktopOrganization: () =>
+			call(async () =>
+				DesktopOrganizationSchema.parse(
+					await unwrap(api.v1["desktop-organization"].$get())
+				)
+			),
 		getSettings: () =>
 			call(
 				async () =>

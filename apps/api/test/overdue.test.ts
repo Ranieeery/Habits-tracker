@@ -17,6 +17,36 @@ import { fakePushFetch, newVapidKeys } from "./push-fakes.ts";
 
 beforeEach(resetDb);
 
+it("opts desktop into long annual windows without changing past summaries or legacy reads", async () => {
+	const api = makeApi(at("2026-01-01", "12:00"), {
+		RECURRING_OVERDUE_FROM: "2026-01-01",
+	});
+	const user = await createUser(api, "owner@example.com");
+	const make = (name: string) =>
+		createHabit(api, user, {
+			name,
+			schedule: { type: "yearly", month: 1, day: 2 },
+			start_date: "2026-01-01",
+		});
+	const missed = await make("Annual");
+	const fulfilled = await make("Other");
+	api.setNow(at("2026-01-03", "12:00"));
+	await setCompletion(api, user, fulfilled, "2026-01-03", true);
+	api.setNow(at(TODAY, "12:00"));
+	const read = async (path: string) => {
+		const response = await api.request(path, { headers: user.auth() });
+		expect(response.status).toBe(200);
+		return response.json();
+	};
+	const before = await read("/v1/summary?year=2026");
+	expect((await getDay(api, user, TODAY)).overdue).toEqual([]);
+	const desktop = (await read(
+		"/v1/day?date=" + TODAY + "&overdue_policy=recurring"
+	)) as DayResponse;
+	expect(desktop.overdue?.map((i) => i.habit.id)).toEqual([missed]);
+	expect(await read("/v1/summary?year=2026")).toEqual(before);
+});
+
 // Thursday 2026-11-19, São Paulo (UTC-3). The habits were created on the 10th.
 const TODAY = "2026-11-19";
 const at = (date: string, time: string) =>

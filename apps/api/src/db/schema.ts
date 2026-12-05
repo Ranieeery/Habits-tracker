@@ -8,7 +8,12 @@
 // (`pnpm --filter api auth:generate`): regenerate it instead of editing it.
 // Unlike the domain tables, its instants are `timestamp_ms` (read as `Date`)
 // because Better Auth owns those rows.
-import { DEFAULT_TIME_ZONE, type StoredSchedule } from "@habits/contracts";
+import {
+	DEFAULT_TIME_ZONE,
+	type DesktopOrganization,
+	type DesktopTaskMerge,
+	type StoredSchedule,
+} from "@habits/contracts";
 import { type SQL, sql } from "drizzle-orm";
 import {
 	type AnySQLiteColumn,
@@ -93,6 +98,36 @@ export const habits = sqliteTable(
 		),
 	]
 );
+
+/** Reuse receipts survive purging either task and are removed with the account. */
+export const archivedTaskReuses = sqliteTable(
+	"archived_task_reuses",
+	{
+		user_id: userId(),
+		habit_id: text().notNull(),
+		source_id: text().notNull(),
+		fingerprint: text().notNull(),
+		created_at: timestampMs().notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.user_id, t.habit_id] })]
+);
+
+/** Account-scoped desktop metadata with a compare-and-set version. */
+export const desktopOrganization = sqliteTable("desktop_organization", {
+	user_id: text()
+		.primaryKey()
+		.references(() => user.id, { onDelete: "cascade" }),
+	version: integer().notNull(),
+	classifications: text({ mode: "json" })
+		.$type<DesktopOrganization["classifications"]>()
+		.notNull(),
+	// Legacy display groups are retained without promoting them to merges.
+	groups: text().notNull(),
+	merges: text({ mode: "json" })
+		.$type<DesktopTaskMerge[]>()
+		.notNull()
+		.default([]),
+});
 
 /** A row means "done"; un-checking sets `deleted_at` so the change syncs. */
 export const completions = sqliteTable(

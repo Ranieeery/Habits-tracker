@@ -4,7 +4,7 @@
 //
 // Statement budget (D1 Free: 50 queries per invocation; each statement of a
 // batch is counted): a push reads at most ~8 times and writes in one batch of
-// chunked multi-row statements; a pull is one batch of 8 reads.
+// chunked multi-row statements; a pull is one batch of 9 reads.
 import type {
 	CalendarDate,
 	Completion,
@@ -38,6 +38,7 @@ import {
 } from "../db/records.ts";
 import {
 	completions,
+	desktopOrganization,
 	habitReschedules,
 	habits,
 	processedMutations,
@@ -289,6 +290,8 @@ export interface ChangesPage {
 	total: number;
 	/** Every habit of the user (deleted included) with its schedule. */
 	schedules: Pick<Habit, "id" | "schedule">[];
+	/** Desktop organization version at this pull snapshot (0 when absent). */
+	organizationVersion: number;
 }
 
 /**
@@ -311,6 +314,7 @@ export async function readChanges(
 		scheduleRows,
 		rescheduleRows,
 		rescheduleCount,
+		organizationRows,
 	] = await db.batch([
 		db
 			.select({ seq: syncState.seq, purgedSeq: syncState.purged_seq })
@@ -372,6 +376,10 @@ export async function readChanges(
 					gt(habitReschedules.server_seq, afterSeq)
 				)
 			),
+		db
+			.select({ version: desktopOrganization.version })
+			.from(desktopOrganization)
+			.where(eq(desktopOrganization.user_id, userId)),
 	]);
 	return {
 		position: state[0] ?? { seq: 0, purgedSeq: 0 },
@@ -392,6 +400,7 @@ export async function readChanges(
 			(completionCount[0]?.n ?? 0) +
 			(rescheduleCount[0]?.n ?? 0),
 		schedules: scheduleRows,
+		organizationVersion: organizationRows[0]?.version ?? 0,
 	};
 }
 

@@ -1,4 +1,6 @@
 // Typed view of the Worker bindings that configure the app.
+import type { CalendarDate } from "@habits/contracts";
+import { isCalendarDate } from "@habits/core";
 import type { VapidKeys } from "./push/webpush.ts";
 
 export interface AppConfig {
@@ -16,10 +18,19 @@ export interface AppConfig {
 	vapid: VapidKeys | null;
 	/** Expo "enhanced security" access token, if enabled for the project. */
 	expoAccessToken: string | null;
+	/** Optional rollout date in account calendar time, desktop only. */
+	recurringOverdueFrom: CalendarDate | null;
 }
 
 export function readConfig(env: Env): AppConfig {
 	const ownerEmail = env.OWNER_EMAIL?.trim().toLowerCase();
+	const recurringOverdueFromRaw =
+		env.RECURRING_OVERDUE_FROM?.trim() ??
+		(env.ENVIRONMENT === "development" ? "2026-12-01" : null);
+	const recurringOverdueFrom =
+		recurringOverdueFromRaw && isCalendarDate(recurringOverdueFromRaw)
+			? recurringOverdueFromRaw
+			: null;
 	return {
 		isDevelopment: env.ENVIRONMENT === "development",
 		allowSignup: env.ALLOW_SIGNUP === "true",
@@ -32,6 +43,7 @@ export function readConfig(env: Env): AppConfig {
 		authUrl: env.BETTER_AUTH_URL,
 		vapid: readVapid(env),
 		expoAccessToken: env.EXPO_ACCESS_TOKEN?.trim() || null,
+		recurringOverdueFrom,
 	};
 }
 

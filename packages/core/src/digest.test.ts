@@ -364,4 +364,46 @@ describe("overdue habits in the digest (2.8.0)", () => {
 		expect(body.length).toBeLessThanOrEqual(240);
 		expect(body).toMatch(/12 atrasados: /);
 	});
+
+	it("excludes merged source habits and respects recurringOverdueFrom in selectDigestContent", () => {
+		const primary = habit("Primary", {
+			id: "00000000-0000-7000-8000-000000000001",
+			schedule: { type: "once", date: "2026-12-05" },
+			start_date: "2026-12-05",
+		});
+		const source = habit("Source", {
+			id: "00000000-0000-7000-8000-000000000002",
+			schedule: { type: "once", date: "2026-12-05" },
+			start_date: "2026-12-05",
+		});
+		const weekly = habit("Semanal", {
+			id: "00000000-0000-7000-8000-000000000003",
+			schedule: { type: "weekdays", days: [2] },
+			start_date: "2026-12-01",
+		});
+		const merges = [
+			{
+				id: "00000000-0000-7000-8000-000000000099",
+				primaryId: primary.id,
+				sourceIds: [source.id],
+				effectiveDate: "2026-12-05",
+				startDate: "2026-12-05",
+			},
+		];
+		const out = selectDigestContent(
+			[primary, source, weekly],
+			[],
+			"2026-12-05",
+			{ ...sp, recurringOverdueFrom: "2026-12-01", merges }
+		);
+		expect(out).toEqual({
+			todayTotal: 1,
+			todayPending: 1,
+			highlights: ["Primary"],
+			overdue: ["Semanal"],
+			tomorrow: [],
+			dueToday: [],
+			dueTomorrow: [],
+		});
+	});
 });

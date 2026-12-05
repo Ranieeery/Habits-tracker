@@ -2,7 +2,9 @@
 // (`applyMutation` from core, a per-user seq feed, idempotency by
 // mutation_id), with hooks to fail requests the way a network does.
 import type {
+	CalendarDate,
 	Completion,
+	DesktopOrganization,
 	Habit,
 	HabitReschedule,
 	Mutation,
@@ -25,11 +27,15 @@ export const TIME_ZONE = "America/Sao_Paulo";
 export interface FakeServer extends SyncTransport {
 	state: ReturnType<typeof syncState>;
 	settings: UserSettings;
+	organization: DesktopOrganization;
+	recurringOverdueFrom: CalendarDate | null;
+	/** Simulates an API older than Phase 2/3 (omits organization_version, recurring_overdue_from, facts_seq). */
+	legacyMode: boolean;
 	/** Calls received, for assertions. */
-	calls: { push: Mutation[][]; pull: (string | null)[] };
+	calls: { push: Mutation[][]; pull: (string | null)[]; organization: number };
 	/** Fails the next request(s) of a kind with `failure`. */
 	failNext(
-		kind: "push" | "pull" | "settings",
+		kind: "push" | "pull" | "settings" | "organization",
 		failure: TransportFailure,
 		times?: number
 	): void;
@@ -39,6 +45,8 @@ export interface FakeServer extends SyncTransport {
 	resetNextPull(): void;
 	/** A write made by another device (REST or sync) at `now`. */
 	write(mutation: Mutation): MutationResult;
+	/** Resets all server records, organization, cursors, failures and call logs. */
+	reset(): void;
 	setNow(ms: number): void;
 	skewMs: number | null;
 }
@@ -52,6 +60,7 @@ export function createFakeServer(nowMs: number): FakeServer {
 		push: [],
 		pull: [],
 		settings: [],
+		organization: [],
 	};
 	let dropPush = false;
 	let resetPull = false;
@@ -72,10 +81,16 @@ export function createFakeServer(nowMs: number): FakeServer {
 		const before = new Map(state.completions);
 		const habitsBefore = new Map(state.habits);
 		const reschedulesBefore = new Map(state.reschedules);
+		const liveHabitIds = new Set<string>();
+		for (const habit of state.habits.values()) {
+			if (habit.deleted_at === null) liveHabitIds.add(habit.id);
+		}
 		const outcome = applyMutation(state, mutation, {
 			now,
 			today: todayIn(TIME_ZONE, now),
 			newId: ids,
+			merges: server.organization.merges,
+			liveHabitIds,
 		});
 		if (outcome.status === "rejected") {
 			return {
@@ -116,7 +131,10 @@ export function createFakeServer(nowMs: number): FakeServer {
 			created_at: 0,
 			updated_at: 0,
 		},
-		calls: { push: [], pull: [] },
+		organization: { version: 0, classifications: {}, merges: [] },
+		recurringOverdueFrom: null,
+		legacyMode: false,
+		calls: { push: [], pull: [], organization: 0 },
 		skewMs: 0,
 		failNext(kind, failure, times = 1) {
 			for (let i = 0; i < times; i++) failures[kind]!.push(failure);
@@ -128,6 +146,26 @@ export function createFakeServer(nowMs: number): FakeServer {
 			resetPull = true;
 		},
 		write: apply,
+		reset() {
+			seq = 0;
+			seqOf.clear();
+			processed.clear();
+			failures.push = [];
+			failures.pull = [];
+			failures.settings = [];
+			failures.organization = [];
+			dropPush = false;
+			resetPull = false;
+			state.habits.clear();
+			state.completions.clear();
+			state.reschedules.clear();
+			server.organization = { version: 0, classifications: {}, merges: [] };
+			server.recurringOverdueFrom = null;
+			server.legacyMode = false;
+			server.calls.push = [];
+			server.calls.pull = [];
+			server.calls.organization = 0;
+		},
 		setNow(ms) {
 			now = ms;
 		},
@@ -186,7 +224,17 @@ export function createFakeServer(nowMs: number): FakeServer {
 						r.reschedule ? [r.reschedule] : []
 					),
 				},
+				...(!server.legacyMode && {
+					organization_version: server.organization.version,
+					recurring_overdue_from: server.recurringOverdueFrom,
+					facts_seq: seq,
+				}),
 			};
+		},
+		async getDesktopOrganization() {
+			server.calls.organization += 1;
+			take("organization");
+			return structuredClone(server.organization);
 		},
 		async getSettings() {
 			take("settings");

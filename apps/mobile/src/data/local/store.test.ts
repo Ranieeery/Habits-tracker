@@ -1,4 +1,9 @@
-import type { Completion, Mutation } from "@habits/contracts";
+import type {
+	Completion,
+	DesktopOrganization,
+	Habit,
+	Mutation,
+} from "@habits/contracts";
 import { describe, expect, it } from "vitest";
 import { MIGRATIONS, migrate } from "./migrations.ts";
 import { createLocalStore } from "./store.ts";
@@ -242,7 +247,7 @@ describe("local migration 4 (2.16.0)", () => {
 		await db.exec(
 			`BEGIN; ${MIGRATIONS[0]} ${MIGRATIONS[1]} ${MIGRATIONS[2]} PRAGMA user_version = 3; COMMIT;`
 		);
-		expect(await migrate(db)).toBe(4);
+		expect(await migrate(db)).toBe(MIGRATIONS.length);
 		expect(
 			await db.first<{ n: number }>("SELECT COUNT(*) AS n FROM reschedules")
 		).toEqual({ n: 0 });
@@ -275,5 +280,259 @@ describe("local migration 4 (2.16.0)", () => {
 		});
 		await store.resetMirror();
 		expect((await store.readMirror()).reschedules).toEqual([]);
+	});
+});
+
+describe("local migration 5 and Phase 3 store methods", () => {
+	const habit = (overrides: Partial<Habit> = {}): Habit => ({
+		id: HABIT,
+		name: "Ler",
+		description: "",
+		schedule: { type: "weekdays", days: [1] },
+		start_date: "2025-01-01",
+		archived_at: null,
+		sort_key: "a0",
+		created_at: 1,
+		updated_at: 1,
+		deleted_at: null,
+		...overrides,
+	});
+
+	it("migrates v4 -> v5 preserving existing pending outbox and mirror records", async () => {
+		const db = openNodeDatabase();
+		await db.exec(
+			`BEGIN; ${MIGRATIONS[0]} ${MIGRATIONS[1]} ${MIGRATIONS[2]} ${MIGRATIONS[3]} PRAGMA user_version = 4; COMMIT;`
+		);
+		await db.run(
+			"INSERT INTO habits (id, name, description, schedule, start_date, archived_at, sort_key, created_at, updated_at, deleted_at) VALUES (?, 'Ler', '', '{\"type\":\"weekdays\",\"days\":[1]}', '2026-10-01', NULL, 'a0', 1, 1, NULL)",
+			[HABIT]
+		);
+		await db.run(
+			"INSERT INTO outbox (mutation_id, type, habit_id, payload, state, created_at) VALUES (?, 'completion.set', ?, ?, 'pending', 10)",
+			[id(101), HABIT, JSON.stringify(set(1, id(1)))]
+		);
+
+		expect(await migrate(db)).toBe(5);
+		const version = await db.first<{ user_version: number }>(
+			"PRAGMA user_version"
+		);
+		expect(version?.user_version).toBe(5);
+		expect(
+			await db.first<{ n: number }>(
+				"SELECT COUNT(*) AS n FROM desktop_organization"
+			)
+		).toEqual({ n: 0 });
+		const idx = await db.first<{ name: string }>(
+			"SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'completions_habit_date_idx'"
+		);
+		expect(idx?.name).toBe("completions_habit_date_idx");
+		expect(
+			await db.first<{ n: number }>("SELECT COUNT(*) AS n FROM habits")
+		).toEqual({ n: 1 });
+		expect(
+			await db.first<{ n: number }>(
+				"SELECT COUNT(*) AS n FROM outbox WHERE state = 'pending'"
+			)
+		).toEqual({ n: 1 });
+	});
+
+	it("stores desktop organization with monotonic version guard unless forced", async () => {
+		const store = createLocalStore(async () => openNodeDatabase());
+		await store.ensureUser("user-1");
+		expect(await store.getDesktopOrganization()).toEqual({
+			version: 0,
+			classifications: {},
+			merges: [],
+		});
+
+		const orgV2: DesktopOrganization = {
+			version: 2,
+			classifications: { [HABIT]: "task" },
+			merges: [],
+		};
+		await store.setDesktopOrganization(orgV2, { snapshotSeq: 42 });
+		expect(await store.getDesktopOrganization()).toEqual(orgV2);
+
+		// Stale version 1 is ignored without force.
+		await store.setDesktopOrganization({
+			version: 1,
+			classifications: { [HABIT]: "routine" },
+			merges: [],
+		});
+		expect(await store.getDesktopOrganization()).toEqual(orgV2);
+
+		// force: true overrides monotonic guard.
+		const orgV1Forced: DesktopOrganization = {
+			version: 1,
+			classifications: { [HABIT]: "routine" },
+			merges: [],
+		};
+		await store.setDesktopOrganization(orgV1Forced, { force: true });
+		expect(await store.getDesktopOrganization()).toEqual(orgV1Forced);
+	});
+
+	it("wipes desktop_organization and recurring_overdue_from on user switch and resetMirror", async () => {
+		const store = createLocalStore(async () => openNodeDatabase());
+		await store.ensureUser("user-1");
+		await store.enqueue(set(1, id(1)), 1);
+		await store.commitSyncPull({
+			changes: { habits: [habit()], completions: [] },
+			cursor: "1.1",
+			organization: {
+				version: 3,
+				classifications: { [HABIT]: "task" },
+				merges: [],
+			},
+			recurringOverdueFrom: "2026-10-01",
+			snapshotSeq: 10,
+		});
+		expect((await store.getDesktopOrganization()).version).toBe(3);
+		expect(await store.getRecurringOverdueFrom()).toBe("2026-10-01");
+
+		// resetMirror clears org, org_synced, recurring_overdue_from, keeps outbox.
+		await store.resetMirror();
+		expect(await store.getDesktopOrganization()).toEqual({
+			version: 0,
+			classifications: {},
+			merges: [],
+		});
+		expect(await store.getMeta("org_synced")).toBeNull();
+		expect(await store.getRecurringOverdueFrom()).toBeNull();
+		expect(await store.readOutbox()).toHaveLength(1);
+
+		// Switching user wipes everything including outbox.
+		await store.commitSyncPull({
+			changes: { habits: [], completions: [] },
+			cursor: "1.2",
+			organization: {
+				version: 4,
+				classifications: { [HABIT]: "routine" },
+				merges: [],
+			},
+			recurringOverdueFrom: "2026-10-05",
+		});
+		expect(await store.ensureUser("user-2")).toBe(true);
+		expect(await store.getDesktopOrganization()).toEqual({
+			version: 0,
+			classifications: {},
+			merges: [],
+		});
+		expect(await store.getRecurringOverdueFrom()).toBeNull();
+		expect(await store.readOutbox()).toEqual([]);
+	});
+
+	it("commitSyncPull handles undefined vs null vs CalendarDate for recurringOverdueFrom", async () => {
+		const store = createLocalStore(async () => openNodeDatabase());
+		await store.ensureUser("user-1");
+		await store.commitSyncPull({
+			changes: { habits: [], completions: [] },
+			cursor: "1.1",
+			recurringOverdueFrom: "2026-10-01",
+		});
+		expect(await store.getRecurringOverdueFrom()).toBe("2026-10-01");
+
+		// undefined preserves existing value (older API compatibility).
+		await store.commitSyncPull({
+			changes: { habits: [], completions: [] },
+			cursor: "1.2",
+			recurringOverdueFrom: undefined,
+		});
+		expect(await store.getRecurringOverdueFrom()).toBe("2026-10-01");
+
+		// null clears it.
+		await store.commitSyncPull({
+			changes: { habits: [], completions: [] },
+			cursor: "1.3",
+			recurringOverdueFrom: null,
+		});
+		expect(await store.getRecurringOverdueFrom()).toBeNull();
+	});
+
+	it("replaceFailedMutation atomically replaces a failed entry with a pending one", async () => {
+		const store = createLocalStore(async () => openNodeDatabase());
+		const failed = set(1, id(1));
+		await store.enqueue(failed, 1);
+		await store.failEntries([
+			{
+				mutationId: failed.mutation_id,
+				error: { code: "conflict", message: "Merged" },
+			},
+		]);
+		const replacement: Mutation = {
+			mutation_id: id(202),
+			created_at: 2,
+			type: "completion.set",
+			id: id(2),
+			habit_id: id(99),
+			date: "2026-10-09",
+			completed: true,
+		};
+		await store.replaceFailedMutation(failed.mutation_id, replacement, 2);
+		const outbox = await store.readOutbox();
+		expect(outbox).toHaveLength(1);
+		expect(outbox[0]).toMatchObject({
+			state: "pending",
+			mutation: replacement,
+		});
+	});
+
+	it("readMirror loads live monthly_days and yearly completions clamped by recurringOverdueFrom", async () => {
+		const store = createLocalStore(async () => openNodeDatabase());
+		await store.ensureUser("user-1");
+		const MONTHLY = id(10);
+		const YEARLY = id(11);
+		const ARCHIVED_MONTHLY = id(12);
+		await store.commitSyncPull({
+			cursor: "1.10",
+			changes: {
+				habits: [
+					habit({
+						id: MONTHLY,
+						schedule: { type: "monthly_days", days: [15] },
+					}),
+					habit({
+						id: YEARLY,
+						schedule: { type: "yearly", month: 1, day: 10 },
+					}),
+					habit({
+						id: ARCHIVED_MONTHLY,
+						schedule: { type: "monthly_days", days: [15] },
+						archived_at: 5,
+					}),
+				],
+				completions: [
+					// monthly_days: 31d back from range.to (2026-10-10) -> 2026-09-08, clamped by recurringOverdueFrom 2026-09-12
+					completion(1, { habit_id: MONTHLY, date: "2026-09-10" }), // before rollout -> excluded
+					completion(2, { habit_id: MONTHLY, date: "2026-09-15" }), // live & >= rollout -> included
+					completion(3, {
+						habit_id: MONTHLY,
+						date: "2026-09-16",
+						deleted_at: 99,
+					}), // tombstone -> excluded
+					// yearly: 366d back from 2026-10-10 -> 2025-10-08
+					completion(4, { habit_id: YEARLY, date: "2025-10-05" }), // too old -> excluded
+					completion(5, { habit_id: YEARLY, date: "2026-01-10" }), // >= 2025-10-08 -> included when rollout <= 2026-01-10
+					// archived monthly_days -> excluded outside range
+					completion(6, { habit_id: ARCHIVED_MONTHLY, date: "2026-09-15" }),
+				],
+			},
+		});
+
+		const mirror = await store.readMirror(
+			{ from: "2026-09-24", to: "2026-10-10" },
+			{ recurringOverdueFrom: "2026-09-12" }
+		);
+		// id(5) is before 2026-09-12 so it is clamped out here.
+		expect(mirror.completions.map((c) => c.id)).toEqual([id(2)]);
+
+		const yearlyMirror = await store.readMirror(
+			{ from: "2026-09-24", to: "2026-10-10" },
+			{ recurringOverdueFrom: "2025-10-01" }
+		);
+		expect(yearlyMirror.completions.map((c) => c.id)).toEqual([
+			id(5),
+			id(1),
+			id(2),
+		]);
 	});
 });

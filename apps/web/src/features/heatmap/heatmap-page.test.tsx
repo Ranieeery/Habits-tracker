@@ -48,7 +48,11 @@ function routes(
  * in; generous timeout for the whole grid under a parallel test run).
  */
 const overview = () =>
-	screen.findByText("Sequência atual", { selector: "dt" }, { timeout: 5000 });
+	screen.findByText(
+		"Sequência atual",
+		{ selector: 'dl[aria-busy="false"] dt' },
+		{ timeout: 5000 }
+	);
 
 /** The value of one overview number ("4dias", "90%"). */
 function stat(label: string) {
@@ -107,7 +111,8 @@ describe("overview numbers", () => {
 
 	it("shows a dash when nothing was possible", async () => {
 		renderApp("/", { routes: routes({ 2026: [] }) });
-		const value = await screen.findByText("Esta semana", { selector: "dt" });
+		await overview();
+		const value = screen.getByText("Esta semana", { selector: "dt" });
 		expect(value.nextElementSibling).toHaveTextContent("—");
 		expect(value.nextElementSibling).toHaveTextContent(
 			"nenhum hábito previsto"
@@ -116,6 +121,56 @@ describe("overview numbers", () => {
 });
 
 describe("Hoje panel", () => {
+	it("filters the map and highlights the habit in the full selected-day list", async () => {
+		const apiRoutes = routes(
+			{ 2026: [day(TODAY, 0, 2)] },
+			{
+				"GET /v1/summary": (request) => {
+					const habitId = new URL(request.url).searchParams.get("habit_id");
+					return json({
+						year: 2026,
+						days: [day(TODAY, habitId ? 1 : 0, habitId ? 1 : 2)],
+					});
+				},
+				"GET /v1/day": (request) =>
+					json({
+						date: new URL(request.url).searchParams.get("date"),
+						possible_habits: [read, run],
+						completed_habit_ids: [],
+					}),
+			}
+		);
+		const { user } = renderApp("/", { routes: apiRoutes });
+		const filter = await screen.findByRole("button", {
+			name: "Filtrar por hábito",
+		});
+		await user.click(filter);
+		const choices = within(
+			await screen.findByRole("dialog", { name: "Filtrar o mapa por hábito" })
+		);
+		await user.click(choices.getByRole("checkbox", { name: read.name }));
+		await user.click(choices.getByRole("checkbox", { name: run.name }));
+		expect(filter).toHaveAccessibleName(/2 selecionados/);
+		await user.click(choices.getByRole("checkbox", { name: read.name }));
+		await user.keyboard("{Escape}");
+		const grid = screen.getByRole("grid");
+		await waitFor(() =>
+			expect(grid.querySelector(`[data-date="${TODAY}"]`)).toHaveAttribute(
+				"data-level",
+				"5"
+			)
+		);
+		const past = grid.querySelector<HTMLElement>('[data-date="2026-10-08"]')!;
+		await user.click(past);
+		await screen.findByRole("checkbox", { name: run.name });
+		expect(filter).toHaveAccessibleName(new RegExp(run.name));
+		expect(grid).toBeInTheDocument();
+		expect(screen.getByRole("checkbox", { name: read.name })).toBeDisabled();
+		expect(
+			screen.getByRole("checkbox", { name: run.name }).closest("li")
+		).toHaveClass("bg-night-accent/15");
+	}, 15_000);
+
 	function panelRoutes(completed: Set<string>) {
 		return routes(
 			{ 2026: [] },
@@ -143,12 +198,16 @@ describe("Hoje panel", () => {
 		const panel = await screen.findByRole("region", { name: "Hoje" });
 		const box = await within(panel).findByRole("checkbox", { name: "Correr" });
 		expect(within(panel).getByRole("checkbox", { name: "Ler" })).toBeChecked();
-		expect(within(panel).getByText("1 de 2 concluídos")).toBeInTheDocument();
+		expect(
+			within(panel).getByText("1 de 2 concluídos (50%)")
+		).toBeInTheDocument();
 
 		await user.click(box);
 		// Optimistic, like the day view.
 		expect(box).toBeChecked();
-		expect(within(panel).getByText("2 de 2 concluídos")).toBeInTheDocument();
+		expect(
+			within(panel).getByText("2 de 2 concluídos (100%)")
+		).toBeInTheDocument();
 		expect(await screen.findByText("Marcado: Correr")).toBeInTheDocument();
 		await waitFor(() => expect(done.has(run.id)).toBe(true));
 
@@ -159,9 +218,6 @@ describe("Hoje panel", () => {
 			requests.filter((r) => r.method === "PUT").map((r) => r.json())
 		);
 		expect(bodies).toEqual([{ completed: true }, { completed: false }]);
-		expect(
-			within(panel).getByRole("link", { name: "Abrir o dia" })
-		).toHaveAttribute("href", "/today");
 	});
 
 	it("rolls back when saving fails", async () => {
@@ -216,7 +272,7 @@ describe("Hoje panel", () => {
 		await within(panel).findByRole("alert");
 		fail = false;
 		await user.click(
-			within(panel).getByRole("button", { name: "Tentar de novo" })
+			within(panel).getByRole("button", { name: "Tentar novamente" })
 		);
 		expect(
 			await within(panel).findByRole("checkbox", { name: "Correr" })
@@ -273,8 +329,8 @@ describe("heatmap states", () => {
 			})
 		).toBeInTheDocument();
 		expect(
-			screen.getByRole("link", { name: "Criar primeiro hábito" })
-		).toHaveAttribute("href", "/habits");
+			await screen.findByRole("button", { name: "Criar primeiro hábito" })
+		).toBeInTheDocument();
 		expect(screen.queryByRole("grid")).not.toBeInTheDocument();
 	});
 });
@@ -299,7 +355,9 @@ describe("navigation", () => {
 	it("marks the current section in both navigations", async () => {
 		const { router } = renderApp("/", { routes: routes({ 2026: [] }) });
 		for (const [path, current] of [
-			["/", "Histórico"],
+			["/", "Hoje"],
+			["/today", "Hoje"],
+			["/insights", "Insights"],
 			["/habits", "Hábitos"],
 			["/settings", "Ajustes"],
 		] as const) {
@@ -317,4 +375,25 @@ describe("navigation", () => {
 			});
 		}
 	});
+});
+
+it("steps from today to yesterday and forward to the read-only preview", async () => {
+	const { user } = renderApp("/");
+	const previous = await screen.findByRole("button", { name: "Dia anterior" });
+	const next = screen.getByRole("button", { name: "Próximo dia" });
+	await user.click(previous);
+	const past = screen.getByRole("heading", { name: /^quinta-feira$/i });
+	expect(past.nextElementSibling).toHaveTextContent(/^8 de outubro$/);
+	expect(
+		await screen.findByRole("button", { name: "Voltar para hoje" })
+	).toBeInTheDocument();
+	await user.click(next);
+	expect(
+		screen.queryByRole("button", { name: "Voltar para hoje" })
+	).not.toBeInTheDocument();
+	await user.click(next);
+	const future = screen.getByRole("heading", { name: /^sábado$/i });
+	expect(future.nextElementSibling).toHaveTextContent(/^10 de outubro$/);
+	for (let n = 1; n < 7; n++) await user.click(next);
+	expect(next).toBeDisabled();
 });

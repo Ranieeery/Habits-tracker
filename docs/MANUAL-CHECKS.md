@@ -290,3 +290,19 @@ On a development build with the API migrated (`db:migrate:local` or `db:migrate:
 7. Sign out with pending changes: the warning lists them; "Sincronizar e sair" sends them first; "Sair mesmo assim" wipes them. Signing in as another user never shows the previous user's data.
 8. Background: with the app closed, change something on the web and wait (at least 15 minutes, OS-scheduled); reopening shows it without a visible sync. In a development build, Sincronização > "Rodar a tarefa em segundo plano (debug)" runs the task at once (`triggerTaskWorkerForTestingAsync`).
 9. Failures: create a habit offline, keep the phone offline for more than 30 days (or move the clock): the creation and its completions appear grouped in "Falhas"; "Descartar" removes them all.
+
+## Desktop unificado em validação
+
+Usar uma base isolada com dados fictícios e a migração 0009. A referência visual continua em DESIGN.md. Não liberar a extensão dos atrasos nem migrar produção nesta rodada.
+
+- Abrir Hoje em / e /today. Filtrar o mapa, abrir uma data e voltar a hoje sem perder o filtro. O painel mostra a lista completa e destaca os itens filtrados. Selecionar dois hábitos, conferir o total combinado e limpar o filtro. Conferir que as setas permanecem no mesmo lugar ao mudar de data. Conferir ano anterior, link direto de dia, Próximos, edição confirmada e bloqueio de dias futuros.
+- Sem hábitos, criar o primeiro e marcar. Interromper uma marcação com outra em andamento. Repetir apenas a que falhou e conferir Desfazer, foco por teclado e mensagens de erro.
+- Em Tarefa, usar uma arquivada, conferir a origem, escolher data nova e confirmar. Comparar cada dia anterior e os IDs de ambas as execuções. Simular resposta perdida e repetir com o mesmo ID. Conferir conflito após edição da origem em outra sessão.
+- Com a extensão habilitada, conferir pendência semanal, mensal e anual, adiamento e conclusão tardia. A próxima ocorrência substitui a pendência. Sem ativação, comparar com a versão anterior.
+- Em Insights, comparar 4 e 12 semanas até ontem. Conferir os totais separados e tarefas homônimas com datas diferentes.
+- Antes de qualquer liberação, validar compatibilidade com clientes antigos, ensaiar restauração e reversão em cópia isolada. Para reverter, desabilitar as funcionalidades e preservar a tabela de recibos e as novas execuções. A validação desktop precede o trabalho no mobile.
+
+- No painel de Hoje, navegar com Dia anterior e Próximo dia. Conferir a seleção no mapa, a virada do ano e o limite de sete dias futuros.
+- Testar Ctrl + Enter ao criar e editar, inclusive no campo de descrição. Manter validação, confirmação de impacto no histórico e bloqueio durante envio. Enter sozinho na descrição continua inserindo uma linha.
+- Unir duas tarefas de mesmo nome. Escolher a principal, conferir datas e totais e confirmar. Abrir um dia sobreposto e conferir uma única linha, concluída se qualquer participante foi marcado. Desfazer e comparar com o histórico anterior.
+- Na base isolada com a migração 0011, comparar o resumo anual e os registros originais após cada operação. Simular edições simultâneas, exclusão lógica, restauração e expurgo. A versão antiga deve produzir conflito e preservar a organização mais recente.

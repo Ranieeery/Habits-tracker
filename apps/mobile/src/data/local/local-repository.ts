@@ -3,43 +3,53 @@
 // ask the sync engine to send it. Settings stay on the server (they need it to
 // be useful: time zone, reminders) with a local copy for offline reads.
 import {
+	type CalendarDate,
 	type Habit,
 	HabitCreateMutation,
 	HabitUpdateMutation,
+	isSupportedSchedule,
 	type Mutation,
 	type UserSettings,
 } from "@habits/contracts";
 import {
+	activeMerges,
 	addDays,
 	applyHabitChanges,
 	applyHabitDelete,
 	applyHabitRestore,
 	ARCHIVED_REQUIRED_ERROR,
 	BACKFILL_DAYS,
-	completionKey,
-	deadlineOf,
-	firstCompletions,
-	dayView,
-	firstDayOfYear,
 	checkReschedule,
 	checkRescheduleUndo,
+	completionKey,
+	dayView,
+	deadlineOf,
+	findMergeWriteConflict,
+	firstCompletions,
+	firstDayOfYear,
+	habitClassification,
+	insightPeriods,
+	isCalendarDate,
 	isWithinWriteWindow,
-	occurrenceState,
-	rescheduleBounds,
-	rescheduleIndex,
-	rescheduleProblemText,
 	keyAfterLast,
 	lastDayOfYear,
 	materialize,
+	mergedDay,
+	mergedSourceIds,
 	newHabit,
+	occurrenceState,
 	overdueRange,
+	parseCalendarDate,
+	rescheduleBounds,
+	rescheduleIndex,
+	rescheduleProblemText,
 	sortHabits,
-	summarizeYear,
+	summarizeMergedYear,
 	todayIn,
 	todayView,
 } from "@habits/core";
 import { DataError } from "../errors.ts";
-import type { HabitsRepository } from "../repository.ts";
+import type { HabitsRepository, InsightHabitRow } from "../repository.ts";
 import type { DateRange, LocalStore } from "./store.ts";
 
 export interface LocalRepositoryDeps {
@@ -70,6 +80,22 @@ function invalid(error: unknown): DataError {
 	return new DataError("invalid", "Invalid data", { cause: error });
 }
 
+function maxDate(a: CalendarDate, b: CalendarDate): CalendarDate {
+	return a >= b ? a : b;
+}
+
+function mergeConflictError(
+	conflict: NonNullable<ReturnType<typeof findMergeWriteConflict>>
+): DataError {
+	return new DataError(
+		"conflict",
+		conflict.reason === "merged_source"
+			? "Esta tarefa foi unida a outra tarefa principal."
+			: "Datas anteriores à união não podem ser alteradas enquanto ela estiver ativa.",
+		{ code: "conflict", details: conflict }
+	);
+}
+
 export function createLocalRepository({
 	store,
 	remoteSettings,
@@ -86,9 +112,15 @@ export function createLocalRepository({
 	}
 
 	/** Server records plus the changes not yet confirmed by a full pull. */
-	async function view(range: DateRange | "habits" | "all") {
+	async function view(
+		range: DateRange | "habits" | "all",
+		recurringOverdueFrom?: CalendarDate
+	) {
 		const [mirror, outbox] = await Promise.all([
-			store.readMirror(range === "all" ? undefined : range),
+			store.readMirror(
+				range === "all" ? undefined : range,
+				recurringOverdueFrom ? { recurringOverdueFrom } : undefined
+			),
 			store.readOutbox(),
 		]);
 		const replay = outbox
@@ -106,12 +138,54 @@ export function createLocalRepository({
 				.filter((row) => row.deleted_at === null)
 				.map((row) => row.habit_id),
 		]);
+		const hasRecurringExtra =
+			recurringOverdueFrom !== undefined && typeof range === "object";
+		const monthlyMin = hasRecurringExtra
+			? maxDate(recurringOverdueFrom, addDays(range.to, -32))
+			: null;
+		const yearlyMin = hasRecurringExtra
+			? maxDate(recurringOverdueFrom, addDays(range.to, -367))
+			: null;
+		const monthlyIds = new Set(
+			hasRecurringExtra
+				? habits
+						.filter(
+							(h) =>
+								h.deleted_at === null &&
+								h.archived_at === null &&
+								isSupportedSchedule(h.schedule) &&
+								h.schedule.type === "monthly_days"
+						)
+						.map((h) => h.id)
+				: []
+		);
+		const yearlyIds = new Set(
+			hasRecurringExtra
+				? habits
+						.filter(
+							(h) =>
+								h.deleted_at === null &&
+								h.archived_at === null &&
+								isSupportedSchedule(h.schedule) &&
+								h.schedule.type === "yearly"
+						)
+						.map((h) => h.id)
+				: []
+		);
 		const completions = [...state.completions.values()].filter(
 			(completion) =>
 				range !== "habits" &&
 				(range === "all" ||
 					(completion.date >= range.from && completion.date <= range.to) ||
-					keptIds.has(completion.habit_id))
+					keptIds.has(completion.habit_id) ||
+					(monthlyMin !== null &&
+						monthlyIds.has(completion.habit_id) &&
+						completion.date >= monthlyMin &&
+						completion.date <= range.to) ||
+					(yearlyMin !== null &&
+						yearlyIds.has(completion.habit_id) &&
+						completion.date >= yearlyMin &&
+						completion.date <= range.to))
 		);
 		const live = completions.filter((c) => c.deleted_at === null);
 		return {
@@ -137,9 +211,23 @@ export function createLocalRepository({
 		},
 
 		async listHabits() {
-			const { habits } = await view("habits");
+			const [{ habits }, org] = await Promise.all([
+				view("habits"),
+				store.getDesktopOrganization(),
+			]);
 			// The user's order (2.4.0), the same as the API's.
+			const live = sortHabits(
+				habits.filter((habit) => habit.deleted_at === null)
+			);
+			const hidden = mergedSourceIds(live, org);
+			return live.filter((habit) => !hidden.has(habit.id));
+		},
+		async listAllHabits() {
+			const { habits } = await view("habits");
 			return sortHabits(habits.filter((habit) => habit.deleted_at === null));
+		},
+		getDesktopOrganization() {
+			return store.getDesktopOrganization();
 		},
 		async createHabit(input) {
 			const { timezone } = await settings();
@@ -254,11 +342,21 @@ export function createLocalRepository({
 			const { timezone } = await settings();
 			const at = now();
 			const today = todayIn(timezone, at);
-			const { state } = await view("all");
+			const [{ state }, org] = await Promise.all([
+				view("all"),
+				store.getDesktopOrganization(),
+			]);
 			const habit = state.habits.get(habitId);
 			if (!habit || habit.deleted_at !== null) {
 				throw new DataError("not_found", "Habit not found");
 			}
+			const conflict = findMergeWriteConflict(
+				habitId,
+				[request.original_date, request.from_date],
+				[...state.habits.values()],
+				org.merges
+			);
+			if (conflict) throw mergeConflictError(conflict);
 			const rows = [...state.reschedules.values()].filter(
 				(row) => row.habit_id === habitId
 			);
@@ -302,13 +400,23 @@ export function createLocalRepository({
 			const { timezone } = await settings();
 			const at = now();
 			const today = todayIn(timezone, at);
-			const { state } = await view("habits");
+			const [{ state }, org] = await Promise.all([
+				view("habits"),
+				store.getDesktopOrganization(),
+			]);
 			const habit = state.habits.get(habitId);
 			const row = state.reschedules.get(rescheduleId);
 			if (!habit || !row || row.habit_id !== habitId) {
 				throw new DataError("not_found", "Reschedule not found");
 			}
 			if (row.deleted_at !== null) return;
+			const conflict = findMergeWriteConflict(
+				habitId,
+				[row.original_date, row.from_date],
+				[...state.habits.values()],
+				org.merges
+			);
+			if (conflict) throw mergeConflictError(conflict);
 			const problem = checkRescheduleUndo({
 				habit,
 				rows: [...state.reschedules.values()],
@@ -327,47 +435,152 @@ export function createLocalRepository({
 		},
 
 		async getDay(date) {
-			const { timezone } = await settings();
+			const [{ timezone }, org] = await Promise.all([
+				settings(),
+				store.getDesktopOrganization(),
+			]);
+			const today = todayIn(timezone, now());
 			// Today also lists the overdue fixed-day habits (2.8.0), from the
-			// local completions of the last OVERDUE_DAYS, like the API does.
-			if (date === todayIn(timezone, now())) {
-				const { habits, completions, index } = await view(overdueRange(date));
-				return todayView(sortHabits(habits), completions, date, {
+			// local completions of the last OVERDUE_DAYS (or wider recurring
+			// window when rollout is active), like the API does.
+			if (date === today) {
+				const storedRollout = await store.getRecurringOverdueFrom();
+				const recurringOverdueFrom =
+					storedRollout &&
+					isCalendarDate(storedRollout) &&
+					storedRollout <= today
+						? storedRollout
+						: undefined;
+				const { habits, completions, index } = await view(
+					overdueRange(date),
+					recurringOverdueFrom
+				);
+				const sorted = sortHabits(habits);
+				const day = todayView(sorted, completions, date, {
 					timeZone: timezone,
+					...(recurringOverdueFrom && { recurringOverdueFrom }),
 					reschedules: index,
 				});
+				return mergedDay(day, sorted, org.merges);
 			}
 			const { habits, completions, index } = await view({
 				from: date,
 				to: date,
 			});
-			return dayView(sortHabits(habits), completions, date, {
+			const sorted = sortHabits(habits);
+			const day = dayView(sorted, completions, date, {
 				timeZone: timezone,
 				reschedules: index,
 			});
+			return mergedDay(day, sorted, org.merges);
 		},
-		async getYearSummary(year, { habitId } = {}) {
-			const { timezone } = await settings();
+		async getYearSummary(year, { habitId, habitIds } = {}) {
+			const [{ timezone }, org, all] = await Promise.all([
+				settings(),
+				store.getDesktopOrganization(),
+				view({
+					from: firstDayOfYear(year),
+					to: lastDayOfYear(year),
+				}),
+			]);
 			const today = todayIn(timezone, now());
-			const all = await view({
-				from: firstDayOfYear(year),
-				to: lastDayOfYear(year),
-			});
-			// One habit: core's year view over that habit and its completions.
-			const habits = habitId
-				? all.habits.filter((habit) => habit.id === habitId)
-				: all.habits;
-			const completions = habitId
-				? all.completions.filter(
-						(completion) => completion.habit_id === habitId
+			const scope =
+				habitIds !== undefined
+					? new Set(habitIds)
+					: habitId !== undefined
+						? new Set([habitId])
+						: undefined;
+			return summarizeMergedYear(
+				all.habits,
+				all.completions,
+				{
+					year,
+					today,
+					timeZone: timezone,
+					reschedules: all.index,
+				},
+				org.merges,
+				scope
+			);
+		},
+		async getInsightsSummary(today, weeks) {
+			const yesterday = addDays(today, -1);
+			const from = addDays(today, -168);
+			const [{ timezone }, org, data] = await Promise.all([
+				settings(),
+				store.getDesktopOrganization(),
+				view({ from, to: yesterday }),
+			]);
+			const liveHabits = sortHabits(
+				data.habits.filter((habit) => habit.deleted_at === null)
+			);
+			const hidden = mergedSourceIds(liveHabits, org);
+			const byId = new Map(liveHabits.map((habit) => [habit.id, habit]));
+			const mergesByPrimary = new Map(
+				activeMerges(liveHabits, org.merges).map((merge) => [
+					merge.primaryId,
+					merge,
+				])
+			);
+			const byHabit = new Map<string, typeof data.completions>();
+			for (const completion of data.completions) {
+				const list = byHabit.get(completion.habit_id) ?? [];
+				list.push(completion);
+				byHabit.set(completion.habit_id, list);
+			}
+			const years = Array.from(
+				new Set([
+					parseCalendarDate(from).year,
+					parseCalendarDate(yesterday).year,
+				])
+			);
+			const rows: InsightHabitRow[] = [];
+			const routines: InsightHabitRow[] = [];
+			const tasks: InsightHabitRow[] = [];
+			const unknown: InsightHabitRow[] = [];
+			for (const habit of liveHabits) {
+				if (hidden.has(habit.id)) continue;
+				const merge = mergesByPrimary.get(habit.id);
+				const participants = [
+					habit,
+					...(merge?.sourceIds ?? []).flatMap((id) => byId.get(id) ?? []),
+				];
+				const records = participants.flatMap(
+					(participant) => byHabit.get(participant.id) ?? []
+				);
+				const summaryDays = years.flatMap((year) =>
+					summarizeMergedYear(
+						participants,
+						records,
+						{
+							year,
+							today: yesterday,
+							timeZone: timezone,
+							reschedules: data.index,
+						},
+						merge ? [merge] : []
 					)
-				: all.completions;
-			return summarizeYear(habits, completions, {
-				year,
+				);
+				const classification = habitClassification(habit, org);
+				const row: InsightHabitRow = {
+					habit,
+					classification,
+					...insightPeriods(summaryDays, today, weeks),
+				};
+				rows.push(row);
+				if (classification === "routine") routines.push(row);
+				else if (classification === "task") tasks.push(row);
+				else unknown.push(row);
+			}
+			return {
+				weeks,
 				today,
-				timeZone: timezone,
-				reschedules: all.index,
-			});
+				period: insightPeriods([], today, weeks),
+				rows,
+				routines,
+				tasks,
+				unknown,
+			};
 		},
 		async setCompletion(habitId, date, completed) {
 			const { timezone } = await settings();
@@ -375,11 +588,21 @@ export function createLocalRepository({
 			if (!isWithinWriteWindow(date, todayIn(timezone, at))) {
 				throw new DataError("out_of_range", "Date outside the write window");
 			}
-			const { state } = await view({ from: date, to: date });
+			const [{ state }, org] = await Promise.all([
+				view({ from: date, to: date }),
+				store.getDesktopOrganization(),
+			]);
 			const habit = state.habits.get(habitId);
 			if (!habit || habit.deleted_at !== null) {
 				throw new DataError("not_found", "Habit not found");
 			}
+			const conflict = findMergeWriteConflict(
+				habitId,
+				date,
+				[...state.habits.values()],
+				org.merges
+			);
+			if (conflict) throw mergeConflictError(conflict);
 			const current = state.completions.get(completionKey(habitId, date));
 			// Already in that state: nothing to send.
 			if (current && (current.deleted_at === null) === completed) return;

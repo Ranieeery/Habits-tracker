@@ -1,3 +1,4 @@
+import { PanelDate } from "./panel-date.tsx";
 import type { CalendarDate } from "@habits/contracts";
 import {
 	dayItems,
@@ -26,6 +27,7 @@ import { deadlineFirstsQuery, habitsQuery } from "@/lib/queries.ts";
 import { useServices } from "@/lib/services.ts";
 import { useScheduleOptions } from "@/lib/use-schedule-options.ts";
 import { useToday } from "@/lib/use-today.ts";
+import { cn } from "@/lib/utils.ts";
 import {
 	type HabitActionHandler,
 	HabitActionsButton,
@@ -47,7 +49,17 @@ import { useHabitActions } from "./use-habit-actions.ts";
  * whose occurrence can move), with "Adiar" where it applies and no
  * archiving (that stays on today and past days).
  */
-export function FutureDayView({ date }: { date: CalendarDate }) {
+export function FutureDayView({
+	date,
+	panel = false,
+	backToToday,
+	highlightedHabits,
+}: {
+	date: CalendarDate;
+	panel?: boolean;
+	backToToday?: React.ReactNode;
+	highlightedHabits?: readonly string[];
+}) {
 	const { api } = useServices();
 	const today = useToday();
 	const schedule = useScheduleOptions();
@@ -77,22 +89,33 @@ export function FutureDayView({ date }: { date: CalendarDate }) {
 	return (
 		<section
 			aria-labelledby="day-title"
-			className="mx-auto flex w-full max-w-2xl flex-col gap-6"
+			className={
+				panel
+					? "flex min-w-0 flex-col gap-4 rounded-xl border border-night-border bg-night-surface p-5"
+					: "mx-auto flex w-full max-w-2xl flex-col gap-6"
+			}
 		>
 			<header className="flex flex-col gap-1">
-				<p className="font-semibold text-night-muted first-letter:uppercase">
-					{rest.join(", ")}
-				</p>
-				<h1
-					id="day-title"
-					className="font-display text-4xl font-bold tracking-tight first-letter:uppercase"
-				>
-					{weekday}{" "}
-					<span className="text-night-subtle tabular-nums">
-						{formatShortDate(date)}
-					</span>
-				</h1>
+				{panel ? (
+					<PanelDate date={date} today={today} />
+				) : (
+					<>
+						<p className="font-semibold text-night-muted first-letter:uppercase">
+							{rest.join(", ")}
+						</p>
+						<h1
+							id="day-title"
+							className="font-display text-4xl font-bold tracking-tight first-letter:uppercase"
+						>
+							{weekday}{" "}
+							<span className="text-night-subtle tabular-nums">
+								{formatShortDate(date)}
+							</span>
+						</h1>
+					</>
+				)}
 			</header>
+			{backToToday}
 
 			<p className="flex items-center gap-2 text-sm text-night-muted">
 				<EyeIcon className="size-4" aria-hidden="true" />
@@ -123,7 +146,8 @@ export function FutureDayView({ date }: { date: CalendarDate }) {
 							item={item}
 							date={date}
 							today={today}
-							onAction={menu.onAction}
+							onAction={panel ? undefined : menu.onAction}
+							highlighted={highlightedHabits?.includes(item.habit.id) ?? false}
 						/>
 					))}
 				</ul>
@@ -160,11 +184,13 @@ function PreviewRow({
 	date,
 	today,
 	onAction,
+	highlighted,
 }: {
 	item: PreviewItem;
 	date: CalendarDate;
 	today: CalendarDate;
-	onAction: HabitActionHandler;
+	onAction?: HabitActionHandler;
+	highlighted: boolean;
 }) {
 	const firstLine = descriptionFirstLine(habit.description);
 	const moved =
@@ -188,7 +214,12 @@ function PreviewRow({
 		archive: false,
 	};
 	const row = (
-		<li className="flex items-center gap-1">
+		<li
+			className={cn(
+				"flex items-center gap-1 rounded-lg",
+				highlighted && "bg-night-accent/15"
+			)}
+		>
 			<div className="flex min-h-touch min-w-0 flex-1 items-center gap-3 px-2 py-1.5">
 				<CircleDashed
 					className="size-5 shrink-0 text-night-subtle"
@@ -228,16 +259,20 @@ function PreviewRow({
 				</span>
 			</div>
 			{hasDescription(habit) && <DescriptionPopover habit={habit} />}
-			<HabitActionsButton
-				habit={habit}
-				reschedule={reschedule}
-				onAction={onAction}
-			/>
+			{onAction && (
+				<HabitActionsButton
+					habit={habit}
+					reschedule={reschedule}
+					onAction={onAction}
+				/>
+			)}
 		</li>
 	);
-	return (
+	return onAction ? (
 		<HabitRowMenu habit={habit} reschedule={reschedule} onAction={onAction}>
 			{row}
 		</HabitRowMenu>
+	) : (
+		row
 	);
 }

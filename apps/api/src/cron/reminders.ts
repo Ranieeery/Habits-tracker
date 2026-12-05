@@ -32,6 +32,7 @@ import {
 } from "../push/expo.ts";
 import { errorName, log } from "../lib/log.ts";
 import { listLiveCompletions } from "../repos/completions.ts";
+import { readDesktopOrganization } from "../repos/desktop-organization.ts";
 import { listLiveReschedules } from "../repos/reschedules.ts";
 import { listHabits } from "../repos/habits.ts";
 import { deletePushSubscriptions, listPushTargets } from "../repos/push.ts";
@@ -62,7 +63,7 @@ export interface ReminderJobDeps {
 	db: Db;
 	fetch: typeof fetch;
 	now: number;
-	config: Pick<AppConfig, "vapid" | "expoAccessToken">;
+	config: Pick<AppConfig, "vapid" | "expoAccessToken" | "recurringOverdueFrom">;
 }
 
 export interface ReminderJobReport {
@@ -136,14 +137,29 @@ export async function runReminderJob(
 		// The completions cover the overdue window (2.8.0): same query. The
 		// postponed occurrences (2.16.0) are one more small query.
 		const range = overdueRange(today);
-		const [habits, completions, reschedules] = await Promise.all([
+		const effectiveRecurringFrom =
+			config.recurringOverdueFrom && config.recurringOverdueFrom <= today
+				? config.recurringOverdueFrom
+				: undefined;
+		const [habits, completions, reschedules, organization] = await Promise.all([
 			listHabits(db, candidate.user_id),
-			listLiveCompletions(db, candidate.user_id, range.from, range.to),
+			listLiveCompletions(
+				db,
+				candidate.user_id,
+				range.from,
+				range.to,
+				effectiveRecurringFrom
+			),
 			listLiveReschedules(db, candidate.user_id),
+			readDesktopOrganization(db, candidate.user_id),
 		]);
 		const options = {
 			timeZone,
 			reschedules: rescheduleIndex(reschedules, completions),
+			...(effectiveRecurringFrom && {
+				recurringOverdueFrom: effectiveRecurringFrom,
+			}),
+			merges: organization.merges,
 		};
 		const outgoing: Outgoing[] = [];
 		if (digestDue.due) {

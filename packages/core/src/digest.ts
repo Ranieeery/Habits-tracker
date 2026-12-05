@@ -4,18 +4,19 @@
 // last sent date are parameters (the cron passes its scheduled time).
 import {
 	type Completion,
+	type DesktopTaskMerge,
 	type Habit,
 	isSupportedSchedule,
 } from "@habits/contracts";
 import { addDays, type CalendarDate } from "./dates.ts";
-import { overdueOn } from "./overdue.ts";
+import { mergedSourceIds } from "./organization.ts";
+import { type OverdueOptions, overdueOn } from "./overdue.ts";
 import { isWithinSendWindow, type LocalTime } from "./reminders.ts";
 import { deadlineOf, firstCompletions } from "./deadline.ts";
 import {
 	countOn,
 	isHabitPossibleOn,
 	type SchedulableHabit,
-	type ScheduleOptions,
 } from "./schedule.ts";
 import { todayIn } from "./window.ts";
 
@@ -60,8 +61,14 @@ export function selectDigestContent(
 	habits: readonly DigestHabit[],
 	completions: readonly CompletionFacts[],
 	today: CalendarDate,
-	options: ScheduleOptions
+	options: OverdueOptions & { merges?: readonly DesktopTaskMerge[] }
 ): DigestContent {
+	const hidden = options.merges?.length
+		? mergedSourceIds(habits, { merges: options.merges })
+		: null;
+	const activeHabits = hidden?.size
+		? habits.filter((habit) => !hidden.has(habit.id))
+		: habits;
 	const done = new Set(
 		completions
 			.filter((c) => c.date === today && c.deleted_at === null)
@@ -72,7 +79,7 @@ export function selectDigestContent(
 		todayTotal: 0,
 		todayPending: 0,
 		highlights: [],
-		overdue: overdueOn(habits, completions, today, options)
+		overdue: overdueOn(activeHabits, completions, today, options)
 			.filter((item) => !item.completedToday)
 			.map((item) => item.habit.name),
 		tomorrow: [],
@@ -80,7 +87,7 @@ export function selectDigestContent(
 		dueTomorrow: [],
 	};
 	const first = firstCompletions(completions);
-	for (const habit of habits) {
+	for (const habit of activeHabits) {
 		const supported = isSupportedSchedule(habit.schedule)
 			? habit.schedule
 			: null;

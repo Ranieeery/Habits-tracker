@@ -20,10 +20,11 @@ import {
 	RouteError,
 } from "@/components/route-states.tsx";
 import { LoginPage } from "@/features/auth/login-page.tsx";
-import { DayPage, TodayPage } from "@/features/day/day-pages.tsx";
+import { DayPage } from "@/features/day/day-pages.tsx";
 import { HabitsPage } from "@/features/habits/habits-page.tsx";
 import { HabitPage } from "@/features/habits/habit-page.tsx";
 import { HeatmapPage } from "@/features/heatmap/heatmap-page.tsx";
+import { InsightsPage } from "@/features/insights/insights-page.tsx";
 import { SettingsPage } from "@/features/settings/settings-page.tsx";
 import { queryKeys, sessionQuery, settingsQuery } from "@/lib/queries.ts";
 import { createQueryClient } from "@/lib/query-client.ts";
@@ -87,7 +88,13 @@ const heatmapRoute = createRoute({
 const todayRoute = createRoute({
 	getParentRoute: () => appRoute,
 	path: "/today",
-	component: TodayPage,
+	component: HeatmapPage,
+});
+
+const insightsRoute = createRoute({
+	getParentRoute: () => appRoute,
+	path: "/insights",
+	component: InsightsPage,
 });
 
 const dayRoute = createRoute({
@@ -128,6 +135,7 @@ const routeTree = rootRoute.addChildren([
 	appRoute.addChildren([
 		heatmapRoute,
 		todayRoute,
+		insightsRoute,
 		dayRoute,
 		habitsRoute,
 		habitRoute,

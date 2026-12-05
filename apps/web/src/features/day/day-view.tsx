@@ -1,3 +1,4 @@
+import { PanelDate } from "./panel-date.tsx";
 import type { CalendarDate } from "@habits/contracts";
 import {
 	extrasOnlyText,
@@ -43,6 +44,11 @@ export function DayView({
 	date,
 	today,
 	actions = false,
+	panel = false,
+	backToToday,
+	highlightedHabits,
+	firstHabit,
+	onFirstCreated,
 }: {
 	date: CalendarDate;
 	today: CalendarDate;
@@ -52,39 +58,65 @@ export function DayView({
 	 * home screen's "Hoje" panel.
 	 */
 	actions?: boolean;
+	panel?: boolean;
+	backToToday?: React.ReactNode;
+	highlightedHabits?: readonly string[];
+	firstHabit?: string;
+	onFirstCreated?: (habitId: string) => void;
 }) {
 	const { day, view, toggle } = useDayItems(date);
-	const editState = getDayEditState(date, today);
+	const { api } = useServices();
+	const habits = useQuery({ ...habitsQuery(api), enabled: date === today });
+	const editState = toggle.dateLocked
+		? "past_locked"
+		: getDayEditState(date, today);
 	const [unlocked, setUnlocked] = useState(false);
-	const isToday = editState === "today";
+	const isToday = date === today;
 	const editable = isDayEditable(editState, unlocked);
 	const hasHabits = (view?.items.length ?? 0) > 0;
+	const confirmedEmpty = !hasHabits && habits.data?.length === 0;
+	const showCreate = isToday && (hasHabits || habits.isSuccess);
 
 	const [weekday = "", ...rest] = formatLongDate(date).split(", ");
 
 	return (
 		<section
 			aria-labelledby="day-title"
-			className="mx-auto flex w-full max-w-2xl flex-col gap-6"
+			className={
+				panel
+					? "flex min-w-0 flex-col gap-4 rounded-xl border border-night-border bg-night-surface p-5"
+					: "mx-auto flex w-full max-w-2xl flex-col gap-6"
+			}
 		>
 			<header className="flex flex-wrap items-end justify-between gap-4">
-				<div className="flex flex-col gap-1">
-					{/* first-letter, not capitalize: "5 de outubro", never "5 De Outubro". */}
-					<p className="font-semibold text-night-muted first-letter:uppercase">
-						{isToday ? "Hoje" : rest.join(", ")}
-					</p>
-					<h1
-						id="day-title"
-						className="font-display text-4xl font-bold tracking-tight first-letter:uppercase"
-					>
-						{weekday}{" "}
-						<span className="text-night-subtle tabular-nums">
-							{formatShortDate(date)}
-						</span>
-					</h1>
-				</div>
-				{isToday && hasHabits && <NewHabitDialog today={today} />}
+				{panel ? (
+					<PanelDate date={date} today={today} />
+				) : (
+					<div className="flex flex-col gap-1">
+						{/* first-letter, not capitalize: "5 de outubro", never "5 De Outubro". */}
+						<p className="font-semibold text-night-muted first-letter:uppercase">
+							{isToday ? "Hoje" : rest.join(", ")}
+						</p>
+						<h1
+							id="day-title"
+							className="font-display text-4xl font-bold tracking-tight first-letter:uppercase"
+						>
+							{weekday}{" "}
+							<span className="text-night-subtle tabular-nums">
+								{formatShortDate(date)}
+							</span>
+						</h1>
+					</div>
+				)}
+				{showCreate && (
+					<NewHabitDialog
+						today={today}
+						firstHabit={confirmedEmpty}
+						onFirstCreated={onFirstCreated}
+					/>
+				)}
 			</header>
+			{backToToday}
 
 			{day.isPending ? (
 				<div className="flex flex-col gap-3" aria-busy="true">
@@ -92,10 +124,20 @@ export function DayView({
 					<Skeleton className="h-12 w-full" />
 					<Skeleton className="h-12 w-full" />
 				</div>
-			) : day.isError ? (
+			) : day.isError && !day.data ? (
 				<ErrorState error={day.error} onRetry={() => day.refetch()} />
 			) : view === null ? null : view.items.length === 0 && isToday ? (
-				<TodayEmptyState today={today} />
+				habits.isPending ? (
+					<Skeleton className="h-12 w-full" />
+				) : habits.isError ? (
+					<ErrorState error={habits.error} onRetry={() => habits.refetch()} />
+				) : (
+					<p className="text-sm text-night-muted">
+						{confirmedEmpty
+							? "Nenhum hábito ainda"
+							: "Nenhum hábito previsto para hoje."}
+					</p>
+				)
 			) : view.items.length === 0 ? (
 				<EmptyState
 					title="Nenhum hábito para este dia"
@@ -116,20 +158,16 @@ export function DayView({
 					items={view.items}
 					progress={view.progress}
 					editable={editable}
-					onToggle={(habit, completed) =>
-						toggle.mutate({
-							habitId: habit.id,
-							habitName: habit.name,
-							completed,
-						})
-					}
+					toggle={toggle}
+					highlightedHabits={highlightedHabits}
+					firstHabit={isToday ? firstHabit : undefined}
 					bar={
-						isToday ? null : (
+						editState === "today" ? null : (
 							<PastDayBar
 								date={date}
 								state={editState}
 								backfillDays={BACKFILL_DAYS}
-								unlocked={unlocked}
+								unlocked={unlocked && !toggle.dateLocked}
 								onUnlock={() => setUnlocked(true)}
 								onLock={() => {
 									toggle.dismissUndo();
@@ -151,41 +189,15 @@ export function DayView({
 	);
 }
 
-/** Today without habits: creating one is the main action. */
-function TodayEmptyState({ today }: { today: CalendarDate }) {
-	const { api } = useServices();
-	const habits = useQuery(habitsQuery(api));
-	const hasActive = habits.data?.some((habit) => habit.archived_at === null);
-
-	return (
-		<EmptyState
-			title={hasActive ? "Nenhum hábito para hoje" : "Nenhum hábito ainda"}
-			description={
-				hasActive
-					? "Hábitos aparecem nos dias em que se repetem."
-					: "Crie um hábito: ele começa a contar hoje."
-			}
-			action={
-				<div className="flex flex-wrap justify-center gap-2">
-					<NewHabitDialog today={today} />
-					{hasActive && (
-						<Link to="/habits" className={buttonVariants({ variant: "ghost" })}>
-							Gerenciar hábitos
-						</Link>
-					)}
-				</div>
-			}
-		/>
-	);
-}
-
 function DayContent({
 	date,
 	actions,
 	items,
 	progress,
 	editable,
-	onToggle,
+	toggle,
+	highlightedHabits,
+	firstHabit,
 	bar,
 }: {
 	date: CalendarDate;
@@ -193,7 +205,9 @@ function DayContent({
 	items: readonly DayItem[];
 	progress: DayProgress;
 	editable: boolean;
-	onToggle: (habit: { id: string; name: string }, completed: boolean) => void;
+	toggle: ReturnType<typeof useDayItems>["toggle"];
+	highlightedHabits?: readonly string[];
+	firstHabit?: string;
 	/** Read-only notice or past-day editing controls, above the list. */
 	bar: ReactNode;
 }) {
@@ -225,7 +239,9 @@ function DayContent({
 				items={items}
 				editable={editable}
 				actions={actions}
-				onToggle={onToggle}
+				toggle={toggle}
+				highlightedHabits={highlightedHabits}
+				firstHabit={firstHabit}
 			/>
 		</>
 	);

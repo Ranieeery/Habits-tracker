@@ -6,6 +6,7 @@ export const API_VERSION = "v1" as const;
 export * from "./auth.ts";
 export * from "./completion.ts";
 export * from "./day.ts";
+export * from "./desktop-organization.ts";
 export * from "./errors.ts";
 export * from "./habit.ts";
 export * from "./primitives.ts";

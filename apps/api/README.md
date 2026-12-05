@@ -23,3 +23,11 @@ API do Habits: Hono em Cloudflare Workers, banco D1 (SQLite) via Drizzle, autent
 - `test/`: testes de integração no workerd.
 
 Arquitetura em [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md#api); guia para o agente em [CLAUDE.md](CLAUDE.md).
+
+## Organização no desktop
+
+`GET /v1/desktop-organization` retorna a versão, as classificações manuais por ID e as unificações de tarefas da conta. A versão inicial é 0. `PUT` atualiza as classificações se a versão enviada ainda for a atual. Em caso de conflito (`409`), consulte a versão atual antes de tentar salvar novamente.
+
+`POST /v1/desktop-organization/merge-preview` calcula o impacto da unificação sobre as tarefas selecionadas. A prévia compara registros possíveis e concluídos até a data atual da conta e cobre até 25 anos civis. `POST /v1/desktop-organization/merges` confirma a prévia se as versões da organização e dos registros ainda forem atuais. `DELETE /v1/desktop-organization/merges/{merge_id}?version=N` desfaz a unificação.
+
+Antes da data efetiva, a tarefa principal representa as possibilidades das tarefas selecionadas e conta uma conclusão por data. A partir da data efetiva, a agenda e as conclusões da tarefa principal definem a exibição. A confirmação exige que qualquer conclusão das fontes nessa data ou depois também exista na principal. A exclusão reversível preserva os vínculos para restauração. O expurgo remove os vínculos e incrementa a versão. As migrações aditivas 0010 e 0011 armazenam a organização separadamente dos hábitos, das conclusões, dos adiamentos e do feed de sincronização.
