@@ -17,9 +17,9 @@ function archivedTaskDate(task: ArchivedTask): string {
 }
 
 /**
- * Online-only picker of archived tasks for reuse when creating a new task.
- * Filters accent-insensitively with `matchesHabitName` and renders each match's
- * name, scheduled/start date, and "Arquivada" state.
+ * Online-only picker of past and archived tasks for reuse when creating a new
+ * task. Filters accent-insensitively with `matchesHabitName` and renders each
+ * match's name, scheduled/start date, and "Passada" or "Arquivada" state.
  */
 export function ArchivedTaskPicker({
 	search,
@@ -42,12 +42,12 @@ export function ArchivedTaskPicker({
 				<View
 					accessible
 					accessibilityRole="progressbar"
-					accessibilityLabel="Buscando tarefas arquivadas"
+					accessibilityLabel="Buscando tarefas anteriores"
 					className="flex-row items-center gap-2 py-2"
 				>
 					<ActivityIndicator color={nightColors.accent.DEFAULT} size="small" />
 					<Text className="text-sm text-night-muted">
-						Buscando tarefas arquivadas…
+						Buscando tarefas anteriores…
 					</Text>
 				</View>
 			) : null}
@@ -59,8 +59,8 @@ export function ArchivedTaskPicker({
 				>
 					<Text className="text-sm text-night-foreground">
 						{offline
-							? "Conecte-se à internet para buscar tarefas arquivadas."
-							: "Não foi possível buscar as tarefas arquivadas."}
+							? "Conecte-se à internet para buscar tarefas anteriores."
+							: "Não foi possível buscar as tarefas anteriores."}
 					</Text>
 					<Button
 						variant="secondary"
@@ -75,7 +75,7 @@ export function ArchivedTaskPicker({
 					accessibilityLiveRegion="polite"
 					className="py-1 text-sm text-night-muted"
 				>
-					Nenhuma tarefa arquivada encontrada.
+					Nenhuma tarefa anterior encontrada.
 				</Text>
 			) : null}
 
@@ -89,11 +89,12 @@ export function ArchivedTaskPicker({
 					{filtered.map((task, index) => {
 						const { habit } = task;
 						const dateText = formatDayMonthYear(archivedTaskDate(task));
+						const status = habit.archived_at !== null ? "Arquivada" : "Passada";
 						return (
 							<PressableScale
 								key={habit.id}
 								accessibilityRole="button"
-								accessibilityLabel={`${habit.name}, ${dateText}, Arquivada`}
+								accessibilityLabel={`${habit.name}, ${dateText}, ${status}`}
 								onPress={() => onChoose(task)}
 								className={`min-h-touch justify-center gap-1 rounded-lg px-3 py-2.5 active:bg-night-surface-raised ${index > 0 ? "border-t border-night-border" : ""}`}
 							>
@@ -108,7 +109,7 @@ export function ArchivedTaskPicker({
 										{dateText}
 									</Text>
 									<Text className="rounded border border-night-border-strong px-1.5 py-0.5 text-xs text-night-muted">
-										Arquivada
+										{status}
 									</Text>
 								</View>
 							</PressableScale>

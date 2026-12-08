@@ -1,5 +1,10 @@
-import type { Habit } from "@habits/contracts";
-import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+	type CalendarDate,
+	type Habit,
+	isSupportedSchedule,
+} from "@habits/contracts";
+import { addDays, localDateAt, OVERDUE_DAYS } from "@habits/core";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { fromHabitRow, toHabitRow } from "../db/records.ts";
 import { archivedTaskReuses, habits } from "../db/schema.ts";
@@ -25,7 +30,23 @@ const IS_TASK_SQL = `(COALESCE(
 		AND primary_habit.user_id = habits.user_id AND primary_habit.deleted_at IS NULL
 )`;
 
-export async function listArchivedTasks(db: Db, userId: string) {
+function reusableTaskDate(habit: Habit, timeZone: string): CalendarDate {
+	if (isSupportedSchedule(habit.schedule)) {
+		if (habit.schedule.type === "once") return habit.schedule.date;
+		if (habit.schedule.type === "deadline") return habit.schedule.due_date;
+	}
+	return habit.archived_at !== null
+		? localDateAt(habit.archived_at, timeZone)
+		: habit.start_date;
+}
+
+export async function listArchivedTasks(
+	db: Db,
+	userId: string,
+	today: CalendarDate,
+	timeZone: string
+) {
+	const deadlineCutoff = addDays(today, -OVERDUE_DAYS);
 	const rows = await db
 		.select()
 		.from(habits)
@@ -33,15 +54,43 @@ export async function listArchivedTasks(db: Db, userId: string) {
 			and(
 				eq(habits.user_id, userId),
 				isNull(habits.deleted_at),
-				isNotNull(habits.archived_at),
+				sql`(
+					${habits.archived_at} IS NOT NULL
+					OR (
+						json_extract(${habits.schedule}, '$.type') = 'once'
+						AND json_extract(${habits.schedule}, '$.date') < ${today}
+					)
+					OR (
+						json_extract(${habits.schedule}, '$.type') = 'deadline'
+						AND (
+							json_extract(${habits.schedule}, '$.due_date') < ${deadlineCutoff}
+							OR EXISTS (
+								SELECT 1 FROM completions AS c
+								WHERE c.user_id = ${habits.user_id}
+									AND c.habit_id = ${habits.id}
+									AND c.deleted_at IS NULL
+									AND c.date <= ${today}
+							)
+						)
+					)
+				)`,
 				sql.raw(IS_TASK_SQL)
 			)
-		)
-		.orderBy(desc(habits.archived_at), habits.id);
-	return rows.map((row) => ({
-		habit: fromHabitRow(row),
-		version: row.server_seq,
-	}));
+		);
+	return rows
+		.map((row) => ({
+			habit: fromHabitRow(row),
+			version: row.server_seq,
+		}))
+		.sort(
+			(a, b) =>
+				reusableTaskDate(b.habit, timeZone).localeCompare(
+					reusableTaskDate(a.habit, timeZone)
+				) ||
+				(b.habit.archived_at ?? b.habit.updated_at) -
+					(a.habit.archived_at ?? a.habit.updated_at) ||
+				a.habit.id.localeCompare(b.habit.id)
+		);
 }
 
 export function archivedTaskReuse(db: Db, userId: string, id: string) {
@@ -59,9 +108,11 @@ export async function reuseArchivedTask(
 	habit: Habit,
 	sourceId: string,
 	sourceVersion: number,
-	fingerprint: string
+	fingerprint: string,
+	today: CalendarDate
 ) {
 	const row = toHabitRow(userId, habit);
+	const deadlineCutoff = addDays(today, -OVERDUE_DAYS);
 	// D1 batches run in a transaction. The receipt can only be written if this
 	// batch inserted a task, and the source is checked in that same insert.
 	const d1 = db.$client;
@@ -75,7 +126,28 @@ export async function reuseArchivedTask(
 			SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
 			FROM habits
 			WHERE id = ?10 AND user_id = ?2 AND server_seq = ?11
-				AND archived_at IS NOT NULL AND deleted_at IS NULL AND ${IS_TASK_SQL}
+				AND deleted_at IS NULL
+				AND (
+					archived_at IS NOT NULL
+					OR (
+						json_extract(schedule, '$.type') = 'once'
+						AND json_extract(schedule, '$.date') < ?12
+					)
+					OR (
+						json_extract(schedule, '$.type') = 'deadline'
+						AND (
+							json_extract(schedule, '$.due_date') < ?13
+							OR EXISTS (
+								SELECT 1 FROM completions AS c
+								WHERE c.user_id = ?2
+									AND c.habit_id = habits.id
+									AND c.deleted_at IS NULL
+									AND c.date <= ?12
+							)
+						)
+					)
+				)
+				AND ${IS_TASK_SQL}
 				AND NOT EXISTS (
 					SELECT 1 FROM archived_task_reuses WHERE user_id = ?2 AND habit_id = ?1
 				)
@@ -93,7 +165,9 @@ export async function reuseArchivedTask(
 					row.created_at,
 					row.updated_at,
 					sourceId,
-					sourceVersion
+					sourceVersion,
+					today,
+					deadlineCutoff
 				),
 			d1
 				.prepare(

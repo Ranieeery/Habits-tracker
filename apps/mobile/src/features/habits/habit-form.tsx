@@ -238,7 +238,7 @@ export function HabitForm({
 	pending?: boolean;
 	/** First-habit simplified entry (daily from today, with "Personalizar"). */
 	firstHabit?: boolean;
-	/** Enables "Usar tarefa arquivada" when creating a task. */
+	/** Enables "Usar tarefa anterior" when creating a task. */
 	allowArchivedReuse?: boolean;
 	/** A failure to save, shown above the button; the typed values stay. */
 	error?: string;
@@ -579,9 +579,13 @@ export function HabitForm({
 					schedule: values.schedule,
 				},
 			};
+			const originNotice =
+				source.habit.archived_at !== null
+					? "A original continua arquivada e mantém seu histórico."
+					: "A original permanece em Passados e mantém seu histórico.";
 			showConfirm({
 				title: "Confirmar nova tarefa?",
-				body: `Criar nova tarefa ${reuseValues.name}? A original continua arquivada e mantém seu histórico.`,
+				body: `Criar nova tarefa ${reuseValues.name}? ${originNotice}`,
 				cancelLabel: "Cancelar",
 				confirmLabel: "Confirmar nova tarefa",
 				onConfirm: () => {
@@ -710,7 +714,7 @@ export function HabitForm({
 						nativeID={nameLabelId}
 						className="text-sm font-semibold text-night-foreground"
 					>
-						{choosingSource ? "Buscar tarefa arquivada" : "Nome"}
+						{choosingSource ? "Buscar tarefa anterior" : "Nome"}
 					</Text>
 					{allowArchivedReuse &&
 					draft !== null &&
@@ -728,7 +732,7 @@ export function HabitForm({
 							className="min-h-touch justify-center rounded-md px-2 active:bg-night-surface-raised"
 						>
 							<Text className="text-sm font-semibold text-night-accent-text">
-								{source ? "Trocar tarefa de origem" : "Usar tarefa arquivada"}
+								{source ? "Trocar tarefa de origem" : "Usar tarefa anterior"}
 							</Text>
 						</Pressable>
 					) : null}
@@ -736,7 +740,7 @@ export function HabitForm({
 				<TextInput
 					ref={internalNameRef}
 					accessibilityLabel={
-						choosingSource ? "Buscar tarefa arquivada" : "Nome"
+						choosingSource ? "Buscar tarefa anterior" : "Nome"
 					}
 					accessibilityLabelledBy={nameLabelId}
 					value={choosingSource ? archiveSearch : name}
