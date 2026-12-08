@@ -37,6 +37,7 @@ import { userToday } from "../http/today.ts";
 import {
 	archivedTaskReuse,
 	listArchivedTasks,
+	planTaskReuseMerge,
 	reuseArchivedTask,
 } from "../repos/archived-tasks.ts";
 import { listDeadlineFirsts } from "../repos/completions.ts";
@@ -69,7 +70,8 @@ const reuseArchivedTaskRoute = createRoute({
 	method: "post",
 	path: "/habits/archived-tasks",
 	tags,
-	summary: "Create a new task from a past or archived task",
+	summary:
+		"Schedule a new occurrence from a past or archived task and merge its history",
 	request: { body: jsonBody(ReuseArchivedTaskRequest) },
 	responses: {
 		200: jsonResponse(ReuseArchivedTaskResponse, "Previously created"),
@@ -198,10 +200,31 @@ export const habitRoutes = router()
 		);
 		if (problem)
 			return c.json({ error: habitDatesError(problem, today, today) }, 422);
+		const plan = await planTaskReuseMerge(
+			db,
+			userId,
+			source_id,
+			id,
+			body.schedule,
+			today
+		);
+		if (plan.kind === "not_found")
+			return c.json(errorBody("not_found", "Archived task not found"), 404);
+		if (plan.kind === "conflict") return conflict();
+		if (plan.kind === "completed_today") {
+			return c.json(
+				errorBody(
+					"date_out_of_range",
+					"Esta tarefa já foi concluída hoje. Escolha uma data a partir de amanhã."
+				),
+				422
+			);
+		}
 		const sort_key = keyAfterLast(await listHabits(db, userId));
-		const start_date =
-			body.schedule.type === "once" ? body.schedule.date : today;
-		const habit = newHabit({ ...body, start_date, sort_key }, now);
+		const habit = newHabit(
+			{ ...body, start_date: plan.startDateForNewHabit, sort_key },
+			now
+		);
 		const { receipt, created, sourceExists } = await reuseArchivedTask(
 			db,
 			userId,
@@ -209,7 +232,9 @@ export const habitRoutes = router()
 			source_id,
 			source_version,
 			fingerprint,
-			today
+			today,
+			plan.orgVersion,
+			plan.nextMerges
 		);
 		if (receipt) {
 			if (receipt.fingerprint !== fingerprint) return conflict();

@@ -1,4 +1,9 @@
-import type { DayResponse, Habit, SummaryResponse } from "@habits/contracts";
+import type {
+	DayResponse,
+	DesktopOrganization,
+	Habit,
+	SummaryResponse,
+} from "@habits/contracts";
 import { eq } from "drizzle-orm";
 import { beforeEach, expect, it } from "vitest";
 import { habits as habitsTable } from "../src/db/schema.ts";
@@ -108,8 +113,43 @@ it("resgata com idempotência concorrente e preserva todos os dias anteriores", 
 		(await request(tasksPath, "POST", { ...body, name: "Outro conteúdo" }))
 			.status
 	).toBe(409);
+
+	// Reusing merges the source into the new task so both share one history and
+	// the absorbed source can no longer be listed or reused separately.
+	const org = (await (
+		await request("/v1/desktop-organization")
+	).json()) as DesktopOrganization;
+	expect(org).toEqual({
+		version: 1,
+		classifications: {},
+		merges: [
+			{
+				id: executionId,
+				primaryId: executionId,
+				sourceIds: [habit.id],
+				effectiveDate: "2026-10-09",
+				startDate: "2026-10-08",
+			},
+		],
+	});
+	expect(await (await request(tasksPath)).json()).toEqual({ tasks: [] });
+	const mergedPastDay = (await (
+		await request("/v1/day?date=2026-10-08&merged=1")
+	).json()) as DayResponse;
+	expect(mergedPastDay.completed_habit_ids).toEqual([executionId]);
+	expect(mergedPastDay.possible_habits.map((h) => h.id)).toEqual([executionId]);
+	expect(mergedPastDay.merged_history_ids).toEqual([executionId]);
+	const mergedSummary = (await (
+		await request("/v1/summary?year=2026&merged=1")
+	).json()) as SummaryResponse;
+	expect(mergedSummary.days.find((d) => d.date === "2026-10-08")).toEqual({
+		date: "2026-10-08",
+		possible: 1,
+		completed: 1,
+	});
+
 	const deliberate = { ...body, id: "0199c9a0-2222-7000-8000-000000000002" };
-	expect((await request(tasksPath, "POST", deliberate)).status).toBe(201);
+	expect((await request(tasksPath, "POST", deliberate)).status).toBe(409);
 	api.setNow("2026-10-10T03:00:00Z");
 	expect((await request(tasksPath, "POST", body)).status).toBe(200);
 	expect(
@@ -120,6 +160,170 @@ it("resgata com idempotência concorrente e preserva todos os dias anteriores", 
 			})
 		).status
 	).toBe(422);
+});
+
+it("chains repeated reuses into one merge and reverses cleanly", async () => {
+	const { api, habit: first, request, tasks } = await setup();
+	const secondId = "0199c9a0-2222-7000-8000-000000000021";
+	const thirdId = "0199c9a0-2222-7000-8000-000000000022";
+	expect(
+		(
+			await request(tasksPath, "POST", {
+				id: secondId,
+				source_id: first.id,
+				source_version: tasks[0]!.version,
+				name: "Arrumar mesa",
+				description: "",
+				schedule: { type: "once", date: "2026-10-09" },
+			})
+		).status
+	).toBe(201);
+	expect(
+		(
+			await request(`/v1/habits/${secondId}/completions/2026-10-09`, "PUT", {
+				completed: true,
+			})
+		).status
+	).toBe(200);
+
+	api.setNow("2026-10-12T15:00:00Z");
+	const nextListed = (await (await request(tasksPath)).json()) as {
+		tasks: { habit: Habit; version: number }[];
+	};
+	expect(nextListed.tasks.map((t) => t.habit.id)).toEqual([secondId]);
+
+	expect(
+		(
+			await request(tasksPath, "POST", {
+				id: thirdId,
+				source_id: secondId,
+				source_version: nextListed.tasks[0]!.version,
+				name: "Arrumar mesa",
+				description: "",
+				schedule: { type: "once", date: "2026-10-12" },
+			})
+		).status
+	).toBe(201);
+
+	const org = (await (
+		await request("/v1/desktop-organization")
+	).json()) as DesktopOrganization;
+	expect(org).toEqual({
+		version: 2,
+		classifications: {},
+		merges: [
+			{
+				id: secondId,
+				primaryId: thirdId,
+				sourceIds: [first.id, secondId],
+				effectiveDate: "2026-10-12",
+				startDate: "2026-10-08",
+			},
+		],
+	});
+
+	for (const date of ["2026-10-08", "2026-10-09"]) {
+		const day = (await (
+			await request(`/v1/day?date=${date}&merged=1`)
+		).json()) as DayResponse;
+		expect(day.completed_habit_ids).toEqual([thirdId]);
+	}
+
+	const undone = await request(
+		`/v1/desktop-organization/merges/${secondId}?version=${org.version}`,
+		"DELETE"
+	);
+	expect(undone.status).toBe(200);
+	const afterUndo = (await undone.json()) as DesktopOrganization;
+	expect(afterUndo.merges).toEqual([]);
+	const restoredDay = (await (
+		await request("/v1/day?date=2026-10-09&merged=1")
+	).json()) as DayResponse;
+	expect(restoredDay.completed_habit_ids).toEqual([secondId]);
+});
+
+it("blocks scheduling a completed-today deadline task for today and preserves today when scheduling tomorrow", async () => {
+	const api = makeApi("2026-10-09T15:00:00Z", { ALLOW_SIGNUP: "true" });
+	const owner = await createUser(api, "deadline-today@example.com");
+	const request = (path: string, method = "GET", body?: unknown) =>
+		api.request(
+			path,
+			json(body, {
+				method,
+				headers: { ...owner.auth(), "X-Habits-Schedule-Version": "3" },
+			})
+		);
+	const createRes = await request("/v1/habits", "POST", {
+		name: "Relatório",
+		start_date: "2026-10-09",
+		schedule: { type: "deadline", due_date: "2026-10-20" },
+	});
+	const { habit: deadlineTask } = (await createRes.json()) as { habit: Habit };
+	expect(
+		(
+			await request(
+				`/v1/habits/${deadlineTask.id}/completions/2026-10-09`,
+				"PUT",
+				{ completed: true }
+			)
+		).status
+	).toBe(200);
+
+	const listed = (await (await request(tasksPath)).json()) as {
+		tasks: { habit: Habit; version: number }[];
+	};
+	expect(listed.tasks.map((t) => t.habit.id)).toEqual([deadlineTask.id]);
+
+	const sameDay = await request(tasksPath, "POST", {
+		id: "0199c9a0-2222-7000-8000-000000000031",
+		source_id: deadlineTask.id,
+		source_version: listed.tasks[0]!.version,
+		name: "Relatório",
+		description: "",
+		schedule: { type: "once", date: "2026-10-09" },
+	});
+	expect(sameDay.status).toBe(422);
+	expect(await sameDay.json()).toMatchObject({
+		error: { code: "date_out_of_range" },
+	});
+
+	const nextWeekId = "0199c9a0-2222-7000-8000-000000000032";
+	const nextWeek = await request(tasksPath, "POST", {
+		id: nextWeekId,
+		source_id: deadlineTask.id,
+		source_version: listed.tasks[0]!.version,
+		name: "Relatório",
+		description: "",
+		schedule: { type: "deadline", due_date: "2026-10-15" },
+	});
+	expect(nextWeek.status).toBe(201);
+
+	const org = (await (
+		await request("/v1/desktop-organization")
+	).json()) as DesktopOrganization;
+	expect(org.merges).toEqual([
+		{
+			id: nextWeekId,
+			primaryId: nextWeekId,
+			sourceIds: [deadlineTask.id],
+			effectiveDate: "2026-10-10",
+			startDate: "2026-10-09",
+		},
+	]);
+
+	const todayMerged = (await (
+		await request("/v1/day?date=2026-10-09&merged=1")
+	).json()) as DayResponse;
+	expect(todayMerged.completed_habit_ids).toEqual([nextWeekId]);
+	expect(todayMerged.possible_habits.map((h) => h.id)).toEqual([nextWeekId]);
+	const summaryMerged = (await (
+		await request("/v1/summary?year=2026&merged=1")
+	).json()) as SummaryResponse;
+	expect(summaryMerged.days.find((d) => d.date === "2026-10-09")).toEqual({
+		date: "2026-10-09",
+		possible: 1,
+		completed: 1,
+	});
 });
 
 it("isola contas e rejeita versões antigas e origens ativas desarquivadas", async () => {
