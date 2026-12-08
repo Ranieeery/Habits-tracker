@@ -90,7 +90,12 @@ it("requires a fresh date and explicit confirmation, then retries the same reuse
 	await user.click(dialog.getByRole("button", { name: "Cancelar" }));
 	expect(attempts).toBe(0);
 	await user.click(submit);
-	const confirm = dialog.getByRole("button", { name: "Confirmar nova tarefa" });
+	expect(
+		await dialog.findByText(
+			/O histórico anterior continua reunido nesta tarefa\./
+		)
+	).toBeInTheDocument();
+	const confirm = dialog.getByRole("button", { name: "Confirmar nova data" });
 	await user.click(confirm);
 	expect(await dialog.findByText(/Sem conexão/)).toBeInTheDocument();
 	await user.click(confirm);

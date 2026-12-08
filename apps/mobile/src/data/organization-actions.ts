@@ -123,21 +123,24 @@ export async function updateClassificationAction(
 	}
 }
 
-export async function previewTaskMergeAction(
-	{ remote, local, sync, queryClient }: OnlineOrgDeps,
-	selection: DesktopTaskMergePreviewRequest
+async function ensureParticipantsSynced(
+	local: OnlineOrgDeps["local"],
+	sync: OnlineOrgDeps["sync"],
+	participants: ReadonlySet<string>,
+	messages: {
+		failed: string;
+		offline: string;
+		pending: string;
+	}
 ) {
-	const participants = new Set([selection.primaryId, ...selection.sourceIds]);
 	const relevant = outboxEntriesForParticipants(
 		await local.readOutbox(),
 		participants
 	);
 	if (relevant.some((entry) => entry.state === "failed")) {
-		throw new DataError(
-			"conflict",
-			"Resolva as falhas de sincronização destas tarefas antes de uni-las.",
-			{ code: "sync_failed_blocking" }
-		);
+		throw new DataError("conflict", messages.failed, {
+			code: "sync_failed_blocking",
+		});
 	}
 	if (
 		relevant.some(
@@ -150,11 +153,9 @@ export async function previewTaskMergeAction(
 			participants
 		);
 		if (after.some((entry) => entry.state === "failed")) {
-			throw new DataError(
-				"conflict",
-				"Resolva as falhas de sincronização destas tarefas antes de uni-las.",
-				{ code: "sync_failed_blocking" }
-			);
+			throw new DataError("conflict", messages.failed, {
+				code: "sync_failed_blocking",
+			});
 		}
 		if (
 			after.some(
@@ -163,12 +164,28 @@ export async function previewTaskMergeAction(
 		) {
 			throw new DataError(
 				outcome === "offline" ? "offline" : "conflict",
-				outcome === "offline"
-					? "Sem conexão com o servidor. Sincronize antes de unir tarefas."
-					: "Ainda há alterações pendentes de sincronização para estas tarefas."
+				outcome === "offline" ? messages.offline : messages.pending
 			);
 		}
 	}
+}
+
+export async function previewTaskMergeAction(
+	{ remote, local, sync, queryClient }: OnlineOrgDeps,
+	selection: DesktopTaskMergePreviewRequest
+) {
+	await ensureParticipantsSynced(
+		local,
+		sync,
+		new Set([selection.primaryId, ...selection.sourceIds]),
+		{
+			failed:
+				"Resolva as falhas de sincronização destas tarefas antes de uni-las.",
+			offline: "Sem conexão com o servidor. Sincronize antes de unir tarefas.",
+			pending:
+				"Ainda há alterações pendentes de sincronização para estas tarefas.",
+		}
+	);
 	try {
 		return await remote.previewTaskMerge(selection);
 	} catch (error) {
@@ -265,6 +282,13 @@ export async function reuseArchivedTaskAction(
 	{ remote, local, sync, queryClient }: OnlineOrgDeps,
 	body: ReuseArchivedTaskRequest
 ) {
+	await ensureParticipantsSynced(local, sync, new Set([body.source_id]), {
+		failed:
+			"Resolva as falhas de sincronização desta tarefa antes de agendar nova data.",
+		offline:
+			"Sem conexão com o servidor. Sincronize antes de agendar nova data.",
+		pending: "Ainda há alterações pendentes de sincronização para esta tarefa.",
+	});
 	try {
 		const result = await remote.reuseArchivedTask(body);
 		await sync.sync("manual");
@@ -282,9 +306,10 @@ export async function reuseArchivedTaskAction(
 				}
 			}
 		} else if (err.kind === "conflict") {
-			await queryClient.invalidateQueries({
-				queryKey: queryKeys.archivedTasks,
-			});
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: queryKeys.archivedTasks }),
+				queryClient.invalidateQueries({ queryKey: queryKeys.organization }),
+			]);
 		}
 		throw err;
 	}

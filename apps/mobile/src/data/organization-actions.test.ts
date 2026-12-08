@@ -397,4 +397,77 @@ describe("reuseArchivedTaskAction", () => {
 		const mirror = await store.readMirror("habits");
 		expect(mirror.habits.map((h) => h.id)).toContain(reusedId);
 	});
+
+	it("blocks on failed source mutations and syncs pending source mutations first", async () => {
+		const { server, store, engine, queryClient, remote } = await setup();
+		server.write({
+			mutation_id: nextId(),
+			created_at: NOW,
+			type: "habit.create",
+			id: SOURCE,
+			name: "Origem",
+			schedule: { type: "once", date: TODAY },
+			start_date: TODAY,
+		});
+		await engine.sync("launch");
+
+		// Pending completion on SOURCE syncs first before calling reuseArchivedTask.
+		await store.enqueue(
+			{
+				mutation_id: nextId(),
+				created_at: NOW,
+				type: "completion.set",
+				id: nextId(),
+				habit_id: SOURCE,
+				date: TODAY,
+				completed: true,
+			},
+			NOW
+		);
+		let reuseCalls = 0;
+		const origReuse = remote.reuseArchivedTask;
+		remote.reuseArchivedTask = async (req) => {
+			reuseCalls += 1;
+			expect(await store.counts()).toMatchObject({ pending: 0 });
+			return origReuse(req);
+		};
+		const body: ReuseArchivedTaskRequest = {
+			id: nextId(),
+			source_id: SOURCE,
+			source_version: 1,
+			name: "Origem",
+			description: "",
+			schedule: { type: "once", date: "2026-10-12" },
+		};
+		await reuseArchivedTaskAction(
+			{ remote, local: store, sync: engine, queryClient },
+			body
+		);
+		expect(reuseCalls).toBe(1);
+
+		// Failed mutation on SOURCE blocks reuse without calling remote.
+		const failedSource: Mutation = {
+			mutation_id: nextId(),
+			created_at: NOW,
+			type: "completion.set",
+			id: nextId(),
+			habit_id: SOURCE,
+			date: TODAY,
+			completed: false,
+		};
+		await store.enqueue(failedSource, NOW);
+		await store.failEntries([
+			{
+				mutationId: failedSource.mutation_id,
+				error: { code: "conflict", message: "Conflict" },
+			},
+		]);
+		await expect(
+			reuseArchivedTaskAction(
+				{ remote, local: store, sync: engine, queryClient },
+				{ ...body, id: nextId() }
+			)
+		).rejects.toMatchObject({ kind: "conflict", code: "sync_failed_blocking" });
+		expect(reuseCalls).toBe(1);
+	});
 });

@@ -878,10 +878,8 @@ export function HabitForm({
 				>
 					{confirming.reuse && (
 						<>
-							Criar nova tarefa <strong>{confirming.name}</strong>?{" "}
-							{source?.habit.archived_at !== null
-								? "A original continua arquivada e mantém seu histórico."
-								: "A original permanece em Passados e mantém seu histórico."}
+							Agendar nova data para <strong>{confirming.name}</strong>? O
+							histórico anterior continua reunido nesta tarefa.
 						</>
 					)}
 					{initial !== undefined && initial.start_date < today && (
@@ -914,7 +912,7 @@ export function HabitForm({
 						? "Salvando…"
 						: confirming
 							? confirming.reuse
-								? "Confirmar nova tarefa"
+								? "Confirmar nova data"
 								: "Salvar mesmo assim"
 							: submitLabel}
 				</Button>

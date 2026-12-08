@@ -579,15 +579,11 @@ export function HabitForm({
 					schedule: values.schedule,
 				},
 			};
-			const originNotice =
-				source.habit.archived_at !== null
-					? "A original continua arquivada e mantém seu histórico."
-					: "A original permanece em Passados e mantém seu histórico.";
 			showConfirm({
-				title: "Confirmar nova tarefa?",
-				body: `Criar nova tarefa ${reuseValues.name}? ${originNotice}`,
+				title: "Agendar nova data?",
+				body: `Agendar nova data para ${reuseValues.name}? O histórico anterior continua reunido nesta tarefa.`,
 				cancelLabel: "Cancelar",
-				confirmLabel: "Confirmar nova tarefa",
+				confirmLabel: "Confirmar nova data",
 				onConfirm: () => {
 					showConfirm(null);
 					onSubmit(reuseValues);
