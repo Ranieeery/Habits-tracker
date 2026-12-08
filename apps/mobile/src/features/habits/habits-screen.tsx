@@ -45,7 +45,7 @@ type ListRow =
 			muted: boolean;
 	  }
 	| { type: "past-toggle"; key: string; count: number }
-	| { type: "archived-header"; key: string };
+	| { type: "archived-toggle"; key: string; count: number };
 
 /**
  * The Hábitos tab (2.6.0 identity): virtualized `FlatList` with memoized
@@ -65,6 +65,7 @@ export function HabitsScreen() {
 	const footerRef = useRef<View>(null);
 	const focused = useRef(false);
 	const [showPast, setShowPast] = useState(false);
+	const [showArchived, setShowArchived] = useState(false);
 	const [reordering, setReordering] = useState(false);
 	const [merging, setMerging] = useState(false);
 
@@ -123,7 +124,10 @@ export function HabitsScreen() {
 			built.push({
 				type: "note",
 				key: "all-archived",
-				text: "Todos os hábitos estão arquivados.",
+				text:
+					pastItems.length === 0
+						? "Todos os hábitos estão arquivados."
+						: "Nenhum hábito ativo no momento.",
 			});
 		} else {
 			activeItems.forEach((habit, index) => {
@@ -159,20 +163,26 @@ export function HabitsScreen() {
 		}
 
 		if (archivedItems.length > 0) {
-			built.push({ type: "archived-header", key: "archived-header" });
-			for (const habit of archivedItems) {
-				built.push({
-					type: "habit",
-					key: `archived:${habit.id}`,
-					habit,
-					section: "archived",
-					muted: true,
-				});
+			built.push({
+				type: "archived-toggle",
+				key: "archived-toggle",
+				count: archivedItems.length,
+			});
+			if (showArchived) {
+				for (const habit of archivedItems) {
+					built.push({
+						type: "habit",
+						key: `archived:${habit.id}`,
+						habit,
+						section: "archived",
+						muted: true,
+					});
+				}
 			}
 		}
 
 		return { list: all, active: activeItems, rows: built };
-	}, [habits.data, firsts.data, today, showPast]);
+	}, [habits.data, firsts.data, today, showPast, showArchived]);
 
 	const renderRow = useCallback(
 		({ item }: { item: ListRow }) => {
@@ -200,14 +210,26 @@ export function HabitsScreen() {
 							</Pressable>
 						</View>
 					);
-				case "archived-header":
+				case "archived-toggle":
 					return (
-						<Text
-							accessibilityRole="header"
-							className="pt-5 pb-2 text-sm font-semibold text-night-muted"
-						>
-							Arquivados
-						</Text>
+						<View className="pt-5 pb-2">
+							<Pressable
+								accessibilityRole="button"
+								accessibilityState={{ expanded: showArchived }}
+								accessibilityHint="Mostra ou esconde os hábitos arquivados"
+								onPress={() => setShowArchived((isOpen) => !isOpen)}
+								className="min-h-touch flex-row items-center justify-between rounded-xl border border-night-border px-4 active:bg-night-surface-raised"
+							>
+								<Text className="text-sm font-semibold text-night-muted">
+									Arquivados ({item.count})
+								</Text>
+								<MaterialCommunityIcons
+									name={showArchived ? "chevron-up" : "chevron-down"}
+									size={24}
+									color={nightColors.muted}
+								/>
+							</Pressable>
+						</View>
 					);
 				case "habit": {
 					const { habit, section, index = 0, total = 0, muted } = item;
@@ -249,7 +271,17 @@ export function HabitsScreen() {
 				}
 			}
 		},
-		[organization, primaryIds, reordering, today, showPast, open, move, active]
+		[
+			organization,
+			primaryIds,
+			reordering,
+			today,
+			showPast,
+			showArchived,
+			open,
+			move,
+			active,
+		]
 	);
 
 	const header = (

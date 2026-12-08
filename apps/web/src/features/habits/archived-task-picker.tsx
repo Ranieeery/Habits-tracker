@@ -21,11 +21,11 @@ export function ArchivedTaskPicker({
 	);
 	return (
 		<div className="flex flex-col gap-2">
-			{query.isPending && <p role="status">Buscando tarefas arquivadas…</p>}
+			{query.isPending && <p role="status">Buscando tarefas anteriores…</p>}
 			{query.isError && (
 				<>
 					<FieldError>
-						Não foi possível buscar as tarefas arquivadas.
+						Não foi possível buscar as tarefas anteriores.
 					</FieldError>
 					<Button
 						type="button"
@@ -37,13 +37,13 @@ export function ArchivedTaskPicker({
 				</>
 			)}
 			{filtered?.length === 0 && (
-				<p role="status">Nenhuma tarefa arquivada encontrada.</p>
+				<p role="status">Nenhuma tarefa anterior encontrada.</p>
 			)}
 			{filtered && filtered.length > 0 && (
 				<>
 					<div
 						role="group"
-						aria-label="Tarefas arquivadas"
+						aria-label="Tarefas anteriores"
 						className="max-h-48 overflow-y-auto rounded-md border border-night-border p-1"
 						data-scrollbar="night"
 					>
@@ -55,6 +55,8 @@ export function ArchivedTaskPicker({
 								if (habit.schedule.type === "deadline")
 									date = habit.schedule.due_date;
 							}
+							const status =
+								habit.archived_at !== null ? "Arquivada" : "Passada";
 							return (
 								<Button
 									type="button"
@@ -63,7 +65,7 @@ export function ArchivedTaskPicker({
 									key={habit.id}
 									onClick={() => onChoose(task)}
 								>
-									{habit.name} · {formatDayMonthYear(date)}
+									{habit.name} · {formatDayMonthYear(date)} · {status}
 								</Button>
 							);
 						})}

@@ -549,7 +549,7 @@ export function HabitForm({
 			<div className="flex flex-col gap-2">
 				<div className="flex items-center justify-between gap-3">
 					<Label htmlFor={ids.name}>
-						{choosingSource ? "Buscar tarefa arquivada" : "Nome"}
+						{choosingSource ? "Buscar tarefa anterior" : "Nome"}
 					</Label>
 					{allowArchivedReuse &&
 						draft !== null &&
@@ -566,7 +566,7 @@ export function HabitForm({
 									document.getElementById(ids.name)?.focus();
 								}}
 							>
-								{source ? "Trocar tarefa de origem" : "Usar tarefa arquivada"}
+								{source ? "Trocar tarefa de origem" : "Usar tarefa anterior"}
 							</Button>
 						)}
 				</div>
@@ -878,8 +878,10 @@ export function HabitForm({
 				>
 					{confirming.reuse && (
 						<>
-							Criar nova tarefa <strong>{confirming.name}</strong>? A original
-							continua arquivada e mantém seu histórico.
+							Criar nova tarefa <strong>{confirming.name}</strong>?{" "}
+							{source?.habit.archived_at !== null
+								? "A original continua arquivada e mantém seu histórico."
+								: "A original permanece em Passados e mantém seu histórico."}
 						</>
 					)}
 					{initial !== undefined && initial.start_date < today && (

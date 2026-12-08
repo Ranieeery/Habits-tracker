@@ -55,11 +55,11 @@ const archivedTasksRoute = createRoute({
 	method: "get",
 	path: "/habits/archived-tasks",
 	tags,
-	summary: "List the account's archived tasks eligible for reuse",
+	summary: "List the account's past and archived tasks eligible for reuse",
 	responses: {
 		200: jsonResponse(
 			ArchivedTasksResponse,
-			"Archived tasks and their versions"
+			"Past and archived tasks with their versions"
 		),
 		...commonErrors,
 	},
@@ -69,7 +69,7 @@ const reuseArchivedTaskRoute = createRoute({
 	method: "post",
 	path: "/habits/archived-tasks",
 	tags,
-	summary: "Create a new task from an archived task",
+	summary: "Create a new task from a past or archived task",
 	request: { body: jsonBody(ReuseArchivedTaskRequest) },
 	responses: {
 		200: jsonResponse(ReuseArchivedTaskResponse, "Previously created"),
@@ -159,9 +159,15 @@ const restoreRoute = createRoute({
 });
 
 export const habitRoutes = router()
-	.openapi(archivedTasksRoute, async (c) =>
-		c.json({ tasks: await listArchivedTasks(c.var.db, c.var.userId) }, 200)
-	)
+	.openapi(archivedTasksRoute, async (c) => {
+		const { today, timeZone } = await userToday(c);
+		return c.json(
+			{
+				tasks: await listArchivedTasks(c.var.db, c.var.userId, today, timeZone),
+			},
+			200
+		);
+	})
 	.openapi(reuseArchivedTaskRoute, async (c) => {
 		const body = c.req.valid("json");
 		const { db, userId } = c.var;
@@ -202,7 +208,8 @@ export const habitRoutes = router()
 			habit,
 			source_id,
 			source_version,
-			fingerprint
+			fingerprint,
+			today
 		);
 		if (receipt) {
 			if (receipt.fingerprint !== fingerprint) return conflict();

@@ -21,6 +21,7 @@ it("requires a fresh date and explicit confirmation, then retries the same reuse
 		...source,
 		id: "0199c9a0-1111-7000-8000-000000000002",
 		schedule: { type: "once", date: "2026-09-25" },
+		archived_at: null,
 	});
 	const id = "0199c9a0-2222-7000-8000-000000000001";
 	let attempts = 0;
@@ -29,8 +30,8 @@ it("requires a fresh date and explicit confirmation, then retries the same reuse
 		"GET /v1/habits/archived-tasks": () =>
 			json({
 				tasks: [
-					{ habit: source, version: 11 },
 					{ habit: other, version: 22 },
+					{ habit: source, version: 11 },
 				],
 			}),
 		"POST /v1/habits/archived-tasks": () => {
@@ -53,16 +54,18 @@ it("requires a fresh date and explicit confirmation, then retries the same reuse
 	).toBeTruthy();
 	await user.click(task);
 	await user.click(
-		dialog.getByRole("button", { name: "Usar tarefa arquivada" })
+		dialog.getByRole("button", { name: "Usar tarefa anterior" })
 	);
-	const search = dialog.getByLabelText("Buscar tarefa arquivada");
+	const search = dialog.getByLabelText("Buscar tarefa anterior");
 	expect(search).toHaveFocus();
 	await user.type(search, "consúl");
 	expect(
-		await dialog.findByRole("button", { name: "Consulta · 25/09/2026" })
+		await dialog.findByRole("button", {
+			name: "Consulta · 25/09/2026 · Passada",
+		})
 	).toBeInTheDocument();
 	await user.click(
-		dialog.getByRole("button", { name: "Consulta · 20/09/2026" })
+		dialog.getByRole("button", { name: "Consulta · 20/09/2026 · Arquivada" })
 	);
 	expect(dialog.getByLabelText("Nome")).toHaveValue("Consulta");
 	expect(dialog.getByText("Origem: Consulta")).toBeInTheDocument();
