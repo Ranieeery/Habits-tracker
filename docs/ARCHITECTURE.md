@@ -93,7 +93,13 @@ Regras de persistência:
 
 Toda regra de calendário mora em `packages/core` e é reutilizada pela API e pelos dois clientes. Nenhum app reimplementa data, agenda ou contagem.
 
-Hoje, a tela de hábitos de cada cliente separa Ativos, Passados e Arquivados. Uma tarefa de data única passa para Passados após a data marcada, mesmo que Hoje ainda a mostre como atrasada. Uma tarefa com prazo passa para Passados quando concluída ou após a janela de atraso. O [roadmap de ciclo de vida](ROADMAP.md#ciclo-de-vida-de-rotinas-e-tarefas) prevê centralizar essa classificação e preservar versões da agenda.
+### Histórico e organização
+
+Em Hábitos, `managementLists` de `packages/core` separa Ativos e Histórico nos dois clientes. Usa o dia local, a data efetiva de adiamentos e as pendências de Hoje. Enquanto a janela de atraso permite concluir uma tarefa, ela continua em Ativos. Marcar uma tarefa a leva para o Histórico e desmarcá-la recalcula a situação. Rotinas continuam em Ativos durante pausas e até o último dia inclusive. Cancelamentos explícitos e arquivos antigos têm rótulos distintos. A categoria manual afeta o filtro de tipo e preserva as regras da programação.
+
+O `GET /v1/habits` mantém `deadline_completions` e acrescenta `once_completions` opcional. Ambos trazem a primeira conclusão válida por tarefa visível do usuário, em uma consulta agrupada. Para data única só contam datas a partir da data nominal. Publique a API antes da web para identificar conclusões antigas. O Android lê o SQLite com alterações locais pendentes. Sem migração adicional ou mudança no protocolo de sincronização.
+
+Cada cartão representa um item ou uma união explícita. Com a principal ativa, as ocorrências anteriores permanecem consultáveis em um grupo no Histórico. Quando a principal vai para o Histórico, o grupo inclui todas. As origens são somente leitura. A busca ignora maiúsculas e acentos. Nome, tipo e situação precisam corresponder à mesma ocorrência. Nomes iguais nunca criam vínculos.
 
 ### Ciclo de vida
 

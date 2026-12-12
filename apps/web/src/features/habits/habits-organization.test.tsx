@@ -95,7 +95,7 @@ it("classifies an archived item, previews a merge, and restores the source when 
 	});
 	const { user } = renderApp("/habits", { routes, ids: [mergeId] });
 
-	await user.click(await screen.findByText("Arquivados (1)"));
+	await user.click(await screen.findByText("Histórico (1)"));
 	await user.click(
 		await screen.findByRole("button", {
 			name: "Classificar Conferir comprovantes",
@@ -140,7 +140,8 @@ it("classifies an archived item, previews a merge, and restores the source when 
 	await user.click(
 		within(dialog).getByRole("button", { name: "Confirmar união" })
 	);
-	await waitFor(() => expect(screen.queryByText("Arquivados (1)")).toBeNull());
+	await waitFor(() => expect(organization.merges).toHaveLength(1));
+	await user.click(screen.getByText("Ativos (1)"));
 	expect(
 		screen.getByRole("button", { name: "Editar Entregar documentos" })
 	).toBeVisible();
@@ -148,8 +149,8 @@ it("classifies an archived item, previews a merge, and restores the source when 
 		screen.getByRole("button", { name: "Mais ações para Entregar documentos" })
 	);
 	await user.click(screen.getByRole("menuitem", { name: "Desfazer união" }));
-	await user.click(await screen.findByText("Arquivados (1)"));
-	expect(screen.getByText("Conferir comprovantes")).toBeVisible();
+	await user.click(await screen.findByText("Histórico (1)"));
+	expect(await screen.findByText("Conferir comprovantes")).toBeVisible();
 	expect(organization.classifications[archivedId]).toBe("task");
 }, 15000);
 
@@ -227,4 +228,68 @@ it("pins an automatic task and restores its default without repeating the curren
 	await waitFor(() => expect(org.classifications).toEqual({}));
 	await open();
 	expect(await screen.findByText("Tarefa · Automática")).toBeVisible();
+});
+
+it("keeps actionable dates active and searches completed linked occurrences without merging names", async () => {
+	const ids = [activeId, archivedId, mergeId];
+	const items = ids.map((id, i) =>
+		habit({
+			id,
+			name: i === 1 ? "Revisão médica" : "Consulta",
+			schedule: { type: "once", date: "2026-10-08" },
+			start_date: "2026-10-08",
+		})
+	);
+	const { user } = renderApp("/habits", {
+		routes: defaultRoutes({
+			"GET /v1/habits": () =>
+				json({
+					habits: items,
+					once_completions: [{ habit_id: archivedId, date: "2026-10-08" }],
+				}),
+			"GET /v1/day": () =>
+				json({
+					date: "2026-10-09",
+					possible_habits: [],
+					completed_habit_ids: [],
+					overdue: [
+						{ habit: items[0], since: "2026-10-08", completed_today: false },
+					],
+				}),
+			[`GET ${path}`]: () =>
+				json({
+					version: 1,
+					classifications: {},
+					merges: [
+						{
+							id: "0199c9a0-4444-7000-8000-000000000005",
+							primaryId: activeId,
+							sourceIds: [archivedId],
+							effectiveDate: "2026-10-09",
+							startDate: "2026-10-08",
+						},
+					],
+				}),
+		}),
+	});
+	expect(await screen.findByText("Atrasada")).toBeVisible();
+	await user.click(screen.getByRole("tab", { name: "Histórico (2)" }));
+	await user.type(screen.getByRole("searchbox"), "revisao");
+	await user.selectOptions(screen.getByLabelText("Tipo"), "task");
+	await user.selectOptions(screen.getByLabelText("Situação"), "completed");
+	expect(screen.getByText("1 resultado")).toBeVisible();
+	await user.click(screen.getByText("Ocorrências vinculadas (1)"));
+	expect(
+		within(
+			screen.getByText("Ocorrências vinculadas (1)").closest("details")!
+		).getByText(/Concluída em 08\/10\/2026/)
+	).toBeVisible();
+	await user.selectOptions(screen.getByLabelText("Tipo"), "routine");
+	expect(screen.getByText("Nenhum resultado")).toBeVisible();
+	await user.click(screen.getByRole("button", { name: "Limpar filtros" }));
+	expect(
+		within(
+			screen.getByRole("list", { name: "Histórico de hábitos" })
+		).getByText("Expirada")
+	).toBeVisible();
 });

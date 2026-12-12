@@ -2,6 +2,7 @@
 
 Hono on Cloudflare Workers. See the root `CLAUDE.md` for rules and `docs/ARCHITECTURE.md` for the architecture, auth, dates and sync.
 
+- Keep both [task completion lists](../../docs/ARCHITECTURE.md#histórico-e-organização) scoped to the caller and their readable schedules.
 - Entry: `src/index.ts` exports `{ fetch, scheduled }`: `createApp({ now: () => Date.now() })` (the only place that reads the clock) and the Cron Trigger handler, which calls `runScheduled` (`src/scheduled.ts`) with `controller.scheduledTime` as "now". Outgoing requests to push services use an injected `fetch` (`createApp({ now, fetch })`, `c.var.fetch`), so tests replace them. `src/app.ts` assembles the app under `/v1`: the `apiHeaders` middleware (first, so every response gets `Cache-Control: no-store` and `nosniff`, see `src/http/api-headers.ts`), context and CORS middleware, `GET /v1/health`, Better Auth at `/v1/auth/*`, docs at `/v1/docs` (development only), then `requireUser` and the route groups. Order matters: everything registered after `requireUser` (unknown paths included) needs a session.
 - Layout:
   - `src/auth/`: `options.ts` (schema-shaping Better Auth options, shared with the CLI), `auth.ts` (`createAuth`: closed signup, rate limits, trusted origins, cookies, re-hash on sign-in), `password.ts` (lightweight versioned scrypt hasher).

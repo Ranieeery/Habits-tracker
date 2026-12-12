@@ -113,15 +113,14 @@ export type HabitParams = z.infer<typeof HabitParams>;
 export const HabitResponse = z.object({ habit: Habit });
 export type HabitResponse = z.infer<typeof HabitResponse>;
 
+const TaskCompletion = z.object({ habit_id: Uuid, date: CalendarDate });
+
 export const HabitListResponse = z.object({
 	habits: z.array(Habit),
-	/**
-	 * First completion of each deadline task that has one (2.13.0, additive):
-	 * done tasks go to "Passados". Absent from older APIs.
-	 */
-	deadline_completions: z
-		.array(z.object({ habit_id: Uuid, date: CalendarDate }))
-		.optional(),
+	/** First live completion, split by schedule for older clients. */
+	deadline_completions: z.array(TaskCompletion).optional(),
+	/** Present for single-date tasks since 2.18.0, including merged sources. */
+	once_completions: z.array(TaskCompletion).optional(),
 });
 export type HabitListResponse = z.infer<typeof HabitListResponse>;
 

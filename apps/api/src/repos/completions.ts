@@ -68,8 +68,8 @@ export async function setCompletion(
 	return fromCompletionRow(row!);
 }
 
-/** First live completion of each deadline task of the user (2.13.0). */
-export async function listDeadlineFirsts(
+/** First live completion for every live single-date or deadline task in one query. */
+export async function listTaskFirsts(
 	db: Db,
 	userId: string
 ): Promise<{ habit_id: string; date: CalendarDate }[]> {
@@ -85,7 +85,8 @@ export async function listDeadlineFirsts(
 				eq(completions.user_id, userId),
 				eq(habits.user_id, userId),
 				isNull(completions.deleted_at),
-				sql`json_extract(${habits.schedule}, '$.type') = 'deadline'`
+				isNull(habits.deleted_at),
+				sql`json_extract(${habits.schedule}, '$.type') IN ('deadline', 'once') AND (json_extract(${habits.schedule}, '$.type') = 'deadline' OR ${completions.date} >= json_extract(${habits.schedule}, '$.date'))`
 			)
 		)
 		.groupBy(completions.habit_id);

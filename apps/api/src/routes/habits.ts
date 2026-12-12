@@ -2,6 +2,7 @@ import {
 	ArchivedTasksResponse,
 	CreateHabitRequest,
 	HabitListResponse,
+	isSupportedSchedule,
 	HabitParams,
 	HabitResponse,
 	ReuseArchivedTaskRequest,
@@ -11,7 +12,6 @@ import {
 import {
 	BACKFILL_DAYS,
 	checkHabitDates,
-	deadlineOf,
 	earliestStartDate,
 	habitDatesError,
 	isValidLifecycle,
@@ -41,7 +41,7 @@ import {
 	planTaskReuseMerge,
 	reuseArchivedTask,
 } from "../repos/archived-tasks.ts";
-import { listDeadlineFirsts } from "../repos/completions.ts";
+import { listTaskFirsts } from "../repos/completions.ts";
 import { uuidV7 } from "../lib/ids.ts";
 import {
 	deleteHabit,
@@ -251,13 +251,32 @@ export const habitRoutes = router()
 		const habits = (await listHabits(c.var.db, c.var.userId)).filter((habit) =>
 			isReadableBy(habit, version)
 		);
-		// 2.13.0: the first completion of each deadline task ("Passados"); one
-		// more query only for users who have such tasks.
-		if (!habits.some((habit) => deadlineOf(habit.schedule))) {
-			return c.json({ habits }, 200);
+		// Restrict completion facts to tasks this client's schedule version can see.
+		const once = new Set<string>();
+		const deadlines = new Set<string>();
+		for (const habit of habits) {
+			if (!isSupportedSchedule(habit.schedule)) continue;
+			if (habit.schedule.type === "once") once.add(habit.id);
+			if (habit.schedule.type === "deadline") deadlines.add(habit.id);
 		}
-		const firsts = await listDeadlineFirsts(c.var.db, c.var.userId);
-		return c.json({ habits, deadline_completions: firsts }, 200);
+		const firsts =
+			once.size || deadlines.size
+				? await listTaskFirsts(c.var.db, c.var.userId)
+				: [];
+		return c.json(
+			{
+				habits,
+				...(deadlines.size > 0 && {
+					deadline_completions: firsts.filter((item) =>
+						deadlines.has(item.habit_id)
+					),
+				}),
+				...(once.size > 0 && {
+					once_completions: firsts.filter((item) => once.has(item.habit_id)),
+				}),
+			},
+			200
+		);
 	})
 	.openapi(createHabitRoute, async (c) => {
 		const body = c.req.valid("json");

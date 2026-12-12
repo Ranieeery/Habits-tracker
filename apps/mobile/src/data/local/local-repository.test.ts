@@ -837,3 +837,54 @@ describe("merged tasks, insights, and recurring overdue (Phase 3)", () => {
 		expect(await store.readOutbox()).toEqual([]);
 	});
 });
+
+it("follows offline one-off checks and unchecks", async () => {
+	const { repository } = setup();
+	const task = await repository.createHabit({
+		name: "Consulta",
+		description: "",
+		start_date: TODAY,
+		schedule: { type: "once", date: TODAY },
+	});
+	await repository.setCompletion(task.id, TODAY, true);
+	expect(await repository.getTaskFirsts()).toEqual({ [task.id]: TODAY });
+	await repository.setCompletion(task.id, TODAY, false);
+	expect(await repository.getTaskFirsts()).toEqual({});
+});
+
+it("loads historical one-off completions from SQLite and ignores deleted or superseded dates", async () => {
+	const { repository, store } = setup();
+	const id = "00000000-0000-7000-8000-00000000dabc";
+	await store.applyPullPage({
+		cursor: "1.4",
+		has_more: false,
+		changes: {
+			habits: [
+				{
+					id,
+					name: "Consulta",
+					description: "",
+					start_date: "2026-09-01",
+					schedule: { type: "once", date: "2026-09-03" },
+					sort_key: "a0",
+					archived_at: null,
+					created_at: 1,
+					updated_at: 1,
+					deleted_at: null,
+				},
+			],
+			completions: ["2026-09-02", "2026-09-03", "2026-09-04"].map(
+				(date, i) => ({
+					id: "00000000-0000-7000-8000-00000000caa" + i,
+					habit_id: id,
+					date,
+					completed_at: 1,
+					created_at: 1,
+					updated_at: 2,
+					deleted_at: i === 1 ? 2 : null,
+				})
+			),
+		},
+	});
+	expect(await repository.getTaskFirsts()).toEqual({ [id]: "2026-09-04" });
+});

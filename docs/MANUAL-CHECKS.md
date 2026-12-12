@@ -4,6 +4,15 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.18.0 Histórico e organização
+
+Pendente em aparelho de desenvolvimento com dados isolados.
+
+1. Na web e no Android, compare Hoje e Ativos para uma tarefa atrasada e outra adiada. Conclua a atrasada offline no Android, reinicie e confira o Histórico. Desmarque, reconecte e compare as duas telas na web.
+2. Busque por nome com e sem acentos, combine tipo e situação, limpe os filtros e confira as abas com teclado e TalkBack. Verifique a tela vazia e textos ampliados.
+3. Use Fazer novamente. Confira os detalhes da origem no Histórico e da principal em Ativos. Conclua a nova tarefa, confira o grupo e desfaça a união. Duas tarefas independentes de mesmo nome devem continuar separadas.
+4. Compare um arquivo antigo e uma tarefa cancelada. Reabra a tarefa e confira sua data original. Retome uma rotina encerrada. Confira os totais após a mudança de dia no fuso da conta.
+
 ## 2.17.0 routine lifecycle
 
 Pending on a development device with isolated test data.

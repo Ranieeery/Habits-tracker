@@ -12,6 +12,7 @@ Rastreador de hábitos pessoal com heatmap no estilo das contribuições do GitH
 
 ## Funcionalidades
 
+- **Ativos e Histórico** em Hábitos, com busca, filtros, situação por item e consulta de ocorrências vinculadas.
 - **Ciclo de vida** com término por data ou duração, prorrogação, pausa, modo férias e retomada de rotinas. Tarefas podem ser canceladas, reabertas ou refeitas com histórico vinculado.
 
 - **Heatmap do ano** com navegação entre anos, sequência atual, melhor sequência, semana e mês, e a **prévia dos próximos 7 dias** (somente leitura).
@@ -95,7 +96,7 @@ Testes com Vitest em todos os pacotes: regras de domínio no `core`, a API dentr
 - [Decisões](docs/DECISIONS.md): o que foi escolhido e por quê.
 - [Desenvolvimento](docs/DEVELOPMENT.md): setup, comandos, testes, convenções e versionamento.
 - [Deploy e operação](docs/DEPLOYMENT.md): como publicar a sua instância, rollback, backups e segredos.
-- [Roadmap de rotinas e tarefas](docs/ROADMAP.md#ciclo-de-vida-de-rotinas-e-tarefas) com o planejamento de término, pausas e Histórico unificado.
+- [Roadmap de rotinas e tarefas](docs/ROADMAP.md#ciclo-de-vida-de-rotinas-e-tarefas) com o andamento das seis etapas.
 - [Verificações manuais](docs/MANUAL-CHECKS.md).
 - [Design](DESIGN.md): identidade visual e componentes.
 - [Changelog](CHANGELOG.md): histórico de versões. A 2.0.0 foi uma reescrita completa do app 1.x (no histórico do git, tag `legacy-1.x`).

@@ -66,9 +66,10 @@ export interface HabitsRepository {
 
 	/**
 	 * First completion date of each deadline task (2.13.0), by habit id:
-	 * done tasks go to "Passados".
+	 * used for deadline summaries.
 	 */
 	getDeadlineFirsts(): Promise<Record<string, CalendarDate>>;
+	getTaskFirsts(): Promise<Record<string, CalendarDate>>;
 
 	/**
 	 * The live postponed occurrences (2.16.0) and the completions of their

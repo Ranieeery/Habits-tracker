@@ -7,6 +7,7 @@ import type {
 	CreateHabitRequest,
 	CreateRescheduleRequest,
 	DayResponse,
+	Habit,
 	DesktopOrganization,
 	DesktopTaskMergePreviewRequest,
 	ReuseArchivedTaskRequest,
@@ -23,12 +24,13 @@ export const queryKeys = {
 	session: ["session"] as const,
 	settings: ["settings"] as const,
 	habits: ["habits"] as const,
+	management: ["habits", "management"] as const,
 	organization: ["desktop-organization"] as const,
 	archivedTasks: ["habits", "archived-tasks"] as const,
 	days: ["day"] as const,
 	day: (date: CalendarDate) => ["day", date] as const,
 	summaries: ["summary"] as const,
-	/** First completion of each deadline task (2.13.0, "Passados"). */
+	/** First completion of each deadline task (2.13.0). */
 	deadlineFirsts: ["habits", "deadline-firsts"] as const,
 	summary: (year: number) => ["summary", year] as const,
 	habitSummary: (year: number, habitId: string) =>
@@ -49,6 +51,32 @@ export function settingsQuery(api: ApiClient) {
 	return queryOptions({
 		queryKey: queryKeys.settings,
 		queryFn: async () => (await unwrap(api.v1.settings.$get())).settings,
+	});
+}
+
+export interface ManagementData {
+	habits: Habit[];
+	firsts: Record<string, CalendarDate>;
+}
+
+export function managementHabitsQuery(api: ApiClient) {
+	return queryOptions({
+		queryKey: queryKeys.management,
+		queryFn: async (): Promise<ManagementData> => {
+			const {
+				habits,
+				deadline_completions = [],
+				once_completions = [],
+			} = await unwrap(api.v1.habits.$get());
+			return {
+				habits,
+				firsts: Object.fromEntries(
+					[...deadline_completions, ...once_completions].map(
+						({ habit_id, date }) => [habit_id, date]
+					)
+				),
+			};
+		},
 	});
 }
 

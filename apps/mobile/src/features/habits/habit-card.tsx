@@ -6,6 +6,8 @@ import {
 	isSupportedSchedule,
 } from "@habits/contracts";
 import {
+	managementLabels,
+	type ManagementItem,
 	deadlineLabel,
 	deadlineOf,
 	overdueLabel,
@@ -21,7 +23,7 @@ import { useScheduleOptions } from "@/data/hooks.ts";
 import { memo, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { PressableScale } from "@/ui/pressable-scale.tsx";
-import { weekdayInitial } from "@/lib/format.ts";
+import { weekdayInitial, formatFullDate } from "@/lib/format.ts";
 import type { IconName } from "@/ui/button.tsx";
 
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;
@@ -138,6 +140,7 @@ export function nextBadge(
  * down) replace that and the card itself is inert.
  */
 export const HabitCard = memo(function HabitCard({
+	management,
 	habit,
 	today,
 	muted = false,
@@ -153,6 +156,7 @@ export const HabitCard = memo(function HabitCard({
 	classification?: DesktopHabitClassification | null;
 	merged?: boolean;
 	actions?: ReactNode;
+	management?: ManagementItem;
 	onPress?: () => void;
 }) {
 	const options = useScheduleOptions();
@@ -168,17 +172,36 @@ export const HabitCard = memo(function HabitCard({
 	const scheduleText = supported
 		? formatSchedule(habit.schedule, { today })
 		: "incompatível com esta versão";
-	const period = habit.lifecycle?.cancelled
-		? "Cancelada"
-		: periodLabel(habit, today);
-	const label = `${habit.name}${categoryText ? `, ${categoryText}` : ""}${badge ? `, ${badge.text}` : ""}, repete: ${scheduleText}${period ? `, ${period}` : ""}`;
+	const period =
+		!management && habit.lifecycle?.cancelled
+			? "Cancelada"
+			: periodLabel(habit, today);
+	const status =
+		management &&
+		!(
+			period &&
+			(management.status === "paused" || management.status === "ended")
+		)
+			? managementLabels[management.status] +
+				(management.completedOn
+					? (management.status === "completed" ? " em " : " · Concluída em ") +
+						formatFullDate(management.completedOn)
+					: "")
+			: "";
+	const label = `${habit.name}${status ? ", " + status : ""}${categoryText ? `, ${categoryText}` : ""}${badge ? `, ${badge.text}` : ""}, repete: ${scheduleText}${period ? `, ${period}` : ""}`;
 
 	return (
 		<View className="flex-row items-center rounded-xl border border-night-border bg-night-surface">
 			<PressableScale
 				accessibilityRole={onPress ? "button" : undefined}
 				accessibilityLabel={label}
-				accessibilityHint={onPress ? "Abre para editar ou arquivar" : undefined}
+				accessibilityHint={
+					onPress
+						? management && management.primaryId !== habit.id
+							? "Consultar ocorrências"
+							: "Abre para editar ou arquivar"
+						: undefined
+				}
 				disabled={!onPress}
 				onPress={onPress}
 				outerStyle={{ flex: 1 }}
@@ -194,6 +217,17 @@ export const HabitCard = memo(function HabitCard({
 						{categoryText ? (
 							<Text className="rounded-full border border-night-border px-2 py-0.5 text-xs text-night-muted">
 								{categoryText}
+							</Text>
+						) : null}
+						{status ? (
+							<Text
+								className={
+									management?.status === "overdue"
+										? "text-xs font-semibold text-night-warning"
+										: "text-xs font-semibold text-night-accent-text"
+								}
+							>
+								{status}
 							</Text>
 						) : null}
 						{badge ? (

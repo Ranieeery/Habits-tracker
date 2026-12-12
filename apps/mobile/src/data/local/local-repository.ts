@@ -117,7 +117,7 @@ export function createLocalRepository({
 
 	/** Server records plus the changes not yet confirmed by a full pull. */
 	async function view(
-		range: DateRange | "habits" | "all",
+		range: DateRange | "habits" | "tasks" | "all",
 		recurringOverdueFrom?: CalendarDate
 	) {
 		const [mirror, outbox] = await Promise.all([
@@ -180,6 +180,7 @@ export function createLocalRepository({
 			(completion) =>
 				range !== "habits" &&
 				(range === "all" ||
+					range === "tasks" ||
 					(completion.date >= range.from && completion.date <= range.to) ||
 					keptIds.has(completion.habit_id) ||
 					(monthlyMin !== null &&
@@ -356,6 +357,27 @@ export function createLocalRepository({
 			return result.habit;
 		},
 
+		async getTaskFirsts() {
+			const { state, completions } = await view("tasks");
+			return Object.fromEntries(
+				firstCompletions(
+					completions.filter((c) => {
+						const habit = state.habits.get(c.habit_id);
+						if (
+							!habit ||
+							habit.deleted_at !== null ||
+							!isSupportedSchedule(habit.schedule)
+						)
+							return false;
+						const schedule = habit.schedule;
+						return (
+							schedule.type === "deadline" ||
+							(schedule.type === "once" && c.date >= schedule.date)
+						);
+					})
+				)
+			);
+		},
 		async getDeadlineFirsts() {
 			const { timezone } = await settings();
 			const today = todayIn(timezone, now());

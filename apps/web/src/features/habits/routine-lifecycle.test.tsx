@@ -91,7 +91,7 @@ it("creates a bounded routine and rejects a zero-day duration", async () => {
 it("extends an ended routine without rewriting the days off", async () => {
 	const lifecycle = { end_date: "2026-10-04", pauses: [] };
 	const { requests, user } = setup([{ ...read, lifecycle }]);
-	await user.click(await screen.findByText("Passados (1)"));
+	await user.click(await screen.findByText("Histórico (1)"));
 	await user.click(await button("Mais ações para Ler"));
 	await user.click(
 		await screen.findByRole("menuitem", { name: "Prorrogar rotina" })
@@ -99,6 +99,7 @@ it("extends an ended routine without rewriting the days off", async () => {
 	await user.click(await button(/^Último dia/));
 	await user.click(await button("17/10/2026"));
 	await user.click(await button("Salvar"));
+	await user.click(await screen.findByText("Ativos (1)"));
 	expect(await screen.findByText("Até 17/10/2026")).toBeVisible();
 	expect(requests[0]?.body).toMatchObject({
 		expected_lifecycle: lifecycle,
@@ -161,8 +162,9 @@ it("keeps only failed vacation updates selected for retry", async () => {
 it("cancels and reopens the same task", async () => {
 	const { requests, user } = setup([task]);
 	await user.click(await button("Cancelar tarefa Pagar"));
-	await user.click(await screen.findByText("Arquivados (1)"));
+	await user.click(await screen.findByText("Histórico (1)"));
 	await user.click(await button("Reabrir tarefa"));
+	await user.click(await screen.findByText("Ativos (1)"));
 	expect(await button("Cancelar tarefa Pagar")).toBeVisible();
 	expect(requests).toEqual([
 		{ id: task.id, body: { archived: true } },
@@ -181,6 +183,7 @@ it("offers Fazer novamente for a completed one-off on its own day", async () => 
 			}),
 	});
 	const { user } = renderApp("/habits", { routes });
+	await user.click(await screen.findByText("Histórico (1)"));
 	await user.click(await button("Mais ações para Pagar"));
 	expect(
 		await screen.findByRole("menuitem", { name: "Fazer novamente" })
@@ -200,7 +203,7 @@ it("schedules another linked task from its past card", async () => {
 		},
 	});
 	const { user } = renderApp("/habits", { routes });
-	await user.click(await screen.findByText("Arquivados (1)"));
+	await user.click(await screen.findByText("Histórico (1)"));
 	await user.click(await button("Mais ações para Pagar"));
 	await user.click(
 		await screen.findByRole("menuitem", { name: "Fazer novamente" })
@@ -229,7 +232,7 @@ it("explains cancellation on hover and archiving on keyboard focus without chang
 		"Cancelar tarefa"
 	);
 	expect(screen.getByRole("tooltip")).toHaveTextContent(
-		"reabrir a tarefa em Arquivados"
+		"reabrir a tarefa no Histórico"
 	);
 	await user.keyboard("{Escape}");
 	expect(screen.queryByRole("tooltip")).toBeNull();

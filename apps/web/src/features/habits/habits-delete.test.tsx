@@ -51,7 +51,7 @@ async function open(options?: { failDelete?: "conflict" }) {
 	const { routes, habits } = server(options);
 	const app = renderApp("/habits", { routes });
 	await screen.findByRole("list", { name: "Hábitos ativos" });
-	await app.user.click(screen.getByText(/Arquivados/));
+	await app.user.click(screen.getByText(/Histórico \(/));
 	return { ...app, habits };
 }
 
@@ -60,11 +60,12 @@ const deletes = (requests: Request[]) =>
 
 describe("deleting a habit", () => {
 	it("is offered only for archived habits", async () => {
-		await open();
+		const { user } = await open();
 		expect(
 			screen.getByRole("button", { name: "Apagar Antigo" })
 		).toBeInTheDocument();
 		expect(screen.queryByRole("button", { name: "Apagar Ler" })).toBeNull();
+		await user.click(screen.getByText("Ativos (1)"));
 		const active = screen.getByRole("list", { name: "Hábitos ativos" });
 		expect(within(active).queryByRole("button", { name: /Apagar/ })).toBeNull();
 	});

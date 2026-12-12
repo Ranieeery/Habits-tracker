@@ -18,10 +18,12 @@ Implementado na versão 2.17.0, ainda sem publicação. Consulte as [regras](ARC
 
 ### 2. Histórico e organização
 
-- [ ] Substituir Passados e Arquivados por uma única aba **Histórico** ao lado de **Ativos**. Incluir busca por nome e filtros por tipo e situação.
-- [ ] Mostrar a situação de cada item. Em Ativos ficam os programados, em andamento, pausados e atrasados que ainda permitem ação. No Histórico ficam tarefas concluídas, canceladas ou expiradas, rotinas encerradas e itens arquivados anteriormente.
-- [ ] Agrupar registros já vinculados, permitir consultar cada ocorrência e reaproveitar atividades anteriores. Nomes iguais por si só não autorizam uma união.
-- [ ] Compartilhar a classificação em `packages/core`. Com os mesmos dados, dia e fuso, Hoje e o gerenciamento devem concordar sobre quais pendências ainda podem ser resolvidas.
+Implementado na versão 2.18.0, ainda sem publicação. Consulte as [regras](ARCHITECTURE.md#histórico-e-organização) e as [verificações em aparelho](MANUAL-CHECKS.md#2180-histórico-e-organização).
+
+- [x] Substituir Passados e Arquivados por uma única aba **Histórico** ao lado de **Ativos**. Incluir busca por nome e filtros por tipo e situação.
+- [x] Mostrar a situação de cada item. Em Ativos ficam os programados, em andamento, pausados e atrasados que ainda permitem ação. No Histórico ficam tarefas concluídas, canceladas ou expiradas, rotinas encerradas e itens arquivados anteriormente.
+- [x] Agrupar registros já vinculados, permitir consultar cada ocorrência e reaproveitar atividades anteriores. Nomes iguais por si só não autorizam uma união.
+- [x] Compartilhar a classificação em `packages/core`. Com os mesmos dados, dia e fuso, Hoje e o gerenciamento devem concordar sobre quais pendências ainda podem ser resolvidas.
 
 ### 3. Preservação do histórico
 
@@ -35,7 +37,7 @@ Implementado na versão 2.17.0, ainda sem publicação. Consulte as [regras](ARC
 
 ### 5. Atrasados
 
-- [ ] Manter pendências acionáveis em Ativos e permitir concluir, adiar ou dispensar. Cobrir a tarefa de data única que hoje pode aparecer em Passados e em Hoje ao mesmo tempo.
+- [ ] Permitir concluir, adiar ou dispensar diretamente em Ativos as pendências acionáveis identificadas na etapa 2.
 - [ ] Separar o progresso previsto para hoje das pendências recuperadas. Resolver um atraso deve mostrar o ganho separadamente, sem aumentar a meta prevista.
 - [ ] Definir o destino de atrasos ainda abertos no fim da rotina e de adiamentos para além do término. Validar também o encontro com uma pausa ou com a próxima ocorrência.
 

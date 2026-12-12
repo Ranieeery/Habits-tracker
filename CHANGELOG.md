@@ -10,6 +10,8 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ### Added
 
+- Version 2.18.0 brings Active and History tabs to habit management on web and Android. Search by name, filter by type and status, and inspect linked occurrences. Actionable overdue tasks stay active. Deploy the API before the web client for single-date completion history. No additional migration is required.
+
 - Set a routine's last day or duration, pause one or several routines for vacation, and resume without creating missed days. Cancelling and reopening a task keeps its identity. Doing it again links a new task to the previous history.
 - Version 2.17.0 uses additive D1 migration `0012` and mobile SQLite migration 6. Back up D1 and apply pending migrations before deploying the API, then update the web and Android clients. Older apps cannot display routine periods. Update them before setting the first period.
 

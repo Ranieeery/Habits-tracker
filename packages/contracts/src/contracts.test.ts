@@ -7,6 +7,7 @@ import {
 	CalendarDate,
 	Completion,
 	Habit,
+	HabitListResponse,
 	Mutation,
 	PASSWORD_MIN_LENGTH,
 	PushNotificationPayload,
@@ -676,4 +677,19 @@ describe("SyncPullResponse snapshot metadata", () => {
 			}).recurring_overdue_from
 		).toBeNull();
 	});
+});
+
+it("accepts legacy lists and validates single-date completion facts", () => {
+	const previous = { habits: [habit] };
+	expect(HabitListResponse.safeParse(previous).success).toBe(true);
+	const once_completions = [{ habit_id: habitId, date: "2026-01-07" }];
+	expect(
+		HabitListResponse.parse({ ...previous, once_completions }).once_completions
+	).toEqual(once_completions);
+	expect(
+		HabitListResponse.safeParse({
+			...previous,
+			once_completions: [{ habit_id: habitId, date: "bad" }],
+		}).success
+	).toBe(false);
 });

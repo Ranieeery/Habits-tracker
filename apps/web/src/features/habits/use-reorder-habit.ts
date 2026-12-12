@@ -3,7 +3,12 @@ import { moveHabit, type SortKeyChange, withSortKeys } from "@habits/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/errors.ts";
-import { invalidateHabitData, queryKeys, updateHabit } from "@/lib/queries.ts";
+import {
+	type ManagementData,
+	invalidateHabitData,
+	queryKeys,
+	updateHabit,
+} from "@/lib/queries.ts";
 import { isUnauthorized } from "@/lib/query-client.ts";
 import { useServices } from "@/lib/services.ts";
 
@@ -24,6 +29,7 @@ export function useReorderHabit() {
 		}: {
 			changes: SortKeyChange[];
 			previous?: Habit[];
+			management?: ManagementData;
 		}) =>
 			Promise.all(
 				changes.map((change) =>
@@ -34,6 +40,11 @@ export function useReorderHabit() {
 			// Cancelling a refetch in flight reverts its data asynchronously:
 			// apply the new order again once it is done.
 			await queryClient.cancelQueries({ queryKey: queryKeys.habits });
+			queryClient.setQueryData<ManagementData>(
+				queryKeys.management,
+				(data) =>
+					data && { ...data, habits: withSortKeys(data.habits, changes) }
+			);
 			const current = queryClient.getQueryData<Habit[]>(queryKeys.habits);
 			if (current) {
 				queryClient.setQueryData(
@@ -42,7 +53,9 @@ export function useReorderHabit() {
 				);
 			}
 		},
-		onError: (error, { previous }) => {
+		onError: (error, { previous, management }) => {
+			if (management)
+				queryClient.setQueryData(queryKeys.management, management);
 			if (previous) queryClient.setQueryData(queryKeys.habits, previous);
 			if (!isUnauthorized(error)) {
 				toast.error("Não foi possível mover o hábito", {
@@ -68,7 +81,15 @@ export function useReorderHabit() {
 				withSortKeys(previous, changes)
 			);
 		}
-		mutation.mutate({ changes, previous });
+		const management = queryClient.getQueryData<ManagementData>(
+			queryKeys.management
+		);
+		if (management)
+			queryClient.setQueryData(queryKeys.management, {
+				...management,
+				habits: withSortKeys(management.habits, changes),
+			});
+		mutation.mutate({ changes, previous, management });
 	};
 
 	return { move, isPending: mutation.isPending };

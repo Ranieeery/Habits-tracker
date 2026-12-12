@@ -285,7 +285,7 @@ export interface LocalStore {
 	 * (none for `"habits"`, all when omitted).
 	 */
 	readMirror(
-		range?: DateRange | "habits",
+		range?: DateRange | "habits" | "tasks",
 		options?: { recurringOverdueFrom?: CalendarDate }
 	): Promise<Mirror>;
 	/** Every outbox entry, in insertion order. */
@@ -432,7 +432,10 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 			if (range === "habits") return { habits, completions: [], reschedules };
 			const params: SqlValue[] = [];
 			let where = "";
-			if (range) {
+			if (range === "tasks") {
+				where =
+					" WHERE habit_id IN (SELECT id FROM habits WHERE json_extract(schedule, '$.type') IN ('once','deadline'))";
+			} else if (range) {
 				params.push(range.from, range.to);
 				// Deadline tasks (2.13.0) count through their first completion,
 				// whatever the range, and a postponed occurrence (2.16.0) is

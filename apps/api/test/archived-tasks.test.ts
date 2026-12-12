@@ -1,4 +1,5 @@
 import type {
+	HabitListResponse,
 	DayResponse,
 	DesktopOrganization,
 	Habit,
@@ -578,4 +579,21 @@ it("rechecks a manual category when reusing an archived source", async () => {
 			})
 		).status
 	).toBe(201);
+});
+
+it("returns single-date completions only for live tasks owned by this user", async () => {
+	const { api, other, habit, request, sourcePath } = await setup();
+	const list = async () =>
+		(await (await request("/v1/habits")).json()) as HabitListResponse;
+	expect((await list()).once_completions).toEqual([
+		{ habit_id: habit.id, date: "2026-10-08" },
+	]);
+	const otherList = (await (
+		await api.request("/v1/habits", {
+			headers: { ...other.auth(), "X-Habits-Schedule-Version": "3" },
+		})
+	).json()) as HabitListResponse;
+	expect(otherList.once_completions).toBeUndefined();
+	expect((await request(sourcePath, "DELETE")).status).toBe(200);
+	expect((await list()).once_completions).toBeUndefined();
 });
