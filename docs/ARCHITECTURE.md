@@ -93,6 +93,8 @@ Regras de persistência:
 
 Toda regra de calendário mora em `packages/core` e é reutilizada pela API e pelos dois clientes. Nenhum app reimplementa data, agenda ou contagem.
 
+Hoje, a tela de hábitos de cada cliente separa Ativos, Passados e Arquivados. Uma tarefa de data única passa para Passados após a data marcada, mesmo que Hoje ainda a mostre como atrasada. Uma tarefa com prazo passa para Passados quando concluída ou após a janela de atraso. O [roadmap de ciclo de vida](ROADMAP.md#ciclo-de-vida-de-rotinas-e-tarefas) prevê centralizar essa classificação e preservar versões da agenda.
+
 ### Tipos de repetição
 
 `schedule` é uma união discriminada versionada (`SCHEDULE_VERSION` = 3):

@@ -2,9 +2,55 @@
 
 Projeto pessoal em uso, com desenvolvimento ocasional. Nada aqui tem prazo nem compromisso: são ideias e pendências registradas para não se perderem. O que já saiu está no [CHANGELOG](../CHANGELOG.md).
 
-## Ideias
+## Ciclo de vida de rotinas e tarefas
+
+Planejamento em seis frentes para web e Android. As [regras atuais](ARCHITECTURE.md#regras-dos-hábitos) continuam valendo até a entrega de cada mudança. Os números identificam as frentes. A preservação do histórico e os testes acompanham cada entrega.
+
+### 1. Ciclo de vida
+
+- [ ] Permitir rotinas sem término (padrão), com data final ou com duração. O primeiro e o último dia fazem parte do período. Uma rotina de sete dias iniciada em 10/12 termina em 16/12. Só há obrigação nos dias previstos pela recorrência.
+- [ ] Validar que o término não antecede o início. Manter a data única e o prazo das tarefas sem criar uma segunda data final.
+- [ ] Encerrar, prorrogar e retomar rotinas. Ao retomar, preservar o intervalo sem atividade. Depois do último dia, não gerar novas ocorrências ou lembretes da rotina.
+- [ ] Cancelar e reabrir uma tarefa ou fazê-la novamente. Reabrir recupera a mesma pendência. Fazer novamente cria outra ocorrência vinculada ao histórico anterior.
+- [ ] Pausar uma rotina temporariamente e oferecer modo férias para várias rotinas, com retomada na data escolhida e sem faltas durante a pausa.
+
+### 2. Histórico e organização
+
+- [ ] Substituir Passados e Arquivados por uma única aba **Histórico** ao lado de **Ativos**. Incluir busca por nome e filtros por tipo e situação.
+- [ ] Mostrar a situação de cada item. Em Ativos ficam os programados, em andamento, pausados e atrasados que ainda permitem ação. No Histórico ficam tarefas concluídas, canceladas ou expiradas, rotinas encerradas e itens arquivados anteriormente.
+- [ ] Agrupar registros já vinculados, permitir consultar cada ocorrência e reaproveitar atividades anteriores. Nomes iguais por si só não autorizam uma união.
+- [ ] Compartilhar a classificação em `packages/core`. Com os mesmos dados, dia e fuso, Hoje e o gerenciamento devem concordar sobre quais pendências ainda podem ser resolvidas.
+
+### 3. Preservação do histórico
+
+- [ ] Versionar a recorrência. Por padrão, aplicar edições a partir de hoje. Oferecer correção retroativa explícita com prévia do impacto.
+- [ ] Preservar conclusões, intervalos de pausa e agendas anteriores ao encerrar ou retomar. Validar que uma mudança futura mantém o mapa, as sequências e os Insights dos dias anteriores.
+
+### 4. Exceções e adiamentos
+
+- [ ] Dispensar uma ocorrência sem penalizar a taxa ou registrar uma falta com justificativa opcional. A falta permanece na contagem.
+- [ ] Ampliar os tipos de recorrência que aceitam adiamento. Permitir desfazer dispensa, falta e adiamento, restaurando a contagem.
+
+### 5. Atrasados
+
+- [ ] Manter pendências acionáveis em Ativos e permitir concluir, adiar ou dispensar. Cobrir a tarefa de data única que hoje pode aparecer em Passados e em Hoje ao mesmo tempo.
+- [ ] Separar o progresso previsto para hoje das pendências recuperadas. Resolver um atraso deve mostrar o ganho separadamente, sem aumentar a meta prevista.
+- [ ] Definir o destino de atrasos ainda abertos no fim da rotina e de adiamentos para além do término. Validar também o encontro com uma pausa ou com a próxima ocorrência.
+
+### 6. Integração e confiabilidade
+
+- [ ] Preservar dados existentes e aceitar clientes antigos e alterações offline pendentes. A ausência de término mantém a recorrência atual. Uma edição de cliente antigo deve preservar um término já salvo.
+- [ ] Sincronizar as mudanças entre SQLite, API e web. Testar reconexão, reenvio de operações e edições concorrentes sem duplicar ou perder registros.
+- [ ] Atualizar resumos, notificações, prévias, mapa e Insights. Cobrir em testes de regressão o último dia, o dia seguinte, viradas de mês e ano, fusos, pausas, retomadas e conclusões anteriores.
+- [ ] Antes de publicar mudanças de armazenamento, validar migrações aditivas e restauração em ambiente isolado conforme o [procedimento de implantação](DEPLOYMENT.md).
+
+## Entregas independentes e outras ideias
 
 Sem ordem nem versão definida; a versão só é escolhida quando algo for feito.
+
+- Reordenar por arrastar no Android, oferecer widgets e permitir exportar dados em CSV e JSON.
+- Adicionar hábitos quantitativos e metas semanais flexíveis.
+- Revisar a interface geral e evoluir Insights com páginas individuais, gráficos e revisão semanal.
 
 - **Marcar hábitos pela notificação:** ações na notificação do mobile (categorias do `expo-notifications`), com um `categoryId` aditivo e os ids dos hábitos pendentes no payload do Expo. Perguntas em aberto: "Marcar todos" ou uma notificação por hábito? Ações em segundo plano precisam de um build novo ou de uma tarefa headless?
 - **CPU da API no plano Free (10 ms):** criar o Better Auth uma vez por isolate em vez de por requisição (hoje `createAuth` é chamado em `apps/api/src/http/context.ts`), medir de novo com `wrangler tail habits-api --format json` e `pnpm --filter api cpu-report` ([procedimento](DEPLOYMENT.md#medir-o-tempo-de-login-cpu)). Se não bastar, migrar para o Workers Paid e subir o scrypt para o padrão ([D5](DECISIONS.md#d5-better-auth-dono-único-e-hash-de-senha-leve)).
@@ -27,9 +73,9 @@ Verificações manuais pendentes, por versão: [MANUAL-CHECKS.md](MANUAL-CHECKS.
 
 ## Limitações conhecidas
 
-Aceitas por enquanto; cada uma vira ideia se incomodar.
+As duas primeiras limitações estão previstas nas frentes 3 e 4.
 
-- Sem "Dispensar" para atrasados e tarefas com prazo: os 15 dias ou arquivar são as saídas. Uma linha de exceção por ocorrência (como as de adiamento) facilitaria.
+- Ainda não há "Dispensar" para atrasados e tarefas com prazo.
 - Sem versionamento de agenda: editar a repetição recalcula os dias passados perdidos.
 - Uma conclusão offline ainda não sincronizada pode gerar um lembrete desnecessário.
 - Um hábito criado offline e ainda não sincronizado não entra no resumo da manhã.
