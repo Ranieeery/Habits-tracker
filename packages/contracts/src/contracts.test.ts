@@ -196,6 +196,42 @@ describe("Habit and Completion", () => {
 });
 
 describe("Mutation", () => {
+	it("requires explicit lifecycle mutation kinds and a version for period edits", () => {
+		const lifecycle = { end_date: "2026-02-01", pauses: [] };
+		const base = { mutation_id: id, created_at: 1 };
+		const create = {
+			...base,
+			id: habitId,
+			name: "Ler",
+			schedule: { type: "weekdays", days: [1] },
+			start_date: "2026-01-01",
+			lifecycle,
+		};
+		const edit = {
+			...base,
+			habit_id: habitId,
+			changes: { lifecycle, expected_lifecycle: null },
+		};
+		expect(
+			Mutation.safeParse({ ...create, type: "habit.create" }).success
+		).toBe(false);
+		expect(Mutation.safeParse({ ...edit, type: "habit.update" }).success).toBe(
+			false
+		);
+		expect(
+			Mutation.parse({ ...create, type: "lifecycle.create" })
+		).toMatchObject(create);
+		expect(Mutation.parse({ ...edit, type: "lifecycle.update" })).toMatchObject(
+			edit
+		);
+		expect(
+			Mutation.safeParse({
+				...edit,
+				type: "lifecycle.update",
+				changes: { lifecycle },
+			}).success
+		).toBe(false);
+	});
 	it("discriminates by type", () => {
 		const mutation = Mutation.parse({
 			mutation_id: id,

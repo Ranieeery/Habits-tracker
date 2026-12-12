@@ -12,6 +12,7 @@ import {
 	formatRelativeDate,
 	formatSchedule,
 	nextOccurrence,
+	periodLabel,
 	weekdayOf,
 	type ScheduleOptions,
 } from "@habits/core";
@@ -167,7 +168,10 @@ export const HabitCard = memo(function HabitCard({
 	const scheduleText = supported
 		? formatSchedule(habit.schedule, { today })
 		: "incompatível com esta versão";
-	const label = `${habit.name}${categoryText ? `, ${categoryText}` : ""}${badge ? `, ${badge.text}` : ""}, repete: ${scheduleText}`;
+	const period = habit.lifecycle?.cancelled
+		? "Cancelada"
+		: periodLabel(habit, today);
+	const label = `${habit.name}${categoryText ? `, ${categoryText}` : ""}${badge ? `, ${badge.text}` : ""}, repete: ${scheduleText}${period ? `, ${period}` : ""}`;
 
 	return (
 		<View className="flex-row items-center rounded-xl border border-night-border bg-night-surface">
@@ -201,6 +205,9 @@ export const HabitCard = memo(function HabitCard({
 						) : null}
 					</View>
 					<ScheduleStrip habit={habit} today={today} muted={muted} />
+					{period ? (
+						<Text className="text-sm text-night-accent-text">{period}</Text>
+					) : null}
 				</View>
 			</PressableScale>
 			{actions ??

@@ -37,6 +37,7 @@ import { compareHabitOrder } from "./sort-key.ts";
 import { mergedSourceIds } from "./organization.ts";
 import { deadlineOn, firstCompletions } from "./deadline.ts";
 import { dayView } from "./views.ts";
+import { outsidePeriod } from "./lifecycle.ts";
 
 /** Days after a missed occurrence during which it shows as overdue. */
 export const OVERDUE_DAYS = 15;
@@ -121,6 +122,7 @@ export function overdueOccurrence(
 	options: OverdueOptions
 ): OverdueOccurrence | null {
 	if (habit.deleted_at !== null || habit.archived_at !== null) return null;
+	if (outsidePeriod(habit, today)) return null;
 	const schedule = habit.schedule;
 	if (!isSupportedSchedule(schedule)) return null;
 	const from = options.recurringOverdueFrom;
@@ -156,6 +158,14 @@ export function overdueOccurrence(
 	if (since === null || createdAfter(habit.created_at, since, options)) {
 		return null;
 	}
+	// Resuming never brings back an old debt from before the break.
+	const missed = since;
+	if (
+		habit.lifecycle?.pauses.some(
+			(p) => p.start_date > missed && p.resume_date <= today
+		)
+	)
+		return null;
 	// A deadline task (2.13.0) is fulfilled by any completion before today,
 	// also one before its due date (done in time: it never failed).
 	if (

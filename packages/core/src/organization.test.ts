@@ -2,6 +2,7 @@ import type { DesktopOrganization, Habit } from "@habits/contracts";
 import { describe, expect, it } from "vitest";
 import {
 	activeMerges,
+	classificationMenuState,
 	findMergeWriteConflict,
 	habitClassification,
 	matchesHabitName,
@@ -124,5 +125,26 @@ describe("organization helpers", () => {
 				org.merges
 			)
 		).toBeNull();
+	});
+});
+
+describe("classification menu", () => {
+	it.each(["task", "routine"] as const)(
+		"pins and restores %s without offering the current category",
+		(current) => {
+			const opposite = current === "task" ? "routine" : "task";
+			const auto = classificationMenuState(current, undefined);
+			expect(auto.description).toContain("Automática");
+			expect(auto.actions.map((a) => a.value)).toEqual([opposite, current]);
+			expect(auto.actions[1]?.label).toBe("Fixar classificação atual");
+			const manual = classificationMenuState(current, current);
+			expect(manual.description).toContain("Manual");
+			expect(manual.actions.map((a) => a.value)).toEqual([opposite, null]);
+		}
+	);
+	it("allows both categories when no default exists", () => {
+		expect(
+			classificationMenuState(null, undefined).actions.map((a) => a.value)
+		).toEqual(["task", "routine"]);
 	});
 });

@@ -23,19 +23,27 @@ export function useEditHabit(habit: Habit, onSaved: () => void) {
 	const { api } = useServices();
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: ({ name, description, schedule }: HabitFormValues) =>
+		mutationFn: ({
+			name,
+			description,
+			schedule,
+			lifecycle,
+			expected_lifecycle,
+		}: HabitFormValues) =>
 			updateHabit(api, habit.id, {
 				name,
 				description,
 				...(schedule && { schedule }),
+				...(lifecycle && { lifecycle, expected_lifecycle }),
 			}),
-		onMutate: async ({ name, description, schedule }) => {
+		onMutate: async ({ name, description, schedule, lifecycle }) => {
 			const snapshot = await snapshotHabitCaches(queryClient);
 			patchHabitInCaches(queryClient, habit.id, (cached) => ({
 				...cached,
 				name,
 				description,
 				...(schedule && { schedule }),
+				...(lifecycle && { lifecycle }),
 			}));
 			return snapshot;
 		},

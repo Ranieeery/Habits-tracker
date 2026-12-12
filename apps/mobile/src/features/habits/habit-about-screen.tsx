@@ -86,7 +86,9 @@ export function HabitAboutScreen() {
 													color={nightColors.muted}
 												/>
 												<Text className="text-xs text-night-muted">
-													Arquivado
+													{found.lifecycle?.cancelled
+														? "Cancelada"
+														: "Arquivado"}
 												</Text>
 											</View>
 										) : null}

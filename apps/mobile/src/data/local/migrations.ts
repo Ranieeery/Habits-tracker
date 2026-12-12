@@ -92,6 +92,8 @@ export const MIGRATIONS: readonly string[] = [
 	);
 	CREATE INDEX IF NOT EXISTS completions_habit_date_idx ON completions (habit_id, date);
 	`,
+	// 6: existing routines are open-ended and have no pauses.
+	`ALTER TABLE habits ADD COLUMN lifecycle TEXT;`,
 ];
 
 export async function migrate(db: SqlDatabase): Promise<number> {

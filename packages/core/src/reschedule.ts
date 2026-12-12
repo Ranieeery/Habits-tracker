@@ -22,6 +22,7 @@ import {
 } from "./reschedule-index.ts";
 import type { SchedulableHabit } from "./schedule.ts";
 import { matchesSchedule } from "./schedule-match.ts";
+import { outsidePeriod } from "./lifecycle.ts";
 import { formatDayMonth } from "./schedule-text.ts";
 
 /** Postponements per occurrence. */
@@ -179,6 +180,8 @@ export function checkReschedule({
 	if (!isReschedulableSchedule(habit.schedule)) return "not_reschedulable";
 	if (habit.archived_at !== null) return "archived";
 	const original = request.original_date;
+	if (outsidePeriod(habit, original) || outsidePeriod(habit, request.to_date))
+		return "not_an_occurrence";
 	if (original < habit.start_date || !matchesSchedule(habit.schedule, original))
 		return "not_an_occurrence";
 	const state = occurrenceState(rows, habit.id, original);

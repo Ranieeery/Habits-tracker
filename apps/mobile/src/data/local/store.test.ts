@@ -42,6 +42,32 @@ function set(n: number, completionId: string, completed = true): Mutation {
 }
 
 describe("local migrations", () => {
+	it("upgrades v5 without changing existing records, outbox payloads or the cursor", async () => {
+		const db = openNodeDatabase();
+		await db.exec(
+			`BEGIN; ${MIGRATIONS.slice(0, 5).join("\n")} PRAGMA user_version = 5; COMMIT;`
+		);
+		await db.run(
+			"INSERT INTO habits (id,name,schedule,start_date,created_at,updated_at) VALUES (?, 'Ler', ?, '2026-10-01',1,1)",
+			[HABIT, JSON.stringify({ type: "weekdays", days: [1] })]
+		);
+		const payload = JSON.stringify(set(1, id(1)));
+		await db.run(
+			"INSERT INTO outbox (mutation_id,type,habit_id,payload,created_at) VALUES (?, 'completion.set', ?, ?, 10)",
+			[id(101), HABIT, payload]
+		);
+		await db.run("INSERT INTO meta (key,value) VALUES ('cursor','before')");
+		await migrate(db);
+		expect(await db.first("SELECT id, lifecycle FROM habits")).toEqual({
+			id: HABIT,
+			lifecycle: null,
+		});
+		expect(await db.first("SELECT payload FROM outbox")).toEqual({ payload });
+		expect(await db.first("SELECT value FROM meta WHERE key='cursor'")).toEqual(
+			{ value: "before" }
+		);
+		await db.close();
+	});
 	it("bring an empty database to the latest version, once", async () => {
 		const db = openNodeDatabase();
 		expect(await migrate(db)).toBe(MIGRATIONS.length);
@@ -298,7 +324,7 @@ describe("local migration 5 and Phase 3 store methods", () => {
 		...overrides,
 	});
 
-	it("migrates v4 -> v5 preserving existing pending outbox and mirror records", async () => {
+	it("migrates v4 to current preserving existing pending outbox and mirror records", async () => {
 		const db = openNodeDatabase();
 		await db.exec(
 			`BEGIN; ${MIGRATIONS[0]} ${MIGRATIONS[1]} ${MIGRATIONS[2]} ${MIGRATIONS[3]} PRAGMA user_version = 4; COMMIT;`
@@ -312,11 +338,11 @@ describe("local migration 5 and Phase 3 store methods", () => {
 			[id(101), HABIT, JSON.stringify(set(1, id(1)))]
 		);
 
-		expect(await migrate(db)).toBe(5);
+		expect(await migrate(db)).toBe(MIGRATIONS.length);
 		const version = await db.first<{ user_version: number }>(
 			"PRAGMA user_version"
 		);
-		expect(version?.user_version).toBe(5);
+		expect(version?.user_version).toBe(MIGRATIONS.length);
 		expect(
 			await db.first<{ n: number }>(
 				"SELECT COUNT(*) AS n FROM desktop_organization"

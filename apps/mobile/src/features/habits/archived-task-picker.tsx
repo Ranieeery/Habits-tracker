@@ -89,7 +89,11 @@ export function ArchivedTaskPicker({
 					{filtered.map((task, index) => {
 						const { habit } = task;
 						const dateText = formatDayMonthYear(archivedTaskDate(task));
-						const status = habit.archived_at !== null ? "Arquivada" : "Passada";
+						const status = habit.lifecycle?.cancelled
+							? "Cancelada"
+							: habit.archived_at !== null
+								? "Arquivada"
+								: "Passada";
 						return (
 							<PressableScale
 								key={habit.id}

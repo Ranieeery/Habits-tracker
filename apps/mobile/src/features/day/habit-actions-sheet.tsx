@@ -11,6 +11,7 @@ import {
 	DISCARD_CHANGES,
 	type HabitActionId,
 	habitActions,
+	classificationMenuState,
 	habitClassification,
 	RESCHEDULE_UNDONE_TOAST,
 	type RescheduleAvailability,
@@ -230,25 +231,42 @@ export function HabitActionsSheet({
 					if (!archived) {
 						toast(
 							"info",
-							undo ? "Alteração desfeita" : UNARCHIVED_TOAST,
+							undo
+								? "Alteração desfeita"
+								: habitClassification(target) === "task"
+									? "Tarefa reaberta"
+									: UNARCHIVED_TOAST,
 							target.name
 						);
 						return;
 					}
-					toast("info", ARCHIVED_TOAST, `${target.name}. ${ARCHIVE_NOTICE}`, {
-						action: {
-							label: "Desfazer",
-							onPress: () => setArchived(target, false, true),
-						},
-					});
+					toast(
+						"info",
+						habitClassification(target) === "task"
+							? "Tarefa cancelada"
+							: ARCHIVED_TOAST,
+						habitClassification(target) === "task"
+							? `${target.name}. As conclusões foram preservadas.`
+							: `${target.name}. ${ARCHIVE_NOTICE}`,
+						{
+							action: {
+								label: "Desfazer",
+								onPress: () => setArchived(target, false, true),
+							},
+						}
+					);
 				},
 				onError: (failure) => {
 					if (!isUnauthorized(failure)) {
 						toast(
 							"error",
-							archived
-								? "Não foi possível arquivar o hábito"
-								: "Não foi possível desarquivar o hábito",
+							habitClassification(target) === "task"
+								? archived
+									? "Não foi possível cancelar a tarefa"
+									: "Não foi possível reabrir a tarefa"
+								: archived
+									? "Não foi possível arquivar o hábito"
+									: "Não foi possível desarquivar o hábito",
 							errorMessage(failure)
 						);
 					}
@@ -289,6 +307,10 @@ export function HabitActionsSheet({
 				changes: {
 					name: values.name,
 					description: values.description,
+					...(values.lifecycle && {
+						lifecycle: values.lifecycle,
+						expected_lifecycle: values.expected_lifecycle,
+					}),
 					...(values.schedule && { schedule: values.schedule }),
 				},
 			},
@@ -353,6 +375,7 @@ export function HabitActionsSheet({
 		target && organization
 			? organization.classifications[target.id]
 			: undefined;
+	const menu = classificationMenuState(classification, explicitClassification);
 
 	const performUndoMerge = () => {
 		if (!target || !merge || !organization) return;
@@ -494,7 +517,7 @@ export function HabitActionsSheet({
 									color={nightColors.muted}
 								/>
 								<Text className="text-xs font-medium text-night-muted">
-									{ARCHIVED_BADGE}
+									{target.lifecycle?.cancelled ? "Cancelada" : ARCHIVED_BADGE}
 								</Text>
 							</View>
 						) : null}
@@ -541,21 +564,46 @@ export function HabitActionsSheet({
 							</PressableScale>
 						))}
 
+						{target.archived_at === null &&
+						habitClassification(target) === "routine" ? (
+							<PressableScale
+								accessibilityRole="button"
+								accessibilityLabel="Gerenciar rotina"
+								accessibilityHint="Abre opções de pausa e término"
+								className="-mx-2 min-h-14 flex-row items-center gap-4 rounded-lg px-3 py-2 active:bg-night-surface-raised"
+								onPress={() => {
+									close();
+									router.push({
+										pathname: "/habit/[id]",
+										params: { id: target.id },
+									});
+								}}
+							>
+								<MaterialCommunityIcons
+									name="calendar-edit"
+									size={22}
+									color={nightColors.muted}
+								/>
+								<View className="flex-1">
+									<Text className="text-base font-medium text-night-foreground">
+										Gerenciar rotina
+									</Text>
+									<Text className="text-sm text-night-muted">
+										Pausa, retomada e término
+									</Text>
+								</View>
+							</PressableScale>
+						) : null}
+
 						{organization ? (
 							<View className="mt-2 gap-1 border-t border-night-border pt-3">
-								<View className="flex-row items-center justify-between px-1 pb-1">
+								<View className="flex-row flex-wrap items-center justify-between gap-1 px-1 pb-1">
 									<Text className="text-xs font-semibold text-night-muted">
 										Classificação
 									</Text>
-									{classification ? (
-										<Text className="text-xs text-night-subtle">
-											{merge
-												? "Tarefa unida"
-												: classification === "task"
-													? "Tarefa"
-													: "Rotina"}
-										</Text>
-									) : null}
+									<Text className="text-xs text-night-muted">
+										{merge ? "Tarefa unida" : menu.description}
+									</Text>
 								</View>
 
 								{merge ? (
@@ -608,18 +656,12 @@ export function HabitActionsSheet({
 												Conecte-se à internet para alterar a classificação.
 											</Text>
 										) : null}
-										{(
-											[
-												{ value: "task", label: "Definir como tarefa" },
-												{ value: "routine", label: "Definir como rotina" },
-											] as const
-										).map(({ value, label }) => {
-											const isCurrent = explicitClassification === value;
+										{menu.actions.map(({ value, label }) => {
 											const disabled =
-												offline || updateClassification.isPending || isCurrent;
+												offline || updateClassification.isPending;
 											return (
 												<PressableScale
-													key={value}
+													key={value ?? "auto"}
 													accessibilityRole="button"
 													accessibilityLabel={label}
 													accessibilityState={{ disabled }}
@@ -629,17 +671,17 @@ export function HabitActionsSheet({
 												>
 													<MaterialCommunityIcons
 														name={
-															value === "task"
-																? "checkbox-marked-circle-outline"
-																: "repeat"
+															value === null
+																? "undo"
+																: value === classification
+																	? "pin-outline"
+																	: value === "task"
+																		? "checkbox-marked-circle-outline"
+																		: "repeat"
 														}
 														size={22}
 														color={
-															isCurrent
-																? nightColors.accent.text
-																: offline
-																	? nightColors.subtle
-																	: nightColors.muted
+															disabled ? nightColors.subtle : nightColors.muted
 														}
 													/>
 													<View className="flex-1">
@@ -648,40 +690,10 @@ export function HabitActionsSheet({
 														>
 															{label}
 														</Text>
-														{isCurrent ? (
-															<Text className="text-sm text-night-muted">
-																Classificação atual
-															</Text>
-														) : null}
 													</View>
 												</PressableScale>
 											);
 										})}
-										{explicitClassification !== undefined ? (
-											<PressableScale
-												accessibilityRole="button"
-												accessibilityLabel="Usar classificação automática"
-												accessibilityState={{
-													disabled: offline || updateClassification.isPending,
-												}}
-												disabled={offline || updateClassification.isPending}
-												onPress={() => classify(target, null)}
-												className={`-mx-2 min-h-14 flex-row items-center gap-4 rounded-lg px-3 py-2 ${offline || updateClassification.isPending ? "" : "active:bg-night-surface-raised"}`}
-											>
-												<MaterialCommunityIcons
-													name="undo"
-													size={22}
-													color={
-														offline ? nightColors.subtle : nightColors.muted
-													}
-												/>
-												<Text
-													className={`flex-1 text-base font-medium ${offline ? "text-night-subtle" : "text-night-foreground"}`}
-												>
-													Usar classificação automática
-												</Text>
-											</PressableScale>
-										) : null}
 									</>
 								)}
 							</View>

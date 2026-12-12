@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { resolveRoutineEnd, isValidLifecycle } from "./lifecycle.ts";
 import { eachDay } from "./dates.ts";
 import {
+	countOn,
 	isHabitPossibleOn,
 	matchesSchedule,
+	nextOccurrence,
+	occurrencesBetween,
 	type SchedulableHabit,
 } from "./schedule.ts";
 import { NO_RESCHEDULES } from "./reschedule-index.ts";
@@ -20,6 +24,88 @@ function habit(overrides: Partial<SchedulableHabit> = {}): SchedulableHabit {
 		...overrides,
 	};
 }
+
+describe("routine end", () => {
+	it("counts the first day and crosses calendar boundaries", () => {
+		expect(resolveRoutineEnd("2026-12-10", { days: 7 })).toBe("2026-12-16");
+		expect(resolveRoutineEnd("2026-12-31", { days: 2 })).toBe("2027-01-01");
+		expect(resolveRoutineEnd("2028-02-28", { days: 2 })).toBe("2028-02-29");
+		expect(resolveRoutineEnd("9999-12-31", { days: 1 })).toBe("9999-12-31");
+	});
+
+	it("rejects invalid dates, reversed periods and invalid durations", () => {
+		expect(() => resolveRoutineEnd("2026-02-29", null)).toThrow(RangeError);
+		for (const end of ["2025-12-31", "2026-02-29"]) {
+			expect(() => resolveRoutineEnd("2026-01-01", end)).toThrow(RangeError);
+		}
+		for (const days of [-1, 0, 1.5, NaN, Infinity, 2]) {
+			expect(() => resolveRoutineEnd("9999-12-31", { days })).toThrow(
+				RangeError
+			);
+		}
+	});
+
+	it("allows a single day and preserves completions after a shortened period", () => {
+		const routine = habit({
+			lifecycle: {
+				end_date: resolveRoutineEnd("2026-01-01", "2026-01-01"),
+				pauses: [],
+			},
+		});
+		expect(isHabitPossibleOn(routine, "2026-01-01", sp)).toBe(true);
+		expect(nextOccurrence(routine, "2026-01-02", sp)).toBeNull();
+		expect(countOn(routine, "2026-01-02", false, sp)).toEqual({
+			counted: false,
+			done: false,
+		});
+		expect(countOn(routine, "2026-01-02", true, sp)).toEqual({
+			counted: true,
+			done: true,
+		});
+	});
+
+	it("limits scheduled days without forcing an occurrence on the last day", () => {
+		const routine = habit({
+			schedule: { type: "weekdays", days: [1, 3] },
+			lifecycle: {
+				end_date: resolveRoutineEnd("2026-01-01", { days: 8 }),
+				pauses: [],
+			},
+		});
+		expect(occurrencesBetween(routine, "2026-01-01", "2026-01-31", sp)).toEqual(
+			["2026-01-05", "2026-01-07"]
+		);
+		expect(nextOccurrence(routine, "2026-01-08", sp)).toBeNull();
+	});
+
+	it("keeps the earlier archive cutoff and leaves open periods unchanged", () => {
+		const open = habit({
+			lifecycle: {
+				end_date: resolveRoutineEnd("2026-01-01", null),
+				pauses: [],
+			},
+		});
+		expect(nextOccurrence(open, "2030-01-01", sp)).toBe("2030-01-01");
+		const archived = habit({
+			lifecycle: { end_date: "2026-01-31", pauses: [] },
+			archived_at: Date.UTC(2026, 0, 10, 1),
+		});
+		expect(nextOccurrence(archived, "2026-01-10", sp)).toBeNull();
+	});
+
+	it("keeps the original date for single-date and deadline tasks", () => {
+		const date = "2026-01-10";
+		const lifecycle = { end_date: "2026-01-05", pauses: [] };
+		const once = habit({ schedule: { type: "once", date } });
+		const deadline = habit({
+			schedule: { type: "deadline", due_date: date },
+		});
+		expect(isValidLifecycle({ ...once, lifecycle })).toBe(false);
+		expect(isValidLifecycle({ ...deadline, lifecycle })).toBe(false);
+		expect(nextOccurrence(once, "2026-01-01", sp)).toBe(date);
+		expect(nextOccurrence(deadline, "2026-01-01", sp)).toBe(date);
+	});
+});
 
 describe("matchesSchedule", () => {
 	it("matches the chosen weekdays only", () => {

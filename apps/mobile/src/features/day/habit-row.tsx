@@ -177,7 +177,8 @@ export const HabitRow = memo(function HabitRow({
 						due?.spoken,
 						moved?.spoken,
 						doneOn?.spoken,
-						archived && "arquivado",
+						archived &&
+							(habit.lifecycle?.cancelled ? "cancelada" : "arquivado"),
 						mergedHistory && "histórico unificado, desfaça a união para editar",
 						syncState === "pending" && "pendente de sincronização",
 						syncState === "failed" && "falha ao sincronizar",
@@ -288,7 +289,7 @@ export const HabitRow = memo(function HabitRow({
 									color={nightColors.muted}
 								/>
 								<Text className="text-xs font-medium text-night-muted">
-									{ARCHIVED_BADGE}
+									{habit.lifecycle?.cancelled ? "Cancelada" : ARCHIVED_BADGE}
 								</Text>
 							</View>
 						) : null}

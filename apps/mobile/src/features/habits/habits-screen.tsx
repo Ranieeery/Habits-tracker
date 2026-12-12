@@ -1,6 +1,10 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { type Habit, isSupportedSchedule } from "@habits/contracts";
-import { habitClassification, isDeadlineSettled } from "@habits/core";
+import {
+	habitClassification,
+	isDeadlineSettled,
+	routineStatus,
+} from "@habits/core";
 import { nightColors } from "@habits/design-tokens";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -22,6 +26,7 @@ import { useHideSplashWhen } from "@/ui/splash.ts";
 import { EmptyState, QueryState } from "@/ui/states.tsx";
 import { useToast, useToastAnchor } from "@/ui/toast.tsx";
 import { HabitCard } from "./habit-card.tsx";
+import { PauseSheet } from "./pause-sheet.tsx";
 import { TaskMergeSheet } from "./task-merge-sheet.tsx";
 
 /** A single-date habit whose date has passed (kept, not archived). */
@@ -68,6 +73,7 @@ export function HabitsScreen() {
 	const [showArchived, setShowArchived] = useState(false);
 	const [reordering, setReordering] = useState(false);
 	const [merging, setMerging] = useState(false);
+	const [vacation, setVacation] = useState<Habit[] | null>(null);
 
 	const { move } = useReorderHabit((error) => {
 		if (!isUnauthorized(error)) {
@@ -113,6 +119,7 @@ export function HabitsScreen() {
 		const live = all.filter((habit) => habit.archived_at === null);
 		const firstsMap = firsts.data ?? {};
 		const isPast = (habit: Habit) =>
+			routineStatus(habit, today) === "ended" ||
 			isPastOnce(habit, today) ||
 			isDeadlineSettled(habit, firstsMap[habit.id], today);
 		const activeItems = live.filter((habit) => !isPast(habit));
@@ -195,7 +202,7 @@ export function HabitsScreen() {
 							<Pressable
 								accessibilityRole="button"
 								accessibilityState={{ expanded: showPast }}
-								accessibilityHint="Mostra ou esconde as datas únicas que já passaram"
+								accessibilityHint="Mostra ou esconde rotinas encerradas e tarefas passadas"
 								onPress={() => setShowPast((isOpen) => !isOpen)}
 								className="min-h-touch flex-row items-center justify-between rounded-xl border border-night-border px-4 active:bg-night-surface-raised"
 							>
@@ -284,6 +291,10 @@ export function HabitsScreen() {
 		]
 	);
 
+	const pausable = useMemo(
+		() => active.filter((h) => routineStatus(h, today) === "active"),
+		[active, today]
+	);
 	const header = (
 		<View className="gap-5 pb-3">
 			<TabHeader
@@ -313,6 +324,15 @@ export function HabitsScreen() {
 			{habits.data !== undefined && list.length > 0 ? (
 				<View className="gap-2">
 					<View className="flex-row flex-wrap items-center justify-between gap-2">
+						{pausable.length && !reordering ? (
+							<Button
+								variant="secondary"
+								icon="palm-tree"
+								label="Modo férias"
+								accessibilityHint="Pausa uma ou mais rotinas a partir de hoje"
+								onPress={() => setVacation(pausable)}
+							/>
+						) : null}
 						{organization ? (
 							<Button
 								variant="outline"
@@ -402,6 +422,14 @@ export function HabitsScreen() {
 			</View>
 
 			<TaskMergeSheet visible={merging} onClose={() => setMerging(false)} />
+			{vacation ? (
+				<PauseSheet
+					vacation
+					habits={vacation}
+					onClose={() => setVacation(null)}
+					onSaved={() => setVacation(null)}
+				/>
+			) : null}
 		</SafeAreaView>
 	);
 }

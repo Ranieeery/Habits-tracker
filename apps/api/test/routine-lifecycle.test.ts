@@ -1,0 +1,305 @@
+import {
+	DayResponse,
+	HabitResponse,
+	SummaryResponse,
+	SyncPullResponse,
+	SyncPushResponse,
+} from "@habits/contracts";
+import { env } from "cloudflare:workers";
+import { beforeEach, expect, it } from "vitest";
+import { uuidV7 } from "../src/lib/ids.ts";
+import {
+	findProcessedMutations,
+	loadSyncRecords,
+	writeSyncChanges,
+} from "../src/repos/sync.ts";
+import { createUser, db, json, makeApi, resetDb } from "./helpers.ts";
+
+const today = "2026-10-09";
+const now = today + "T15:00:00Z";
+const id = () => uuidV7(Date.parse(now));
+const daily = {
+	name: "Ler",
+	schedule: { type: "weekdays", days: [0, 1, 2, 3, 4, 5, 6] },
+	start_date: today,
+};
+const lifecycle = {
+	end_date: "2026-10-12",
+	pauses: [{ start_date: "2026-10-10", resume_date: "2026-10-12" }],
+};
+
+beforeEach(resetDb);
+
+async function setup() {
+	const api = makeApi(now);
+	const owner = await createUser(api, "owner@example.com");
+	const request = (path: string, method = "GET", body?: unknown) =>
+		api.request(
+			"/v1/" + path,
+			json(body, {
+				method,
+				headers: { ...owner.auth(), "X-Habits-Schedule-Version": "3" },
+			})
+		);
+	const post = (fields: Record<string, unknown>) =>
+		request("habits", "POST", { ...daily, ...fields });
+	const create = async (fields: Record<string, unknown>) => {
+		const response = await post(fields);
+		expect(response.status).toBe(201);
+		return HabitResponse.parse(await response.json()).habit;
+	};
+	const patch = (habitId: string, changes: unknown) =>
+		request("habits/" + habitId, "PATCH", changes);
+	const pull = async (cursor?: string) =>
+		SyncPullResponse.parse(
+			await (
+				await request("sync/pull" + (cursor ? "?cursor=" + cursor : ""))
+			).json()
+		);
+	const push = async (mutations: unknown[]) => {
+		const response = await request("sync/push", "POST", {
+			protocol: 1,
+			mutations,
+		});
+		expect(response.status).toBe(200);
+		return SyncPushResponse.parse(await response.json()).results;
+	};
+	const day = async (date: string) =>
+		DayResponse.parse(await (await request("day?date=" + date)).json());
+	return { api, owner, request, post, create, patch, pull, push, day };
+}
+
+it("accepts legacy inserts, advances the sync cursor for lifecycle-only writes and preserves pauses on older edits", async () => {
+	const { owner, pull, patch } = await setup();
+	const habitId = id();
+	await env.DB.prepare(
+		"INSERT INTO habits (id, user_id, name, schedule, start_date, created_at, updated_at) VALUES (?, ?, 'Ler', ?, ?, ?, ?)"
+	)
+		.bind(
+			habitId,
+			owner.id,
+			JSON.stringify(daily.schedule),
+			today,
+			Date.parse(now),
+			Date.parse(now)
+		)
+		.run();
+	const before = await pull();
+	expect(before.changes.habits).toHaveLength(1);
+	expect(before.changes.habits[0]).not.toHaveProperty("lifecycle");
+	expect(
+		(await patch(habitId, { lifecycle, expected_lifecycle: null })).status
+	).toBe(200);
+	const after = await pull(before.cursor);
+	expect(after.changes.habits[0]).toMatchObject({ id: habitId, lifecycle });
+	const rename = await patch(habitId, { name: "Ler mais" });
+	expect(HabitResponse.parse(await rename.json()).habit).toMatchObject({
+		name: "Ler mais",
+		lifecycle,
+	});
+	expect(
+		(
+			await patch(habitId, {
+				lifecycle: { end_date: null, pauses: [] },
+				expected_lifecycle: null,
+			})
+		).status
+	).toBe(409);
+	expect((await pull(after.cursor)).changes.habits[0]?.lifecycle).toEqual(
+		lifecycle
+	);
+});
+
+it("excludes pauses and days after the end from the day and year without losing a completion", async () => {
+	const { api, create, day, request } = await setup();
+	const habit = await create({ lifecycle });
+	expect(habit.lifecycle).toEqual(lifecycle);
+	expect(
+		(
+			await request("habits/" + habit.id + "/completions/" + today, "PUT", {
+				completed: true,
+			})
+		).status
+	).toBe(200);
+	api.setNow("2026-10-13T15:00:00Z");
+	expect((await day("2026-10-10")).possible_habits).toEqual([]);
+	expect((await day("2026-10-12")).possible_habits).toEqual([habit]);
+	expect((await day("2026-10-13")).possible_habits).toEqual([]);
+	const summary = SummaryResponse.parse(
+		await (await request("summary?year=2026")).json()
+	);
+	expect(summary.days.filter((day) => day.possible)).toEqual([
+		{ date: today, possible: 1, completed: 1 },
+		{ date: "2026-10-12", possible: 1, completed: 0 },
+	]);
+});
+
+it("rejects invalid periods, including changing a bounded routine to a task without clearing the period", async () => {
+	const { create, post, patch, pull } = await setup();
+	const invalid = { end_date: "2026-10-08", pauses: [] };
+	expect((await post({ lifecycle: invalid })).status).toBe(422);
+	const once = { type: "once", date: today };
+	const deadline = { type: "deadline", due_date: today };
+	for (const schedule of [once, deadline]) {
+		expect((await post({ schedule, lifecycle })).status).toBe(422);
+	}
+	const habit = await create({ lifecycle });
+	expect((await patch(habit.id, { lifecycle: invalid })).status).toBe(422);
+	expect((await patch(habit.id, { schedule: once })).status).toBe(422);
+	expect((await pull()).changes.habits).toEqual([habit]);
+	expect(
+		(
+			await patch(habit.id, {
+				schedule: once,
+				lifecycle: { end_date: null, pauses: [] },
+			})
+		).status
+	).toBe(200);
+});
+
+it("applies offline edits per field and rejects stale or invalid mutations independently", async () => {
+	const { pull, push } = await setup();
+	const habit_id = id();
+	const created_at = Date.parse(now);
+	const creation = {
+		...daily,
+		type: "lifecycle.create",
+		id: habit_id,
+		mutation_id: id(),
+		created_at,
+		lifecycle,
+	};
+	expect((await push([creation]))[0]?.status).toBe("applied");
+	const { cursor, changes } = await pull();
+	expect(changes.habits[0]?.lifecycle).toEqual(lifecycle);
+	const update = (changes: object) => ({
+		type: "lifecycle" in changes ? "lifecycle.update" : "habit.update",
+		mutation_id: id(),
+		habit_id,
+		created_at,
+		changes,
+	});
+	const extended = { ...lifecycle, end_date: "2026-10-30" };
+	const change = update({ lifecycle: extended, expected_lifecycle: lifecycle });
+	const results = await push([
+		change,
+		update({
+			lifecycle: { end_date: null, pauses: [] },
+			expected_lifecycle: lifecycle,
+		}),
+		update({
+			lifecycle: { end_date: "2026-10-08", pauses: [] },
+			expected_lifecycle: extended,
+		}),
+		update({ description: "Treino" }),
+	]);
+	expect(results.map((result) => result.status)).toEqual([
+		"applied",
+		"rejected",
+		"rejected",
+		"applied",
+	]);
+	expect(results[1]?.error?.code).toBe("conflict");
+	expect((await push([change]))[0]?.status).toBe("duplicate");
+	expect((await pull(cursor)).changes.habits[0]).toMatchObject({
+		id: habit_id,
+		lifecycle: extended,
+		description: "Treino",
+	});
+});
+
+it("rolls back the sync batch and receipt if a competing update wins after validation", async () => {
+	const { owner, create, patch, pull } = await setup();
+	const habit = await create({});
+	const { habitVersions } = await loadSyncRecords(db, owner.id, [habit.id], {
+		from: today,
+		to: today,
+	});
+	const mutation_id = id();
+	const competing = { end_date: "2026-11-15", pauses: [] };
+	expect((await patch(habit.id, { lifecycle: competing })).status).toBe(200);
+	await expect(
+		writeSyncChanges(
+			db,
+			owner.id,
+			{
+				newHabits: [],
+				habitUpdates: [
+					{
+						habit: { ...habit, lifecycle },
+						changes: { lifecycle },
+						version: habitVersions.get(habit.id)!,
+					},
+				],
+				completions: [],
+				processed: [{ mutation_id, canonical_id: habit.id }],
+			},
+			Date.parse(now)
+		)
+	).rejects.toThrow();
+	expect((await findProcessedMutations(db, owner.id, [mutation_id])).size).toBe(
+		0
+	);
+	expect((await pull()).changes.habits[0]?.lifecycle).toEqual(competing);
+});
+
+it("reopens a cancelled task with the same identity and deadline", async () => {
+	const { create, patch, day } = await setup();
+	const schedule = { type: "deadline", due_date: "2026-10-12" };
+	const task = await create({ schedule });
+	expect((await patch(task.id, { archived: true })).status).toBe(200);
+	expect((await day(today)).deadline ?? []).toEqual([]);
+	const reopened = HabitResponse.parse(
+		await (await patch(task.id, { archived: false })).json()
+	);
+	expect(reopened.habit).toMatchObject({
+		id: task.id,
+		archived_at: null,
+		schedule,
+	});
+	expect((await day(today)).deadline?.map((entry) => entry.habit.id)).toEqual([
+		task.id,
+	]);
+});
+
+it("drops a cancelled one-off from today immediately and restores it on reopen", async () => {
+	const { create, patch, day } = await setup();
+	const task = await create({ schedule: { type: "once", date: today } });
+	expect((await patch(task.id, { archived: true })).status).toBe(200);
+	expect((await day(today)).possible_habits).toEqual([]);
+	expect((await patch(task.id, { archived: false })).status).toBe(200);
+	expect((await day(today)).possible_habits).toEqual([
+		{ ...task, lifecycle: { end_date: null, pauses: [] } },
+	]);
+});
+
+it("preserves cancellations over sync without treating legacy archives as cancellations", async () => {
+	const { create, push, pull, day, owner } = await setup();
+	const task = await create({ schedule: { type: "once", date: today } });
+	const update = (archived: boolean) => ({
+		type: "habit.update",
+		mutation_id: id(),
+		habit_id: task.id,
+		created_at: Date.parse(now),
+		changes: { archived },
+	});
+	expect((await push([update(true)]))[0]?.status).toBe("applied");
+	const after = await pull();
+	expect(after.changes.habits[0]?.lifecycle?.cancelled).toBe(true);
+	expect((await day(today)).possible_habits).toEqual([]);
+	expect((await push([update(false)]))[0]?.status).toBe("applied");
+	const [reopened] = (await pull(after.cursor)).changes.habits;
+	expect(reopened).toMatchObject({ id: task.id, archived_at: null });
+	expect(reopened?.lifecycle?.cancelled).toBeUndefined();
+	expect((await day(today)).possible_habits).toEqual([reopened]);
+
+	// Legacy rows kept the archive date as an obligation. Preserve this on upgrade.
+	await env.DB.prepare(
+		"UPDATE habits SET archived_at = ?, lifecycle = NULL WHERE user_id = ? AND id = ?"
+	)
+		.bind(Date.parse(now), owner.id, task.id)
+		.run();
+	expect((await day(today)).possible_habits.map((habit) => habit.id)).toEqual([
+		task.id,
+	]);
+});

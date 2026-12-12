@@ -85,6 +85,13 @@
       "when": 1796465761026,
       "tag": "0011_desktop_task_merges",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797044922872,
+      "tag": "0012_routine_lifecycle",
+      "breakpoints": true
     }
   ]
 }

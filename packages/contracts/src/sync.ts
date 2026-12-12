@@ -5,6 +5,7 @@ import {
 	Habit,
 	HabitDescription,
 	HabitName,
+	RoutineLifecycle,
 	SortKey,
 	UpdateHabitRequest,
 } from "./habit.ts";
@@ -39,12 +40,20 @@ export const HabitCreateMutation = z.object({
 	name: HabitName,
 	/** Optional (2.12.0): absent = empty. */
 	description: HabitDescription.optional(),
+	lifecycle: z.never().optional(),
 	schedule: Schedule,
 	start_date: CalendarDate,
 	/** Optional (2.4.0): absent = after the user's last habit. */
 	sort_key: SortKey.optional(),
 });
 export type HabitCreateMutation = z.infer<typeof HabitCreateMutation>;
+
+// A v1 server predating routine periods rejects these discriminants instead
+// of stripping unknown fields and acknowledging a different write.
+export const LifecycleCreateMutation = HabitCreateMutation.extend({
+	type: z.literal("lifecycle.create"),
+	lifecycle: RoutineLifecycle,
+});
 
 /**
  * Changes some fields of a habit, like `PATCH /v1/habits/{habit_id}`. Only the
@@ -55,9 +64,20 @@ export const HabitUpdateMutation = z.object({
 	...MutationBase,
 	type: z.literal("habit.update"),
 	habit_id: Uuid,
-	changes: UpdateHabitRequest,
+	changes: UpdateHabitRequest.extend({
+		lifecycle: z.never().optional(),
+		expected_lifecycle: z.never().optional(),
+	}),
 });
 export type HabitUpdateMutation = z.infer<typeof HabitUpdateMutation>;
+
+export const LifecycleUpdateMutation = HabitUpdateMutation.extend({
+	type: z.literal("lifecycle.update"),
+	changes: UpdateHabitRequest.extend({
+		lifecycle: RoutineLifecycle,
+		expected_lifecycle: RoutineLifecycle.nullable(),
+	}),
+});
 
 /**
  * Deletes an archived habit (2.11.0), like `DELETE /v1/habits/{habit_id}`:
@@ -139,6 +159,8 @@ export type RescheduleUndoMutation = z.infer<typeof RescheduleUndoMutation>;
 export const Mutation = z.discriminatedUnion("type", [
 	HabitCreateMutation,
 	HabitUpdateMutation,
+	LifecycleCreateMutation,
+	LifecycleUpdateMutation,
 	HabitDeleteMutation,
 	HabitRestoreMutation,
 	CompletionSetMutation,

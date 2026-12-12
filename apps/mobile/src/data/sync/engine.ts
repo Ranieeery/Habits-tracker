@@ -21,12 +21,13 @@ import type { LocalStore } from "../local/store.ts";
 import { classifyFailure, type SyncTransport } from "./transport.ts";
 
 /**
- * What the local mirror holds (2.16.0: 2, with postponed occurrences). A
+ * What the local mirror holds (2: postponed occurrences, 3: routine periods). A
  * mirror pulled by an older build is pulled again once, keeping the outbox.
  */
-export const MIRROR_VERSION = 2;
+export const MIRROR_VERSION = 3;
 
-export const PUSH_BATCH_SIZE = 50;
+// Leave room for guarded writes when pausing many routines together.
+export const PUSH_BATCH_SIZE = 20;
 export const PULL_PAGE_SIZE = 200;
 export const BACKOFF_BASE_MS = 5_000;
 export const BACKOFF_MAX_MS = 15 * 60_000;
@@ -137,7 +138,8 @@ export function linkDependents(
 	const failedCreates = new Map<string, string>();
 	for (const { mutation } of batch) {
 		if (
-			mutation.type === "habit.create" &&
+			(mutation.type === "habit.create" ||
+				mutation.type === "lifecycle.create") &&
 			rejected.has(mutation.mutation_id)
 		) {
 			failedCreates.set(mutation.id, mutation.mutation_id);
@@ -306,23 +308,16 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 			}
 			await store.setMeta("schedule_version", String(SCHEDULE_VERSION));
 		}
-		// 2.16.0: postponements the server had before this build are behind
-		// the cursor of a mirror pulled without them: pull everything once.
+		// A previous build may have advanced its cursor without storing
+		// lifecycle data. Keep the offline mirror until a full pull succeeds.
 		const mirrorWith = Number((await store.getMeta("mirror_version")) ?? 1);
-		if (mirrorWith < MIRROR_VERSION) {
-			if (storedCursor !== null) {
-				await store.resetMirror();
-				storedCursor = null;
-				changed = true;
-			}
-			await store.setMeta("mirror_version", String(MIRROR_VERSION));
-		}
 
 		const localOrg = await store.getDesktopOrganization();
 		const orgSynced = (await store.getMeta("org_synced")) === "1";
 		const prevRecurringOverdueFrom = await store.getRecurringOverdueFrom();
 		let fetchedOrg: DesktopOrganization | undefined;
-		let shouldResetMirror = false;
+		let shouldResetMirror =
+			mirrorWith < MIRROR_VERSION && storedCursor !== null;
 
 		for (let attempt = 0; attempt < 3; attempt++) {
 			let cursor = shouldResetMirror ? null : storedCursor;
@@ -415,7 +410,15 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 				...(shouldResetMirror && { reset: true }),
 			});
 
-			if (recordCount > 0 || orgChanged || recurringChanged) changed = true;
+			if (mirrorWith < MIRROR_VERSION)
+				await store.setMeta("mirror_version", String(MIRROR_VERSION));
+			if (
+				shouldResetMirror ||
+				recordCount > 0 ||
+				orgChanged ||
+				recurringChanged
+			)
+				changed = true;
 			return changed;
 		}
 		return changed;

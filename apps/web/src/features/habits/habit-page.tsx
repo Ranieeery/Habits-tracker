@@ -1,5 +1,5 @@
 import { isSupportedSchedule } from "@habits/contracts";
-import { hasDescription, parseDescription } from "@habits/core";
+import { hasDescription, parseDescription, periodLabel } from "@habits/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
@@ -38,6 +38,7 @@ export function HabitPage({ habitId }: { habitId: string }) {
 	const [editing, setEditing] = useState(false);
 	const descriptionTitle = useId();
 	const habit = habits.data?.find((item) => item.id === habitId);
+	const period = habit && periodLabel(habit, today);
 
 	return (
 		<section className="mx-auto flex w-full max-w-2xl flex-col gap-6">
@@ -75,6 +76,9 @@ export function HabitPage({ habitId }: { habitId: string }) {
 						/>
 						<div className="flex items-start justify-between gap-3">
 							<div className="flex min-w-0 flex-col gap-3">
+								{period && (
+									<span className="text-sm text-night-muted">{period}</span>
+								)}
 								<p className="flex items-center gap-2 text-sm text-night-muted">
 									Hábito
 									{habit.archived_at !== null && (

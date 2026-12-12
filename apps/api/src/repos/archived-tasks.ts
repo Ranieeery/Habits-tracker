@@ -61,7 +61,19 @@ export async function listArchivedTasks(
 					${habits.archived_at} IS NOT NULL
 					OR (
 						json_extract(${habits.schedule}, '$.type') = 'once'
-						AND json_extract(${habits.schedule}, '$.date') < ${today}
+						AND (
+							json_extract(${habits.schedule}, '$.date') < ${today}
+							OR (
+								json_extract(${habits.schedule}, '$.date') = ${today}
+								AND EXISTS (
+									SELECT 1 FROM completions AS c
+									WHERE c.user_id = ${habits.user_id}
+										AND c.habit_id = ${habits.id}
+										AND c.deleted_at IS NULL
+										AND c.date = ${today}
+								)
+							)
+						)
 					)
 					OR (
 						json_extract(${habits.schedule}, '$.type') = 'deadline'
@@ -280,7 +292,19 @@ export async function reuseArchivedTask(
 					archived_at IS NOT NULL
 					OR (
 						json_extract(schedule, '$.type') = 'once'
-						AND json_extract(schedule, '$.date') < ?12
+						AND (
+							json_extract(schedule, '$.date') < ?12
+							OR (
+								json_extract(schedule, '$.date') = ?12
+								AND EXISTS (
+									SELECT 1 FROM completions AS c
+									WHERE c.user_id = ?2
+										AND c.habit_id = habits.id
+										AND c.deleted_at IS NULL
+										AND c.date = ?12
+								)
+							)
+						)
 					)
 					OR (
 						json_extract(schedule, '$.type') = 'deadline'

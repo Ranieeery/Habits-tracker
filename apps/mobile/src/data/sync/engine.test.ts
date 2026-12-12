@@ -111,6 +111,127 @@ function serverHabit(server: FakeServer, name = "Ler"): string {
 }
 
 describe("sync engine", () => {
+	it("sends cancellation and reopening as lifecycle changes on the same task", async () => {
+		const { engine, repository, server } = await setup();
+		await engine.sync("launch");
+		engine.setOnline(false);
+		const task = await repository.createHabit({
+			name: "Renovar",
+			schedule: { type: "once", date: TODAY },
+			start_date: TODAY,
+		});
+		await repository.updateHabit(task.id, { archived: true });
+		engine.setOnline(true);
+		await engine.sync("manual");
+		expect(server.state.habits.get(task.id)?.lifecycle?.cancelled).toBe(true);
+		await repository.updateHabit(task.id, { archived: false });
+		await engine.sync("manual");
+		expect(server.calls.push.flat().map((m) => m.type)).toEqual([
+			"habit.create",
+			"lifecycle.update",
+			"lifecycle.update",
+		]);
+		expect(server.state.habits.get(task.id)?.archived_at).toBeNull();
+		expect(
+			(await repository.getDay(TODAY)).possible_habits.map((h) => h.id)
+		).toEqual([task.id]);
+	});
+	it("retains a lifecycle write rejected by an older API and can retry after upgrade", async () => {
+		const { server, repository, store, engine } = await setup();
+		const id = serverHabit(server);
+		await engine.sync("launch");
+		engine.setOnline(false);
+		const lifecycle = { end_date: "2026-10-14", pauses: [] };
+		await repository.updateHabit(id, { lifecycle });
+		const push = server.push.bind(server);
+		server.push = async (mutations) =>
+			mutations.map((mutation) => ({
+				mutation_id: mutation.mutation_id,
+				status: "rejected" as const,
+				error: { code: "validation_error", message: "Invalid mutation" },
+			}));
+		engine.setOnline(true);
+		await engine.sync("manual");
+		const failed = await store.readOutbox();
+		expect(failed).toMatchObject([
+			{
+				state: "failed",
+				mutation: {
+					type: "lifecycle.update",
+					changes: { lifecycle, expected_lifecycle: null },
+				},
+			},
+		]);
+		expect(server.state.habits.get(id)?.lifecycle).toBeUndefined();
+		server.push = push;
+		await engine.retry(failed.map((item) => item.mutation.mutation_id));
+		await engine.sync("manual");
+		expect(server.state.habits.get(id)?.lifecycle).toEqual(lifecycle);
+		expect(await store.readOutbox()).toEqual([]);
+	});
+	it("round-trips a bounded routine and a vacation through offline replay and the SQLite mirror", async () => {
+		const { engine, repository, server, store } = await setup();
+		await engine.sync("launch");
+		engine.setOnline(false);
+		const lifecycle = { end_date: "2026-10-12", pauses: [] };
+		const routine = await repository.createHabit({
+			name: "Estudar",
+			schedule: EVERY_DAY,
+			start_date: TODAY,
+			lifecycle,
+		});
+		const vacation = {
+			...lifecycle,
+			pauses: [{ start_date: TODAY, resume_date: "2026-10-11" }],
+		};
+		await repository.updateHabit(routine.id, {
+			lifecycle: vacation,
+			expected_lifecycle: lifecycle,
+		});
+		await expect(
+			repository.updateHabit(routine.id, {
+				lifecycle,
+				expected_lifecycle: null,
+			})
+		).rejects.toMatchObject({ kind: "conflict" });
+		expect((await repository.getDay(TODAY)).possible_habits).toHaveLength(0);
+		engine.setOnline(true);
+		expect(await engine.sync("manual")).toBe("synced");
+		expect(server.state.habits.get(routine.id)?.lifecycle).toEqual(vacation);
+		expect(server.calls.push.flat().map((m) => m.type)).toEqual([
+			"lifecycle.create",
+			"lifecycle.update",
+		]);
+		expect((await store.readMirror()).habits[0]?.lifecycle).toEqual(vacation);
+		expect(
+			(await repository.getDay("2026-10-11")).possible_habits
+		).toHaveLength(1);
+		expect(
+			(await repository.getDay("2026-10-12")).possible_habits
+		).toHaveLength(1);
+		expect(
+			(await repository.getDay("2026-10-13")).possible_habits
+		).toHaveLength(0);
+	});
+
+	it("keeps a v2 mirror readable on a failed upgrade pull and retries from scratch", async () => {
+		const server = createFakeServer(NOW);
+		const id = serverHabit(server);
+		const { store, engine, repository } = await setup({ server });
+		await engine.sync("launch");
+		await store.setMeta("mirror_version", "2");
+		server.failNext("pull", {
+			kind: "transient",
+			status: 503,
+			retryAfterMs: null,
+		});
+		expect(await engine.sync("manual")).toBe("failed");
+		expect(await store.getMeta("mirror_version")).toBe("2");
+		expect((await repository.listHabits()).map((h) => h.id)).toEqual([id]);
+		expect(await engine.sync("manual")).toBe("synced");
+		expect(server.calls.pull.at(-1)).toBeNull();
+		expect(await store.getMeta("mirror_version")).toBe("3");
+	});
 	it("first sync pulls everything, then works offline-first", async () => {
 		const server = createFakeServer(NOW);
 		const habitId = serverHabit(server);
@@ -841,7 +962,7 @@ describe("postponing an occurrence (2.16.0)", () => {
 		});
 		await first.engine.sync("manual");
 		expect(server.calls.pull.at(-1)).toBeNull();
-		expect((await store.getMeta("mirror_version")) ?? "").toBe("2");
+		expect((await store.getMeta("mirror_version")) ?? "").toBe("3");
 		expect(
 			(await first.repository.getDay("2026-10-14")).possible_habits.map(
 				(h) => h.id

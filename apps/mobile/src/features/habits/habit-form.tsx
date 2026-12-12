@@ -5,6 +5,7 @@ import {
 	DESCRIPTION_MAX_LENGTH,
 	HabitName,
 	type ReuseArchivedTaskRequest,
+	type RoutineLifecycle,
 	type Schedule,
 	type StoredSchedule,
 } from "@habits/contracts";
@@ -19,11 +20,14 @@ import {
 	type DraftErrors,
 	draftFromHabit,
 	emptyDraft,
+	formLifecycle,
 	formatDayMonthYear,
 	type HabitDraft,
+	initialEnd,
 	isDeadlinePast,
 	isHabitFormDirty,
 	latestDueDate,
+	type LifecycleChange,
 	MONTH_NAMES,
 	NO_RESCHEDULES,
 	normalizeHabitForm,
@@ -73,7 +77,7 @@ const CATEGORIES = [
 
 const isTask = (kind: RepeatKind) => kind === "once" || kind === "deadline";
 
-export interface HabitFormValues {
+export interface HabitFormValues extends LifecycleChange {
 	name: string;
 	/** Trimmed; empty = none (2.12.0). */
 	description: string;
@@ -89,6 +93,7 @@ export interface HabitFormValues {
 
 /** An existing habit being edited. */
 export interface HabitFormInitial {
+	lifecycle?: RoutineLifecycle;
 	/** An edited habit's id: its postponed occurrences (2.16.0). */
 	id?: string;
 	name: string;
@@ -118,7 +123,7 @@ type KeyEventWithModifiers = TextInputKeyPressEventData & {
 };
 
 type InvalidTarget = {
-	field: "name" | "description" | "schedule" | "start";
+	field: "name" | "description" | "schedule" | "start" | "end";
 	message: string;
 };
 
@@ -271,6 +276,9 @@ export function HabitForm({
 		initial ? draftFromHabit(initial, today) : emptyDraft(today)
 	);
 	const [description, setDescription] = useState(initial?.description ?? "");
+	const [originalLifecycle] = useState(initial?.lifecycle);
+	const [end, setEnd] = useState(() => initialEnd(originalLifecycle));
+	const [showEndError, setShowEndError] = useState(false);
 	const [nameError, setNameError] = useState<string>();
 	const [descriptionProblem, setDescriptionProblem] = useState<string>();
 	const [errors, setErrors] = useState<DraftErrors>({});
@@ -293,12 +301,14 @@ export function HabitForm({
 	const intervalInputRef = useRef<TextInput>(null);
 	const scheduleContainerRef = useRef<View>(null);
 	const startContainerRef = useRef<View>(null);
+	const endContainerRef = useRef<View>(null);
 	const yOffsets = useRef<{
 		name: number;
 		description: number;
 		schedule: number;
 		start: number;
-	}>({ name: 0, description: 0, schedule: 0, start: 0 });
+		end: number;
+	}>({ name: 0, description: 0, schedule: 0, start: 0, end: 0 });
 
 	useImperativeHandle(nameRef, () => internalNameRef.current as TextInput, []);
 
@@ -336,6 +346,11 @@ export function HabitForm({
 						"focus"
 					);
 				}
+			} else if (field === "end" && endContainerRef.current) {
+				AccessibilityInfo.sendAccessibilityEvent(
+					endContainerRef.current,
+					"focus"
+				);
 			} else if (field === "start" && startContainerRef.current) {
 				AccessibilityInfo.sendAccessibilityEvent(
 					startContainerRef.current,
@@ -442,8 +457,19 @@ export function HabitForm({
 	const [baseline] = useState(() =>
 		normalizeHabitForm({ name, description, draft })
 	);
+	const built = draft ? buildFromDraft(draft, { today, editing }) : null;
+	const start = built?.ok
+		? built.start_date
+		: initial?.start_date || draft?.start || today;
+	const period: { changes: LifecycleChange; error?: string } = draft
+		? formLifecycle(end, originalLifecycle, start, today, isTask(draft.kind))
+		: { changes: {} };
+	const lifecycle = period.changes.lifecycle ?? originalLifecycle;
 	const dirty =
-		source !== null || isHabitFormDirty(baseline, { name, description, draft });
+		source !== null ||
+		!!period.error ||
+		!!period.changes.lifecycle ||
+		isHabitFormDirty(baseline, { name, description, draft });
 	useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
 
 	const update = (changes: Partial<HabitDraft>) => {
@@ -469,7 +495,6 @@ export function HabitForm({
 		internalNameRef.current?.focus();
 	};
 
-	const built = draft ? buildFromDraft(draft, { today, editing }) : null;
 	// 2.13.0: a task whose due date went by keeps it (read only).
 	const lockedDue =
 		initial && isDeadlinePast(initial.schedule, today)
@@ -477,10 +502,11 @@ export function HabitForm({
 			: null;
 	const scheduleOptions = { timeZone, reschedules };
 	const preview =
-		built?.ok === true
+		built?.ok === true && !period.error
 			? previewHabit(
 					{
 						id: initial?.id,
+						lifecycle,
 						schedule: built.schedule,
 						start_date: built.start_date,
 					},
@@ -518,6 +544,7 @@ export function HabitForm({
 		setNameError(nextNameError);
 		setErrors(nextErrors);
 		setDescriptionProblem(nextDescProblem);
+		setShowEndError(true);
 
 		const firstScheduleErr =
 			nextErrors.weekdays ??
@@ -527,7 +554,12 @@ export function HabitForm({
 			nextErrors.day ??
 			nextErrors.due;
 
-		if (!parsedName.success || (built && !built.ok) || describedBad) {
+		if (
+			!parsedName.success ||
+			(built && !built.ok) ||
+			describedBad ||
+			period.error
+		) {
 			if (nextNameError) {
 				triggerInvalidFeedback({ field: "name", message: nextNameError });
 			} else if (nextDescProblem) {
@@ -548,6 +580,8 @@ export function HabitForm({
 					field: "start",
 					message: nextErrors.start,
 				});
+			} else if (period.error) {
+				triggerInvalidFeedback({ field: "end", message: period.error });
 			}
 			return;
 		}
@@ -556,6 +590,7 @@ export function HabitForm({
 		const values: HabitFormValues =
 			built?.ok === true
 				? {
+						...period.changes,
 						name: parsedName.data,
 						description: trimmed,
 						schedule: built.schedule,
@@ -993,6 +1028,65 @@ export function HabitForm({
 							</View>
 						)}
 
+						{!isTask(draft.kind) ? (
+							<View
+								ref={endContainerRef}
+								className="gap-2"
+								onLayout={(event) => {
+									yOffsets.current.end = event.nativeEvent.layout.y;
+								}}
+							>
+								<Text className="text-sm font-semibold text-night-foreground">
+									Término
+								</Text>
+								<View
+									accessibilityRole="radiogroup"
+									className="flex-row flex-wrap gap-2"
+								>
+									{(["open", "date", "duration"] as const).map((mode) => (
+										<Choice
+											key={mode}
+											role="radio"
+											label={
+												{
+													open: "Sem término",
+													date: "Em uma data",
+													duration: "Por duração",
+												}[mode]
+											}
+											selected={end.mode === mode}
+											onPress={() => {
+												setEnd({ ...end, mode });
+												setShowEndError(false);
+											}}
+										/>
+									))}
+								</View>
+								{end.mode === "date" ? (
+									<DatePicker
+										key={start}
+										label="Último dia"
+										min={start}
+										today={today}
+										value={end.date}
+										onChange={(date) => setEnd({ ...end, date })}
+									/>
+								) : end.mode === "duration" ? (
+									<TextField
+										label="Duração em dias"
+										keyboardType="number-pad"
+										maxLength={7}
+										hint={`Dias corridos, incluindo o início em ${formatDayMonthYear(start)}.`}
+										value={end.days}
+										onChangeText={(days) => setEnd({ ...end, days })}
+									/>
+								) : null}
+								<FieldError>
+									{showEndError ? period.error : undefined}
+								</FieldError>
+							</View>
+						) : null}
+
 						<View
 							accessibilityLiveRegion="polite"
 							className="rounded-md border border-night-border bg-night-bg px-3 py-2"
@@ -1002,6 +1096,11 @@ export function HabitForm({
 									<Text className="text-sm text-night-foreground">
 										{preview.summary}
 									</Text>
+									{lifecycle?.end_date ? (
+										<Text className="text-sm text-night-muted">
+											Último dia: {formatDayMonthYear(lifecycle.end_date)}
+										</Text>
+									) : null}
 									{preview.next ? (
 										<Text className="text-sm text-night-muted">
 											{preview.next}
@@ -1010,9 +1109,11 @@ export function HabitForm({
 								</>
 							) : (
 								<Text className="text-sm text-night-muted">
-									{isTask(draft.kind)
-										? "Escolha a nova data."
-										: "Complete a repetição."}
+									{period.error
+										? "Complete o término."
+										: isTask(draft.kind)
+											? "Escolha a nova data."
+											: "Complete a repetição."}
 								</Text>
 							)}
 						</View>

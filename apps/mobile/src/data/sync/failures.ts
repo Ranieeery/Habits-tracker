@@ -88,7 +88,11 @@ export function habitNames(
 ): Map<string, string> {
 	const names = new Map(habits.map((habit) => [habit.id, habit.name]));
 	for (const { mutation } of entries) {
-		if (mutation.type === "habit.create" && !names.has(mutation.id)) {
+		if (
+			(mutation.type === "habit.create" ||
+				mutation.type === "lifecycle.create") &&
+			!names.has(mutation.id)
+		) {
 			names.set(mutation.id, mutation.name);
 		}
 	}
@@ -101,11 +105,18 @@ export function describeMutation(
 ): string {
 	const nameOf = (id: string) => `“${names.get(id) ?? "hábito removido"}”`;
 	switch (mutation.type) {
+		case "lifecycle.create":
 		case "habit.create":
 			return `Criar o hábito “${mutation.name}”`;
+		case "lifecycle.update":
 		case "habit.update": {
 			const { name, schedule, archived } = mutation.changes;
 			const habit = nameOf(mutation.habit_id);
+			if (mutation.type === "lifecycle.update") {
+				if (archived === true) return `Cancelar ${habit}`;
+				if (archived === false) return `Reabrir ${habit}`;
+				return `Alterar o período de ${habit}`;
+			}
 			if (name !== undefined) return `Renomear ${habit} para “${name}”`;
 			if (archived === true) return `Arquivar ${habit}`;
 			if (archived === false) return `Desarquivar ${habit}`;

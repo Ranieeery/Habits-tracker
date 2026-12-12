@@ -12,6 +12,7 @@ import {
 	DEFAULT_TIME_ZONE,
 	type DesktopOrganization,
 	type DesktopTaskMerge,
+	type RoutineLifecycle,
 	type StoredSchedule,
 } from "@habits/contracts";
 import { type SQL, sql } from "drizzle-orm";
@@ -77,6 +78,8 @@ export const habits = sqliteTable(
 		 */
 		schedule: text({ mode: "json" }).$type<StoredSchedule>().notNull(),
 		start_date: text().notNull(),
+		/** NULL for routines created before lifecycle support or with no policy. */
+		lifecycle: text({ mode: "json" }).$type<RoutineLifecycle>(),
 		archived_at: timestampMs(),
 		/**
 		 * Position in the user's list (2.4.0): a fractional index compared as

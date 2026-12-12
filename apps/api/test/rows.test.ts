@@ -30,8 +30,11 @@ type DistributiveKeyOf<T> = T extends unknown ? keyof T : never;
 describe("row types", () => {
 	it("are the contract records plus user_id (and the sync server_seq)", () => {
 		expectTypeOf<
-			Omit<HabitRow, "user_id" | "server_seq">
-		>().toEqualTypeOf<Habit>();
+			Omit<HabitRow, "user_id" | "server_seq" | "lifecycle">
+		>().toEqualTypeOf<Omit<Habit, "lifecycle">>();
+		expectTypeOf<HabitRow["lifecycle"]>().toEqualTypeOf<NonNullable<
+			Habit["lifecycle"]
+		> | null>();
 		expectTypeOf<
 			Omit<CompletionRow, "user_id" | "server_seq">
 		>().toEqualTypeOf<Completion>();

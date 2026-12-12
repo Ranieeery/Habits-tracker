@@ -8,6 +8,8 @@ Referência visual do Habits desde a 2.4.0. Os valores ficam só em `packages/de
 
 O card usa o dia da semana como título e a data por extenso abaixo, com o ano quando difere do atual. Em Hoje, a segunda linha inclui o dia da semana. O aviso de leitura fica separado. No formulário completo, Rotina / Tarefa precede Nome. A ação de usar uma tarefa arquivada fica junto ao rótulo do campo de busca.
 
+Em Hábitos e no menu Hoje do Android, a classificação mostra a categoria e a origem (automática ou manual). O menu oferece a outra categoria e permite fixar a atual ou restaurar a classificação automática. Sem categoria, oferece as duas opções.
+
 Hábitos permite classificar itens antigos e unir tarefas. Após selecionar a principal e conferir a prévia, uma única tarefa aparece em Hábitos, Insights e no filtro do mapa. Seu menu oferece Desfazer união.
 
 No web, **Hoje** reúne a grade anual do Histórico e o painel do dia selecionado. A navegação passa a Hoje, Insights, Hábitos e Ajustes. O filtro ao lado do ano abre uma lista com busca e seleção múltipla. Sem seleção, o mapa inclui todos os hábitos. O painel destaca os itens selecionados e preserva a lista completa. As setas ficam fixas no topo do card. Voltar para hoje aparece abaixo do cabeçalho. Ao buscar uma tarefa arquivada, o campo de nome mostra resultados datados e permite cancelar sem perder o rascunho. O painel reutiliza a lista e as ações da tela de dia. Insights usa a tipografia, as barras e as superfícies existentes. No formulário, Rotina reúne as repetições e Tarefa reúne data única e prazo. Usar uma tarefa arquivada inicia uma nova execução.
@@ -185,6 +187,10 @@ O celular é o uso principal, quase sempre com **uma mão**. Mesma identidade, m
 | Gradiente e sombra do próprio React Native (vão por OTA) | Módulo nativo para enfeite (gradiente, blur, SVG): exige build novo                                |
 | Um elemento acessível por grupo com rótulo útil          | Centenas de elementos soltos para o TalkBack                                                       |
 | Splash até fonte e dados estarem prontos                 | Tela branca ou texto trocando de fonte depois de aparecer                                          |
+
+## Ciclo de vida
+
+O formulário de rotina oferece “Sem término”, “Em uma data” e “Por duração”. Exiba o último dia por extenso ou em formato local ao informar a duração. Na lista, identifique a data final, a retomada prevista ou o encerramento em texto. No modo férias, mantenha visíveis as seleções que falharam e explique quando a rotina termina antes da retomada.
 
 ## Fazer / evitar
 

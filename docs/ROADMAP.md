@@ -8,11 +8,13 @@ Planejamento em seis frentes para web e Android. As [regras atuais](ARCHITECTURE
 
 ### 1. Ciclo de vida
 
-- [ ] Permitir rotinas sem término (padrão), com data final ou com duração. O primeiro e o último dia fazem parte do período. Uma rotina de sete dias iniciada em 10/12 termina em 16/12. Só há obrigação nos dias previstos pela recorrência.
-- [ ] Validar que o término não antecede o início. Manter a data única e o prazo das tarefas sem criar uma segunda data final.
-- [ ] Encerrar, prorrogar e retomar rotinas. Ao retomar, preservar o intervalo sem atividade. Depois do último dia, não gerar novas ocorrências ou lembretes da rotina.
-- [ ] Cancelar e reabrir uma tarefa ou fazê-la novamente. Reabrir recupera a mesma pendência. Fazer novamente cria outra ocorrência vinculada ao histórico anterior.
-- [ ] Pausar uma rotina temporariamente e oferecer modo férias para várias rotinas, com retomada na data escolhida e sem faltas durante a pausa.
+Implementado na versão 2.17.0, ainda sem publicação. Consulte as [regras](ARCHITECTURE.md#ciclo-de-vida) e as [verificações em aparelho](MANUAL-CHECKS.md#2170-routine-lifecycle).
+
+- [x] Permitir rotinas sem término (padrão), com data final ou com duração. O primeiro e o último dia fazem parte do período. Uma rotina de sete dias iniciada em 10/12 termina em 16/12. Só há obrigação nos dias previstos pela recorrência.
+- [x] Validar que o término não antecede o início. Manter a data única e o prazo das tarefas sem criar uma segunda data final.
+- [x] Encerrar, prorrogar e retomar rotinas. Ao retomar, preservar o intervalo sem atividade. Depois do último dia, não gerar novas ocorrências ou lembretes da rotina.
+- [x] Cancelar e reabrir uma tarefa ou fazê-la novamente. Reabrir recupera a mesma pendência. Fazer novamente cria outra ocorrência vinculada ao histórico anterior.
+- [x] Pausar uma rotina temporariamente e oferecer modo férias para várias rotinas, com retomada na data escolhida e sem faltas durante a pausa.
 
 ### 2. Histórico e organização
 

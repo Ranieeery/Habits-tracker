@@ -4,6 +4,8 @@ Vite + React 19 PWA (secondary client). See the root `CLAUDE.md` for rules and `
 
 ## Setup
 
+For lifecycle changes, use the shared form helpers and preserve the original `expected_lifecycle` across refetches. Vacation updates are independent. Retry only failed selections. See [lifecycle rules](../../docs/ARCHITECTURE.md#ciclo-de-vida).
+
 - `cp .env.example .env`: `VITE_API_URL=/api` (the browser's API base, same origin) and `API_PROXY_TARGET` (dev/preview only: where Vite proxies `/api/*`, with the prefix stripped). Never hardcode an API URL.
 - Run the API (`pnpm --filter api dev`) and `pnpm --filter web dev`. The service worker is off in dev: use `pnpm --filter web build && pnpm --filter web preview` to test the PWA.
 - Production builds read `.env.production` (committed, no secrets: `VITE_API_URL=/api`, `VITE_VAPID_PUBLIC_KEY`); the build itself needs no `API_PROXY_TARGET`.

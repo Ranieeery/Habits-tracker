@@ -102,7 +102,7 @@ it("classifies an archived item, previews a merge, and restores the source when 
 		})
 	);
 	await user.click(
-		screen.getByRole("menuitem", { name: "Definir como tarefa" })
+		screen.getByRole("menuitem", { name: "Classificar como tarefa" })
 	);
 	await waitFor(() =>
 		expect(organization.classifications[archivedId]).toBe("task")
@@ -186,4 +186,45 @@ it("shows the surviving source and its undo action when the principal was delete
 	expect(
 		screen.getByRole("menuitem", { name: "Desfazer união" })
 	).toBeEnabled();
+});
+
+it("pins an automatic task and restores its default without repeating the current category", async () => {
+	const item = habit({
+		id: activeId,
+		name: "Pagar conta",
+		schedule: { type: "once", date: "2026-10-09" },
+	});
+	let org: DesktopOrganization = {
+		version: 0,
+		classifications: {},
+		merges: [],
+	};
+	const routes = defaultRoutes({
+		"GET /v1/habits": () => json({ habits: [item] }),
+		[`GET ${path}`]: () => json(org),
+		[`PUT ${path}`]: async (request) => {
+			const update = (await request.json()) as UpdateDesktopOrganizationRequest;
+			org = { ...org, ...update, version: org.version + 1 };
+			return json(org);
+		},
+	});
+	const { user } = renderApp("/habits", { routes });
+	const open = async () =>
+		user.click(
+			await screen.findByRole("button", { name: "Mais ações para Pagar conta" })
+		);
+	await open();
+	expect(await screen.findByText("Tarefa · Automática")).toBeVisible();
+	expect(screen.queryByText("Classificar como tarefa")).toBeNull();
+	expect(screen.getByText("Classificar como rotina")).toBeVisible();
+	await user.click(screen.getByText("Fixar classificação atual"));
+	await waitFor(() => expect(org.classifications[activeId]).toBe("task"));
+	await open();
+	expect(await screen.findByText("Tarefa · Manual")).toBeVisible();
+	expect(screen.queryByText("Classificar como tarefa")).toBeNull();
+	expect(screen.queryByText("Fixar classificação atual")).toBeNull();
+	await user.click(screen.getByText("Restaurar classificação automática"));
+	await waitFor(() => expect(org.classifications).toEqual({}));
+	await open();
+	expect(await screen.findByText("Tarefa · Automática")).toBeVisible();
 });

@@ -12,6 +12,7 @@ import {
 	type HabitReschedule,
 	type Mutation,
 	type MutationResult,
+	RoutineLifecycle,
 	type SyncChanges,
 	UserSettings,
 } from "@habits/contracts";
@@ -81,8 +82,9 @@ type MetaKey =
 	| "lock_owner"
 	| "lock_until";
 
-interface HabitRow extends Omit<Habit, "schedule"> {
+interface HabitRow extends Omit<Habit, "schedule" | "lifecycle"> {
 	schedule: string;
+	lifecycle: string | null;
 }
 
 interface OutboxRow {
@@ -96,14 +98,20 @@ interface OutboxRow {
 }
 
 const HABIT_COLUMNS =
-	"id, name, description, schedule, start_date, archived_at, sort_key, created_at, updated_at, deleted_at";
+	"id, name, description, schedule, start_date, archived_at, sort_key, created_at, updated_at, deleted_at, lifecycle";
 const COMPLETION_COLUMNS =
 	"id, habit_id, date, completed_at, created_at, updated_at, deleted_at";
 const RESCHEDULE_COLUMNS =
 	"id, habit_id, original_date, from_date, to_date, sequence, created_at, updated_at, deleted_at";
 
-function toHabit({ schedule, ...row }: HabitRow): Habit {
-	return { ...row, schedule: JSON.parse(schedule) as Habit["schedule"] };
+function toHabit({ schedule, lifecycle, ...row }: HabitRow): Habit {
+	return {
+		...row,
+		schedule: JSON.parse(schedule) as Habit["schedule"],
+		...(lifecycle && {
+			lifecycle: RoutineLifecycle.parse(JSON.parse(lifecycle)),
+		}),
+	};
 }
 
 function toEntry(row: OutboxRow): OutboxEntry {
@@ -146,7 +154,7 @@ type PulledChanges = Omit<SyncChanges, "reschedules"> & {
 async function writeMirror(tx: SqlExecutor, changes: PulledChanges) {
 	for (const habit of changes.habits) {
 		await tx.run(
-			`INSERT OR REPLACE INTO habits (${HABIT_COLUMNS}) VALUES (${placeholders(10)})`,
+			`INSERT OR REPLACE INTO habits (${HABIT_COLUMNS}) VALUES (${placeholders(11)})`,
 			[
 				habit.id,
 				habit.name,
@@ -159,6 +167,7 @@ async function writeMirror(tx: SqlExecutor, changes: PulledChanges) {
 				habit.created_at,
 				habit.updated_at,
 				habit.deleted_at,
+				habit.lifecycle ? JSON.stringify(habit.lifecycle) : null,
 			]
 		);
 	}
@@ -470,7 +479,8 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 					[
 						mutation.mutation_id,
 						mutation.type,
-						mutation.type === "habit.create"
+						mutation.type === "habit.create" ||
+						mutation.type === "lifecycle.create"
 							? mutation.id
 							: habitDependency(mutation),
 						JSON.stringify(mutation),
@@ -496,7 +506,8 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 					[
 						replacement.mutation_id,
 						replacement.type,
-						replacement.type === "habit.create"
+						replacement.type === "habit.create" ||
+						replacement.type === "lifecycle.create"
 							? replacement.id
 							: habitDependency(replacement),
 						JSON.stringify(replacement),

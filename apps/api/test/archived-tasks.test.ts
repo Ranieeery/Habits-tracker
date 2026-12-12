@@ -242,89 +242,110 @@ it("chains repeated reuses into one merge and reverses cleanly", async () => {
 	expect(restoredDay.completed_habit_ids).toEqual([secondId]);
 });
 
-it("blocks scheduling a completed-today deadline task for today and preserves today when scheduling tomorrow", async () => {
-	const api = makeApi("2026-10-09T15:00:00Z", { ALLOW_SIGNUP: "true" });
-	const owner = await createUser(api, "deadline-today@example.com");
-	const request = (path: string, method = "GET", body?: unknown) =>
-		api.request(
-			path,
-			json(body, {
-				method,
-				headers: { ...owner.auth(), "X-Habits-Schedule-Version": "3" },
-			})
-		);
-	const createRes = await request("/v1/habits", "POST", {
-		name: "Relatório",
-		start_date: "2026-10-09",
-		schedule: { type: "deadline", due_date: "2026-10-20" },
-	});
-	const { habit: deadlineTask } = (await createRes.json()) as { habit: Habit };
-	expect(
-		(
-			await request(
-				`/v1/habits/${deadlineTask.id}/completions/2026-10-09`,
-				"PUT",
-				{ completed: true }
-			)
-		).status
-	).toBe(200);
+it.each([
+	{ type: "deadline", due_date: "2026-10-20" },
+	{ type: "once", date: "2026-10-09" },
+])(
+	"requires a live completion to reschedule a $type task due today or later, preserving today",
+	async (schedule) => {
+		const api = makeApi("2026-10-09T15:00:00Z", { ALLOW_SIGNUP: "true" });
+		const owner = await createUser(api, "deadline-today@example.com");
+		const request = (path: string, method = "GET", body?: unknown) =>
+			api.request(
+				path,
+				json(body, {
+					method,
+					headers: { ...owner.auth(), "X-Habits-Schedule-Version": "3" },
+				})
+			);
+		const createRes = await request("/v1/habits", "POST", {
+			name: "Relatório",
+			start_date: "2026-10-09",
+			schedule,
+		});
+		const { habit: task } = (await createRes.json()) as { habit: Habit };
+		expect(
+			(
+				await request(`/v1/habits/${task.id}/completions/2026-10-09`, "PUT", {
+					completed: true,
+				})
+			).status
+		).toBe(200);
 
-	const listed = (await (await request(tasksPath)).json()) as {
-		tasks: { habit: Habit; version: number }[];
-	};
-	expect(listed.tasks.map((t) => t.habit.id)).toEqual([deadlineTask.id]);
+		const listed = (await (await request(tasksPath)).json()) as {
+			tasks: { habit: Habit; version: number }[];
+		};
+		expect(listed.tasks.map((t) => t.habit.id)).toEqual([task.id]);
 
-	const sameDay = await request(tasksPath, "POST", {
-		id: "0199c9a0-2222-7000-8000-000000000031",
-		source_id: deadlineTask.id,
-		source_version: listed.tasks[0]!.version,
-		name: "Relatório",
-		description: "",
-		schedule: { type: "once", date: "2026-10-09" },
-	});
-	expect(sameDay.status).toBe(422);
-	expect(await sameDay.json()).toMatchObject({
-		error: { code: "date_out_of_range" },
-	});
+		const completionPath = `/v1/habits/${task.id}/completions/2026-10-09`;
+		expect(
+			(await request(completionPath, "PUT", { completed: false })).status
+		).toBe(200);
+		expect(await (await request(tasksPath)).json()).toEqual({ tasks: [] });
+		const stale = await request(tasksPath, "POST", {
+			id: "0199c9a0-2222-7000-8000-000000000033",
+			source_id: task.id,
+			source_version: listed.tasks[0]!.version,
+			name: "Relatório",
+			description: "",
+			schedule: { type: "once", date: "2026-10-10" },
+		});
+		expect(stale.status).toBe(409);
+		expect(
+			(await request(completionPath, "PUT", { completed: true })).status
+		).toBe(200);
+		const sameDay = await request(tasksPath, "POST", {
+			id: "0199c9a0-2222-7000-8000-000000000031",
+			source_id: task.id,
+			source_version: listed.tasks[0]!.version,
+			name: "Relatório",
+			description: "",
+			schedule: { type: "once", date: "2026-10-09" },
+		});
+		expect(sameDay.status).toBe(422);
+		expect(await sameDay.json()).toMatchObject({
+			error: { code: "date_out_of_range" },
+		});
 
-	const nextWeekId = "0199c9a0-2222-7000-8000-000000000032";
-	const nextWeek = await request(tasksPath, "POST", {
-		id: nextWeekId,
-		source_id: deadlineTask.id,
-		source_version: listed.tasks[0]!.version,
-		name: "Relatório",
-		description: "",
-		schedule: { type: "deadline", due_date: "2026-10-15" },
-	});
-	expect(nextWeek.status).toBe(201);
-
-	const org = (await (
-		await request("/v1/desktop-organization")
-	).json()) as DesktopOrganization;
-	expect(org.merges).toEqual([
-		{
+		const nextWeekId = "0199c9a0-2222-7000-8000-000000000032";
+		const nextWeek = await request(tasksPath, "POST", {
 			id: nextWeekId,
-			primaryId: nextWeekId,
-			sourceIds: [deadlineTask.id],
-			effectiveDate: "2026-10-10",
-			startDate: "2026-10-09",
-		},
-	]);
+			source_id: task.id,
+			source_version: listed.tasks[0]!.version,
+			name: "Relatório",
+			description: "",
+			schedule: { type: "deadline", due_date: "2026-10-15" },
+		});
+		expect(nextWeek.status).toBe(201);
 
-	const todayMerged = (await (
-		await request("/v1/day?date=2026-10-09&merged=1")
-	).json()) as DayResponse;
-	expect(todayMerged.completed_habit_ids).toEqual([nextWeekId]);
-	expect(todayMerged.possible_habits.map((h) => h.id)).toEqual([nextWeekId]);
-	const summaryMerged = (await (
-		await request("/v1/summary?year=2026&merged=1")
-	).json()) as SummaryResponse;
-	expect(summaryMerged.days.find((d) => d.date === "2026-10-09")).toEqual({
-		date: "2026-10-09",
-		possible: 1,
-		completed: 1,
-	});
-});
+		const org = (await (
+			await request("/v1/desktop-organization")
+		).json()) as DesktopOrganization;
+		expect(org.merges).toEqual([
+			{
+				id: nextWeekId,
+				primaryId: nextWeekId,
+				sourceIds: [task.id],
+				effectiveDate: "2026-10-10",
+				startDate: "2026-10-09",
+			},
+		]);
+
+		const todayMerged = (await (
+			await request("/v1/day?date=2026-10-09&merged=1")
+		).json()) as DayResponse;
+		expect(todayMerged.completed_habit_ids).toEqual([nextWeekId]);
+		expect(todayMerged.possible_habits.map((h) => h.id)).toEqual([nextWeekId]);
+		const summaryMerged = (await (
+			await request("/v1/summary?year=2026&merged=1")
+		).json()) as SummaryResponse;
+		expect(summaryMerged.days.find((d) => d.date === "2026-10-09")).toEqual({
+			date: "2026-10-09",
+			possible: 1,
+			completed: 1,
+		});
+	}
+);
 
 it("isola contas e rejeita versões antigas e origens ativas desarquivadas", async () => {
 	const { api, other, request } = await setup();

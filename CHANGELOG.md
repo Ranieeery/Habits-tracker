@@ -8,6 +8,16 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+### Added
+
+- Set a routine's last day or duration, pause one or several routines for vacation, and resume without creating missed days. Cancelling and reopening a task keeps its identity. Doing it again links a new task to the previous history.
+- Version 2.17.0 uses additive D1 migration `0012` and mobile SQLite migration 6. Back up D1 and apply pending migrations before deploying the API, then update the web and Android clients. Older apps cannot display routine periods. Update them before setting the first period.
+
+### Changed
+
+- On the web, hover over or focus the archive icon to see whether it cancels a task or archives an item and how to undo it.
+- Classification menus show whether the category is automatic or manual. Pin the current category, switch to the other one or restore automatic classification.
+
 ### Security
 
 - Dependencies updated within their current minor and patch ranges (Hono, Expo SDK 57 patches, TanStack, Vitest, Workbox and others), closing 54 of the 60 advisories reported by `pnpm audit`. The 6 left (`decode-uri-component`, `minimatch`, `glob`, `esbuild`, `deepmerge`) are only fixed in new majors of transitive dependencies of Expo, Workbox and drizzle-kit.

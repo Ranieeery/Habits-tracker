@@ -130,7 +130,10 @@ export const syncRoutes = router()
 		// occurrence's nominal date on fulfills it).
 		const historyIds = new Set<string>();
 		for (const { mutation } of valid) {
-			if (mutation.type === "habit.create") {
+			if (
+				mutation.type === "habit.create" ||
+				mutation.type === "lifecycle.create"
+			) {
 				habitIds.add(mutation.id);
 				proposedIds.add(mutation.id);
 			} else {
@@ -238,9 +241,11 @@ export const syncRoutes = router()
 			processedNow.push({ mutation_id, canonical_id: outcome.canonical_id });
 			if (!outcome.changed) continue;
 			switch (mutation.type) {
+				case "lifecycle.create":
 				case "habit.create":
 					createdHabits.push(mutation.id);
 					break;
+				case "lifecycle.update":
 				case "habit.update":
 				case "habit.delete":
 				case "habit.restore":
@@ -248,7 +253,8 @@ export const syncRoutes = router()
 					if (existingHabits.has(mutation.habit_id)) {
 						habitChanges.set(mutation.habit_id, {
 							...habitChanges.get(mutation.habit_id),
-							...(mutation.type === "habit.update"
+							...(mutation.type === "habit.update" ||
+							mutation.type === "lifecycle.update"
 								? mutation.changes
 								: { deleted: mutation.type === "habit.delete" }),
 						});
@@ -276,6 +282,7 @@ export const syncRoutes = router()
 				newHabits: createdHabits.map((id) => state.habits.get(id)!),
 				habitUpdates: [...habitChanges].map(([id, changes]) => ({
 					habit: state.habits.get(id)!,
+					version: records.habitVersions.get(id)!,
 					changes,
 				})),
 				completions: [...changedCompletions].map((key) =>

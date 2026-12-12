@@ -1,9 +1,16 @@
 import {
+	type ArchivedTask,
 	type DesktopHabitClassification,
 	type Habit,
 	isSupportedSchedule,
 } from "@habits/contracts";
-import { isDeadlineSettled } from "@habits/core";
+import {
+	isDeadlineSettled,
+	canRepeatTask,
+	classificationMenuState,
+	habitClassification as scheduleKind,
+	routineStatus,
+} from "@habits/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	ArchiveIcon,
@@ -15,8 +22,10 @@ import {
 	MergeIcon,
 	PencilIcon,
 	PlusIcon,
+	TreePalmIcon,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Tooltip } from "radix-ui";
 import { toast } from "sonner";
 import { DiscardChangesDialog } from "@/components/discard-changes-dialog.tsx";
 import { EmptyState, ErrorState } from "@/components/states.tsx";
@@ -39,7 +48,9 @@ import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { habitClassification } from "@/lib/desktop-organization.ts";
 import { errorMessage } from "@/lib/errors.ts";
 import {
+	archivedTasksQuery,
 	createHabit,
+	dayQuery,
 	deadlineFirstsQuery,
 	habitsQuery,
 	invalidateHabitData,
@@ -54,6 +65,7 @@ import { cn } from "@/lib/utils.ts";
 import { DeleteHabitButton } from "./delete-habit-button.tsx";
 import { HabitCard } from "./habit-card.tsx";
 import { HabitForm, type HabitFormValues } from "./habit-form.tsx";
+import { RoutineDialog, type RoutineAction } from "./routine-dialog.tsx";
 import { TaskMergeDialog } from "./task-merge-dialog.tsx";
 import { useDeleteHabit } from "./use-delete-habit.ts";
 import { useDiscardGuard } from "./use-discard-guard.ts";
@@ -63,10 +75,9 @@ import { useSortableList } from "./use-sortable-list.ts";
 
 /** A new habit gets its id once per opening (a double submit creates one). */
 type Editing =
-	{ mode: "create"; id: string } | { mode: "edit"; habit: Habit } | null;
-
-const classifications = { routine: "Rotina", task: "Tarefa" } as const;
-const classificationOptions = ["routine", "task"] as const;
+	| { mode: "create"; id: string; source?: ArchivedTask }
+	| { mode: "edit"; habit: Habit }
+	| null;
 
 /** A single-date habit whose date has passed (kept, not archived). */
 function isPastOnce(habit: Habit, today: string): boolean {
@@ -93,9 +104,35 @@ export function HabitsPage() {
 	const { options: scheduleOptions } = useScheduleOptions();
 	const habits = useQuery(habitsQuery(api));
 	const firsts = useQuery(deadlineFirstsQuery(api));
+	const day = useQuery({
+		...dayQuery(api, today),
+		enabled:
+			habits.data?.some(
+				(h) =>
+					isSupportedSchedule(h.schedule) &&
+					h.schedule.type === "once" &&
+					h.schedule.date === today
+			) ?? false,
+	});
 	const organization = useHabitOrganization();
 	const [merging, setMerging] = useState(false);
 	const [editing, setEditing] = useState<Editing>(null);
+	const [routine, setRoutine] = useState<RoutineAction | null>(null);
+	const reuseTask = useMutation({
+		mutationFn: async (habit: Habit) => {
+			const tasks = await queryClient.fetchQuery({
+				...archivedTasksQuery(api),
+				staleTime: 0,
+			});
+			return tasks.find((task) => task.habit.id === habit.id);
+		},
+		onSuccess: (source) => {
+			if (source) setEditing({ mode: "create", id: newId(), source });
+			else
+				toast.error("Esta tarefa não está mais disponível para reutilização.");
+		},
+		onError: notifyError("Não foi possível buscar a tarefa anterior"),
+	});
 	const saving = useRef(false);
 	const save = useMutation({
 		mutationFn: async ({
@@ -103,6 +140,8 @@ export function HabitsPage() {
 			description,
 			schedule,
 			start_date,
+			lifecycle,
+			expected_lifecycle,
 			reuse,
 		}: HabitFormValues) => {
 			if (editing?.mode === "edit") {
@@ -110,6 +149,7 @@ export function HabitsPage() {
 					name,
 					description,
 					...(schedule && { schedule }),
+					...(lifecycle && { lifecycle, expected_lifecycle }),
 				});
 			}
 			if (!schedule || !editing) throw new Error("Missing schedule");
@@ -128,6 +168,7 @@ export function HabitsPage() {
 				description,
 				schedule,
 				start_date,
+				...(lifecycle && { lifecycle }),
 			});
 		},
 		onSuccess: () => {
@@ -153,7 +194,13 @@ export function HabitsPage() {
 			updateHabit(api, id, { archived }),
 		onSuccess: (habit) =>
 			toast.success(
-				habit.archived_at === null ? "Hábito restaurado" : "Hábito arquivado"
+				scheduleKind(habit) === "task"
+					? habit.archived_at === null
+						? "Tarefa reaberta"
+						: "Tarefa cancelada"
+					: habit.archived_at === null
+						? "Hábito restaurado"
+						: "Hábito arquivado"
 			),
 		onError: notifyError("Não foi possível alterar o hábito"),
 		onSettled: () => invalidateHabitData(queryClient),
@@ -168,8 +215,12 @@ export function HabitsPage() {
 	// window (2.13.0), go to "Passados".
 	const isPast = (habit: Habit) =>
 		isPastOnce(habit, today) ||
-		isDeadlineSettled(habit, firsts.data?.[habit.id], today);
+		isDeadlineSettled(habit, firsts.data?.[habit.id], today) ||
+		routineStatus(habit, today) === "ended";
 	const active = live.filter((habit) => !isPast(habit));
+	const pausable = active.filter(
+		(habit) => routineStatus(habit, today) === "active"
+	);
 	const past = live.filter(isPast);
 	const archived = all.filter((habit) => habit.archived_at !== null);
 	const arrangement = organization.query.data;
@@ -204,48 +255,105 @@ export function HabitsPage() {
 				</>
 			);
 		}
-		const explicit = arrangement.classifications[habit.id];
+		const menu = classificationMenuState(
+			kind(habit),
+			arrangement.classifications[habit.id]
+		);
 		return (
 			<>
-				{classificationOptions.map((value) => (
+				<DropdownMenuLabel>{menu.description}</DropdownMenuLabel>
+				{menu.actions.map(({ value, label }) => (
 					<DropdownMenuItem
-						key={value}
-						disabled={organization.isPending || explicit === value}
+						key={value ?? "auto"}
+						disabled={organization.isPending}
 						onSelect={() => {
 							void organization.classify(habit, value);
 						}}
 					>
-						Definir como {classifications[value].toLocaleLowerCase("pt-BR")}
+						{label}
 					</DropdownMenuItem>
 				))}
-				{explicit && (
-					<DropdownMenuItem
-						disabled={organization.isPending}
-						onSelect={() => {
-							void organization.classify(habit, null);
-						}}
-					>
-						Usar classificação automática
-					</DropdownMenuItem>
-				)}
 			</>
 		);
 	};
-
+	const actionItems = (habit: Habit) => {
+		const status = routineStatus(habit, today);
+		const canReuse =
+			canRepeatTask(
+				habit,
+				today,
+				firsts.data?.[habit.id],
+				day.data?.completed_habit_ids.includes(habit.id)
+			) &&
+			(kind(habit) ?? scheduleKind(habit)) === "task" &&
+			(!mergeByParticipant.has(habit.id) || isPrincipal(habit));
+		return (
+			<>
+				{habit.archived_at === null && (
+					<>
+						{status === "active" && (
+							<DropdownMenuItem
+								onSelect={() => setRoutine({ type: "pause", habit })}
+							>
+								Pausar rotina
+							</DropdownMenuItem>
+						)}
+						{(status === "paused" || status === "ended") && (
+							<DropdownMenuItem
+								onSelect={() => setRoutine({ type: "resume", habit })}
+							>
+								Retomar rotina
+							</DropdownMenuItem>
+						)}
+						{(status === "active" || status === "paused") && (
+							<DropdownMenuItem
+								onSelect={() => setRoutine({ type: "end", habit })}
+							>
+								Encerrar rotina
+							</DropdownMenuItem>
+						)}
+						{habit.lifecycle?.end_date && (
+							<DropdownMenuItem
+								onSelect={() => setEditing({ mode: "edit", habit })}
+							>
+								Prorrogar rotina
+							</DropdownMenuItem>
+						)}
+					</>
+				)}
+				{canReuse && (
+					<DropdownMenuItem
+						disabled={reuseTask.isPending}
+						onSelect={() => reuseTask.mutate(habit)}
+					>
+						Fazer novamente
+					</DropdownMenuItem>
+				)}
+				{classifyItems(habit)}
+			</>
+		);
+	};
 	const classificationMenu = (habit: Habit) =>
-		arrangement && (
+		(arrangement ||
+			scheduleKind(habit) === "task" ||
+			routineStatus(habit, today) === "ended") && (
 			<DropdownMenu>
 				<DropdownMenuTrigger asChild>
 					<Button
 						variant="ghost"
 						size="icon"
-						aria-label={`Classificar ${habit.name}`}
+						aria-label={
+							scheduleKind(habit) === "task" ||
+							routineStatus(habit, today) === "ended"
+								? `Mais ações para ${habit.name}`
+								: `Classificar ${habit.name}`
+						}
 					>
 						<EllipsisVerticalIcon aria-hidden="true" />
 					</Button>
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="end">
-					{classifyItems(habit)}
+					{actionItems(habit)}
 				</DropdownMenuContent>
 			</DropdownMenu>
 		);
@@ -260,15 +368,11 @@ export function HabitsPage() {
 			>
 				<PencilIcon aria-hidden="true" />
 			</Button>
-			<Button
-				variant="ghost"
-				size="icon"
-				aria-label={`Arquivar ${habit.name}`}
+			<ArchiveAction
+				habit={habit}
 				disabled={archive.isPending}
 				onClick={() => archive.mutate({ id: habit.id, archived: true })}
-			>
-				<ArchiveIcon aria-hidden="true" />
-			</Button>
+			/>
 			{classificationMenu(habit)}
 		</>
 	);
@@ -297,7 +401,9 @@ export function HabitsPage() {
 									}
 								>
 									<ArchiveRestoreIcon aria-hidden="true" />
-									Desarquivar
+									{scheduleKind(habit) === "task"
+										? "Reabrir tarefa"
+										: "Desarquivar"}
 								</Button>
 								<DeleteHabitButton
 									habit={habit}
@@ -322,7 +428,7 @@ export function HabitsPage() {
 			onArchive={(habit) => archive.mutate({ id: habit.id, archived: true })}
 			classification={kind}
 			isPrincipal={isPrincipal}
-			classifyItems={arrangement ? classifyItems : undefined}
+			classifyItems={actionItems}
 		/>
 	);
 
@@ -339,6 +445,15 @@ export function HabitsPage() {
 					Hábitos
 				</h1>
 				<div className="flex flex-wrap gap-2">
+					{pausable.length > 0 && (
+						<Button
+							variant="outline"
+							onClick={() => setRoutine({ type: "vacation", habits: pausable })}
+						>
+							<TreePalmIcon aria-hidden="true" />
+							Modo férias
+						</Button>
+					)}
 					{arrangement && all.length > 0 && (
 						<Button
 							variant="outline"
@@ -380,7 +495,7 @@ export function HabitsPage() {
 			) : habits.isError ? (
 				<ErrorState error={habits.error} onRetry={() => habits.refetch()} />
 			) : (
-				<>
+				<Tooltip.Provider delayDuration={350}>
 					{active.length === 0 ? (
 						<EmptyState
 							title="Nenhum hábito ainda"
@@ -407,9 +522,16 @@ export function HabitsPage() {
 							{renderInactive(archived)}
 						</details>
 					)}
-				</>
+				</Tooltip.Provider>
 			)}
 
+			{routine && (
+				<RoutineDialog
+					action={routine}
+					today={today}
+					onClose={() => setRoutine(null)}
+				/>
+			)}
 			{merging && (
 				<TaskMergeDialog
 					tasks={tasks}
@@ -439,6 +561,9 @@ export function HabitsPage() {
 						<HabitForm
 							key={editing.mode === "edit" ? editing.habit.id : editing.id}
 							initial={editing.mode === "edit" ? editing.habit : undefined}
+							initialSource={
+								editing.mode === "create" ? editing.source : undefined
+							}
 							today={today}
 							timeZone={timeZone}
 							reschedules={
@@ -602,16 +727,12 @@ function ActiveList({
 									>
 										<PencilIcon aria-hidden="true" />
 									</Button>
-									<Button
-										variant="ghost"
-										size="icon"
+									<ArchiveAction
+										habit={habit}
 										className="hidden md:inline-flex"
-										aria-label={`Arquivar ${habit.name}`}
 										disabled={archiving}
 										onClick={() => onArchive(habit)}
-									>
-										<ArchiveIcon aria-hidden="true" />
-									</Button>
+									/>
 									<DropdownMenu>
 										<DropdownMenuTrigger asChild>
 											<Button
@@ -646,7 +767,9 @@ function ActiveList({
 												onSelect={() => onArchive(habit)}
 											>
 												<ArchiveIcon aria-hidden="true" />
-												Arquivar
+												{scheduleKind(habit) === "task"
+													? "Cancelar tarefa"
+													: "Arquivar"}
 											</DropdownMenuItem>
 											{classifyItems?.(habit)}
 										</DropdownMenuContent>
@@ -658,5 +781,50 @@ function ActiveList({
 				})}
 			</ul>
 		</>
+	);
+}
+
+function ArchiveAction({
+	habit,
+	disabled,
+	onClick,
+	className,
+}: {
+	habit: Habit;
+	disabled: boolean;
+	onClick: () => void;
+	className?: string;
+}) {
+	const task = scheduleKind(habit) === "task";
+	const action = task ? "Cancelar tarefa" : "Arquivar";
+	return (
+		<Tooltip.Root>
+			<Tooltip.Trigger asChild>
+				<Button
+					variant="ghost"
+					size="icon"
+					className={className}
+					aria-label={action + " " + habit.name}
+					disabled={disabled}
+					onClick={onClick}
+				>
+					<ArchiveIcon aria-hidden="true" />
+				</Button>
+			</Tooltip.Trigger>
+			<Tooltip.Portal>
+				<Tooltip.Content
+					sideOffset={6}
+					collisionPadding={12}
+					className="z-50 max-w-64 rounded-lg border border-night-border bg-night-surface-overlay px-3 py-2 text-sm text-night-foreground shadow-lg"
+				>
+					<strong className="block">{action}</strong>
+					<span className="text-night-muted">
+						{task
+							? "Mantém o histórico. Você pode reabrir a tarefa em Arquivados."
+							: "Mantém o histórico. Você pode desarquivar o item em Arquivados."}
+					</span>
+				</Tooltip.Content>
+			</Tooltip.Portal>
+		</Tooltip.Root>
 	);
 }

@@ -10,6 +10,8 @@ import {
 	formatRelativeDate,
 	nextOccurrence,
 	overdueLabel,
+	periodLabel,
+	routineStatus,
 } from "@habits/core";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { useScheduleOptions } from "@/lib/use-schedule-options.ts";
@@ -29,6 +31,7 @@ export function NextBadge({
 }) {
 	const { options } = useScheduleOptions();
 	if (habit.archived_at !== null) return null;
+	if (routineStatus(habit, today) === "paused") return null;
 	// A task with a deadline (2.13.0): how long is left, or overdue.
 	const deadline = deadlineOf(habit.schedule);
 	if (deadline) {
@@ -98,6 +101,7 @@ export function HabitCard({
 	className,
 }: HabitCardProps) {
 	const supported = isSupportedSchedule(habit.schedule);
+	const period = periodLabel(habit, today);
 	return (
 		<li
 			ref={ref}
@@ -131,6 +135,7 @@ export function HabitCard({
 					)}
 					{supported && !muted && <NextBadge habit={habit} today={today} />}
 				</div>
+				{period && <span className="text-sm text-night-muted">{period}</span>}
 				{supported ? (
 					<ScheduleStrip habit={habit} today={today} muted={muted} />
 				) : (

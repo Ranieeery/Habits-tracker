@@ -4,6 +4,18 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.17.0 routine lifecycle
+
+Pending on a development device with isolated test data.
+
+1. Upgrade a v5 SQLite database while offline with a pending completion. Check the old entries before and after the first successful sync.
+2. Create a seven-day routine. Verify the last day, the following day, an extension after a gap and an early return from vacation. Check the map and reminders on both clients.
+3. Pause two routines offline. Change one on the web, reconnect and confirm that only the stale change reports a conflict.
+4. Cancel a task due today and reopen it. Check the original date, then use “Fazer novamente” and confirm the linked history. Verify that a pre-existing archive kept its history.
+5. Check screen reader labels, keyboard reachability, the Android back button and the date picker on a small display.
+
+6. Em Hábitos e no menu Hoje do Android, fixe uma tarefa automática e confira a indicação Manual. Troque para rotina, restaure a classificação automática e confira a mesma tarefa na web. Verifique que só a outra categoria é oferecida e que as ações ficam indisponíveis offline no Android.
+
 ## 2.16.3: dependency updates and Dependabot
 
 Pending, after the push and a new production build (the fingerprint changed: `9fc2aad…` → `274ae9d…` on Windows, from Expo SDK 57 native patches, so the OTA does not reach the 2.16.2 build). Use test habits.

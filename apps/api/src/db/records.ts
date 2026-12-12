@@ -66,7 +66,8 @@ export function toHabitPatchRow(userId: string, habit: Habit): HabitInsert {
 }
 
 export function fromHabitRow(row: HabitRow): Habit {
-	return Habit.parse(withoutServerFields(row));
+	const { lifecycle, ...habit } = withoutServerFields(row);
+	return Habit.parse(lifecycle === null ? habit : { ...habit, lifecycle });
 }
 
 export function toCompletionRow(

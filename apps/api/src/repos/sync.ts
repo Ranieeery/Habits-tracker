@@ -44,7 +44,11 @@ import {
 	processedMutations,
 	syncState,
 } from "../db/schema.ts";
-import { changedHabitFields, type HabitFieldChanges } from "./habits.ts";
+import {
+	changedHabitFields,
+	type HabitFieldChanges,
+	touchesLifecycle,
+} from "./habits.ts";
 
 /** Applied mutation ids among `mutationIds`, with their canonical record id. */
 export async function findProcessedMutations(
@@ -86,6 +90,7 @@ export async function loadSyncRecords(
 	historyIds: readonly string[] = []
 ): Promise<{
 	habits: Habit[];
+	habitVersions: Map<string, number>;
 	completions: Completion[];
 	reschedules: HabitReschedule[];
 }> {
@@ -132,6 +137,7 @@ export async function loadSyncRecords(
 	}
 	return {
 		habits: habitRows.map(fromHabitRow),
+		habitVersions: new Map(habitRows.map((row) => [row.id, row.server_seq])),
 		completions: completionRows.map(fromCompletionRow),
 		reschedules: rescheduleRows.map(fromRescheduleRow),
 	};
@@ -165,7 +171,7 @@ export async function findTakenIds(
 
 export interface SyncWrites {
 	newHabits: Habit[];
-	habitUpdates: { habit: Habit; changes: HabitFieldChanges }[];
+	habitUpdates: { habit: Habit; changes: HabitFieldChanges; version: number }[];
 	/** Final state of every completion written (new or changed). */
 	completions: Completion[];
 	/** Postponements written (2.16.0): new rows and undone ones. */
@@ -192,11 +198,21 @@ export async function writeSyncChanges(
 			db.insert(habits).values(rows.map((habit) => toHabitRow(userId, habit)))
 		);
 	}
-	for (const { habit, changes } of writes.habitUpdates) {
+	for (const { habit, changes, version } of writes.habitUpdates) {
+		// A schedule and its lifecycle must match the same snapshot. A WHERE
+		// guard alone could skip a stale update but record its mutation as
+		// applied. Fail the entire batch on a race via updated_at's NOT NULL
+		// constraint. The retry revalidates against the newer snapshot.
+		const guard = touchesLifecycle(changes);
 		statements.push(
 			db
 				.update(habits)
-				.set(changedHabitFields(userId, habit, changes))
+				.set({
+					...changedHabitFields(userId, habit, changes),
+					...(guard && {
+						updated_at: sql`CASE WHEN ${habits.server_seq} = ${version} THEN ${habit.updated_at} END`,
+					}),
+				})
 				.where(and(eq(habits.user_id, userId), eq(habits.id, habit.id)))
 		);
 	}

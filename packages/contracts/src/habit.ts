@@ -32,6 +32,30 @@ export const SortKey = z
 	.regex(/^[0-9A-Za-z]+$/);
 export type SortKey = z.infer<typeof SortKey>;
 
+/** The last day is inclusive. A pause excludes its resume date. */
+export const RoutineLifecycle = z.object({
+	/** Only a newly cancelled task stops counting on the archive day. */
+	cancelled: z.literal(true).optional(),
+	end_date: CalendarDate.nullable(),
+	pauses: z
+		.array(
+			z.object({
+				start_date: CalendarDate,
+				resume_date: CalendarDate,
+			})
+		)
+		.refine(
+			(pauses) =>
+				pauses.every(
+					(pause, i) =>
+						pause.start_date < pause.resume_date &&
+						(i === 0 || pauses[i - 1]!.resume_date <= pause.start_date)
+				),
+			"Pauses must be ordered, nonempty and disjoint"
+		),
+});
+export type RoutineLifecycle = z.infer<typeof RoutineLifecycle>;
+
 export const Habit = z.object({
 	...SyncableFields,
 	name: HabitName,
@@ -42,6 +66,7 @@ export const Habit = z.object({
 	 * `UnsupportedSchedule`). Writes always validate with `Schedule`.
 	 */
 	schedule: StoredSchedule,
+	lifecycle: RoutineLifecycle.optional(),
 	/** First local date on which the habit is possible. */
 	start_date: CalendarDate,
 	archived_at: TimestampMs.nullable(),
@@ -60,6 +85,7 @@ export const CreateHabitRequest = z.object({
 	/** Optional (2.12.0): absent = empty. */
 	description: HabitDescription.optional(),
 	schedule: Schedule,
+	lifecycle: RoutineLifecycle.optional(),
 	start_date: CalendarDate,
 	/** Where the habit goes; absent = after the last one (server assigns). */
 	sort_key: SortKey.optional(),
@@ -72,6 +98,8 @@ export const UpdateHabitRequest = z
 		/** Empty clears it (2.12.0). */
 		description: HabitDescription,
 		schedule: Schedule,
+		lifecycle: RoutineLifecycle,
+		expected_lifecycle: RoutineLifecycle.nullable(),
 		archived: z.boolean(),
 		/** Moves the habit (a key between its new neighbors). */
 		sort_key: SortKey,

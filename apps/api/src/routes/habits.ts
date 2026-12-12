@@ -14,6 +14,7 @@ import {
 	deadlineOf,
 	earliestStartDate,
 	habitDatesError,
+	isValidLifecycle,
 	keyAfterLast,
 	newHabit,
 } from "@habits/core";
@@ -118,12 +119,13 @@ const updateRoute = createRoute({
 	method: "patch",
 	path: "/habits/{habit_id}",
 	tags,
-	summary: "Rename, reschedule, archive or unarchive a habit",
+	summary: "Edit a habit, its schedule, lifecycle or archive status",
 	description:
 		"A new single-date schedule may not be in the past nor before the habit's start_date.",
 	request: { params: HabitParams, body: jsonBody(UpdateHabitRequest) },
 	responses: {
 		200: jsonResponse(HabitResponse, "Updated"),
+		409: errorResponse("The habit changed. Refresh and retry."),
 		...commonErrors,
 		...dateErrors,
 		...notFoundError,
@@ -272,6 +274,12 @@ export const habitRoutes = router()
 			{ ...body, id: body.id ?? uuidV7(now), sort_key },
 			now
 		);
+		if (!isValidLifecycle(habit)) {
+			return c.json(
+				errorBody("validation_error", "Invalid routine lifecycle"),
+				422
+			);
+		}
 		const result = await insertHabit(c.var.db, c.var.userId, habit);
 		if (!result) {
 			return c.json(errorBody("conflict", "Habit id already in use"), 409);
@@ -303,7 +311,11 @@ export const habitRoutes = router()
 			}
 		);
 		if (!result) return c.json(errorBody("not_found", "Habit not found"), 404);
-		if ("error" in result) return c.json({ error: result.error }, 422);
+		if ("error" in result) {
+			return result.error.code === "conflict"
+				? c.json({ error: result.error }, 409)
+				: c.json({ error: result.error }, 422);
+		}
 		return c.json({ habit: result }, 200);
 	})
 	.openapi(deleteRoute, async (c) => {

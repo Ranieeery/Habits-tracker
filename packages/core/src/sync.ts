@@ -22,6 +22,7 @@ import type {
 } from "@habits/contracts";
 import {
 	findMergeWriteConflict,
+	habitClassification,
 	type MergeWriteConflict,
 } from "./organization.ts";
 import {
@@ -40,6 +41,7 @@ import {
 	type HabitDatesProblem,
 } from "./schedule.ts";
 import { addDays } from "./dates.ts";
+import { isValidLifecycle, lifecycleConflict } from "./lifecycle.ts";
 import { keyAfterLast } from "./sort-key.ts";
 import { isWithinWriteWindow, writeWindow } from "./window.ts";
 
@@ -53,6 +55,7 @@ export interface HabitInput {
 	name: string;
 	/** Absent = empty (2.12.0). */
 	description?: string;
+	lifecycle?: Habit["lifecycle"];
 	schedule: Habit["schedule"];
 	start_date: CalendarDate;
 	/** Position in the list; callers put a new habit last (`keyAfterLast`). */
@@ -65,6 +68,7 @@ export function newHabit(input: HabitInput, now: number): Habit {
 		id: input.id,
 		name: input.name,
 		description: input.description ?? "",
+		...(input.lifecycle && { lifecycle: input.lifecycle }),
 		schedule: input.schedule,
 		start_date: input.start_date,
 		archived_at: null,
@@ -92,10 +96,22 @@ export function applyHabitChanges(
 	const name = fields.name ?? habit.name;
 	const description = fields.description ?? habit.description;
 	const schedule = fields.schedule ?? habit.schedule;
+	let lifecycle = fields.lifecycle ?? habit.lifecycle;
+	if (archived_at !== habit.archived_at) {
+		if (
+			archived &&
+			habitClassification({ id: habit.id, schedule }) === "task"
+		) {
+			lifecycle = { cancelled: true, end_date: null, pauses: [] };
+		} else if (!archived && habit.lifecycle?.cancelled && !fields.lifecycle) {
+			lifecycle = { end_date: null, pauses: [] };
+		}
+	}
 	const sort_key = fields.sort_key ?? habit.sort_key;
 	const changed =
 		name !== habit.name ||
 		description !== habit.description ||
+		JSON.stringify(lifecycle) !== JSON.stringify(habit.lifecycle) ||
 		JSON.stringify(schedule) !== JSON.stringify(habit.schedule) ||
 		archived_at !== habit.archived_at ||
 		sort_key !== habit.sort_key;
@@ -105,6 +121,7 @@ export function applyHabitChanges(
 			...habit,
 			name,
 			description,
+			...(lifecycle && { lifecycle }),
 			schedule,
 			archived_at,
 			sort_key,
@@ -363,6 +380,7 @@ export function applyMutation(
 	ctx: ApplyContext
 ): ApplyOutcome {
 	switch (mutation.type) {
+		case "lifecycle.create":
 		case "habit.create": {
 			const existing = state.habits.get(mutation.id);
 			if (existing) {
@@ -387,6 +405,8 @@ export function applyMutation(
 				}
 			}
 			// Without a key (apps older than 2.4.0) the habit goes last.
+			if (!isValidLifecycle(mutation))
+				return reject("validation_error", "Invalid routine period");
 			const sort_key = mutation.sort_key ?? keyAfterLast(state.habits.values());
 			state.habits.set(
 				mutation.id,
@@ -394,6 +414,7 @@ export function applyMutation(
 			);
 			return { status: "applied", canonical_id: mutation.id, changed: true };
 		}
+		case "lifecycle.update":
 		case "habit.update": {
 			const habit = liveHabit(state, mutation.habit_id);
 			if (!habit) return reject("not_found", "Habit not found");
@@ -415,6 +436,10 @@ export function applyMutation(
 				}
 			}
 			const result = applyHabitChanges(habit, mutation.changes, ctx.now);
+			if (lifecycleConflict(habit, mutation.changes))
+				return reject("conflict", "Routine period was changed elsewhere");
+			if (!isValidLifecycle(result.habit))
+				return reject("validation_error", "Invalid routine period");
 			if (result.changed) state.habits.set(habit.id, result.habit);
 			return {
 				status: "applied",
@@ -631,8 +656,10 @@ export function materialize(
 /** The habit a mutation needs to exist first, if any. */
 export function habitDependency(mutation: Mutation): string | null {
 	switch (mutation.type) {
+		case "lifecycle.create":
 		case "habit.create":
 			return null;
+		case "lifecycle.update":
 		case "habit.update":
 		case "habit.delete":
 		case "habit.restore":
@@ -663,7 +690,10 @@ export function orderOutbox<T extends OutboxItem>(items: readonly T[]): T[] {
 	const sorted = [...items].sort((a, b) => a.seq - b.seq);
 	const createOf = new Map<string, T>();
 	for (const item of sorted) {
-		if (item.mutation.type === "habit.create") {
+		if (
+			item.mutation.type === "habit.create" ||
+			item.mutation.type === "lifecycle.create"
+		) {
 			createOf.set(item.mutation.id, item);
 		}
 	}
@@ -695,7 +725,8 @@ export function blockedBy(
 	const failedCreates = new Map<string, string>();
 	for (const { mutation } of items) {
 		if (
-			mutation.type === "habit.create" &&
+			(mutation.type === "habit.create" ||
+				mutation.type === "lifecycle.create") &&
 			failedMutationIds.has(mutation.mutation_id)
 		) {
 			failedCreates.set(mutation.id, mutation.mutation_id);

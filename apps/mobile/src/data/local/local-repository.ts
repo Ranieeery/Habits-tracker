@@ -7,6 +7,8 @@ import {
 	type Habit,
 	HabitCreateMutation,
 	HabitUpdateMutation,
+	LifecycleCreateMutation,
+	LifecycleUpdateMutation,
 	isSupportedSchedule,
 	type Mutation,
 	type UserSettings,
@@ -30,6 +32,8 @@ import {
 	habitClassification,
 	insightPeriods,
 	isCalendarDate,
+	isValidLifecycle,
+	lifecycleConflict,
 	isWithinWriteWindow,
 	keyAfterLast,
 	lastDayOfYear,
@@ -238,18 +242,24 @@ export function createLocalRepository({
 			}
 			// Last in the list, already before it syncs.
 			const { habits } = await view("habits");
-			const parsed = HabitCreateMutation.safeParse({
+			const schema = input.lifecycle
+				? LifecycleCreateMutation
+				: HabitCreateMutation;
+			const parsed = schema.safeParse({
 				mutation_id: newId(),
 				created_at: at,
-				type: "habit.create",
+				type: schema.shape.type.value,
 				id: input.id ?? newId(),
 				name: input.name,
 				...(input.description && { description: input.description }),
+				...(input.lifecycle && { lifecycle: input.lifecycle }),
 				schedule: input.schedule,
 				start_date: input.start_date,
 				sort_key: input.sort_key ?? keyAfterLast(habits),
 			});
 			if (!parsed.success) throw invalid(parsed.error);
+			if (!isValidLifecycle(parsed.data))
+				throw new DataError("invalid", "Período inválido.");
 			await write(parsed.data);
 			return newHabit(
 				{
@@ -266,16 +276,47 @@ export function createLocalRepository({
 				throw new DataError("not_found", "Habit not found");
 			}
 			const at = now();
-			const parsed = HabitUpdateMutation.safeParse({
+			const period = changes.lifecycle !== undefined;
+			const schema = period ? LifecycleUpdateMutation : HabitUpdateMutation;
+			const parsed = schema.safeParse({
 				mutation_id: newId(),
 				created_at: at,
-				type: "habit.update",
+				type: schema.shape.type.value,
 				habit_id: habitId,
-				changes,
+				changes: period
+					? { expected_lifecycle: habit.lifecycle ?? null, ...changes }
+					: changes,
 			});
 			if (!parsed.success) throw invalid(parsed.error);
 			const result = applyHabitChanges(habit, parsed.data.changes, at);
-			if (result.changed) await write(parsed.data);
+			if (lifecycleConflict(habit, parsed.data.changes))
+				throw new DataError(
+					"conflict",
+					"O período mudou. Confira e tente novamente."
+				);
+			if (!isValidLifecycle(result.habit))
+				throw new DataError("invalid", "Período inválido.");
+			if (result.changed) {
+				// Cancelling/reopening a task also changes its lifecycle, even
+				// when the UI supplied only the archive flag.
+				const mutation = parsed.data;
+				const lifecycle = result.habit.lifecycle;
+				if (
+					mutation.type === "habit.update" &&
+					lifecycle &&
+					lifecycle !== habit.lifecycle
+				) {
+					await write({
+						...mutation,
+						type: "lifecycle.update",
+						changes: {
+							...mutation.changes,
+							lifecycle,
+							expected_lifecycle: habit.lifecycle ?? null,
+						},
+					});
+				} else await write(mutation);
+			}
 			return result.habit;
 		},
 
