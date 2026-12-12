@@ -12,7 +12,7 @@ Como preparar o ambiente, rodar, testar e contribuir. A arquitetura está em [AR
 - [App mobile (development build)](#app-mobile-development-build)
 - [Convenções](#convenções)
 - [Git e versionamento](#git-e-versionamento)
-- [Skills do Claude Code](#skills-do-claude-code)
+- [Instruções e skills dos agentes](#instruções-e-skills-dos-agentes)
 
 ## Requisitos
 
@@ -173,9 +173,11 @@ Push no Android precisa de Firebase: um projeto com um app Android do mesmo pack
 - **Mobile:** a política do `runtimeVersion` é `fingerprint`, e `fingerprint.config.js` tira `version`/`versionCode` do hash: subir a versão sozinho não corta OTAs (mudança nativa corta). O `versionCode` nunca é editado à mão (`appVersionSource: remote` + `autoIncrement`).
 - As tags (`vX.Y.Z`) são criadas pelo dono.
 
-## Skills do Claude Code
+## Instruções e skills dos agentes
 
-O repositório traz skills em `.claude/skills/` (arquivos reais, nunca links simbólicos). As de terceiros ficam fixadas no conteúdo versionado; as origens e os hashes estão no `skills-lock.json`.
+As regras compartilhadas ficam em [AGENTS.md](../AGENTS.md). O [CLAUDE.md](../CLAUDE.md) da raiz importa esse arquivo. As orientações específicas de cada aplicativo continuam nas respectivas pastas.
+
+O Git versiona as skills em `.agents/skills/` e `.claude/skills/` como arquivos reais. Ao atualizar uma skill compartilhada, confira as duas cópias. As skills de design `design-taste-frontend` e `revenue-centric-design` ficam apenas em `.agents/skills/`. A tabela lista as skills compartilhadas.
 
 | Skill                        | Origem                                                 | Licença    | Uso                                               |
 | ---------------------------- | ------------------------------------------------------ | ---------- | ------------------------------------------------- |
