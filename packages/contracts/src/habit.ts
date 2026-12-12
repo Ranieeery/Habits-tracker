@@ -78,7 +78,35 @@ export const ScheduleEdit = z.object({
 });
 export type ScheduleEdit = z.infer<typeof ScheduleEdit>;
 
+export const EXCEPTION_REASON_MAX_LENGTH = 500;
+export const OccurrenceException = z
+	.object({
+		date: CalendarDate,
+		kind: z.enum(["excused", "missed"]),
+		reason: z
+			.string()
+			.trim()
+			.min(1)
+			.max(EXCEPTION_REASON_MAX_LENGTH)
+			.optional(),
+	})
+	.refine((row) => row.kind === "missed" || row.reason === undefined);
+export type OccurrenceException = z.infer<typeof OccurrenceException>;
+export const ExceptionChange = z
+	.object({
+		date: CalendarDate,
+		exception: OccurrenceException.nullable(),
+		expected: OccurrenceException.nullable(),
+	})
+	.refine(
+		({ date, exception, expected }) =>
+			(exception === null) !== (expected === null) &&
+			(exception ?? expected)?.date === date
+	);
+export type ExceptionChange = z.infer<typeof ExceptionChange>;
+
 export const Habit = z.object({
+	exceptions: z.array(OccurrenceException).optional(),
 	...SyncableFields,
 	name: HabitName,
 	/** Empty when none; defaults to empty from an API older than 2.12.0. */

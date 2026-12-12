@@ -8,6 +8,7 @@ import type {
 	CreateHabitRequest,
 	CreateRescheduleRequest,
 	DayResponse,
+	ExceptionChange,
 	Habit,
 	DesktopOrganization,
 	DesktopTaskMergePreviewRequest,
@@ -226,6 +227,19 @@ export function insightsFactsQuery(api: ApiClient, today: CalendarDate) {
 		queryKey: [...queryKeys.summaries, "insights", today] as const,
 		queryFn: () => unwrap(api.v1.insights.$get()),
 	});
+}
+
+export function setException(
+	api: ApiClient,
+	habitId: string,
+	change: ExceptionChange
+) {
+	return unwrap(
+		api.v1.habits[":habit_id"].exceptions.$post({
+			param: { habit_id: habitId },
+			json: change,
+		})
+	);
 }
 
 export function setCompletion(

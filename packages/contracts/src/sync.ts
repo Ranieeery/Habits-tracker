@@ -3,6 +3,7 @@ import { Completion } from "./completion.ts";
 import { ApiErrorBody } from "./errors.ts";
 import {
 	Habit,
+	ExceptionChange,
 	HabitDescription,
 	HabitName,
 	RoutineLifecycle,
@@ -169,7 +170,15 @@ export const RescheduleUndoMutation = z.object({
 });
 export type RescheduleUndoMutation = z.infer<typeof RescheduleUndoMutation>;
 
+export const ExceptionSetMutation = z.object({
+	...MutationBase,
+	type: z.literal("exception.set"),
+	habit_id: Uuid,
+	change: ExceptionChange,
+});
+export type ExceptionSetMutation = z.infer<typeof ExceptionSetMutation>;
 export const Mutation = z.discriminatedUnion("type", [
+	ExceptionSetMutation,
 	HabitCreateMutation,
 	HabitUpdateMutation,
 	LifecycleCreateMutation,

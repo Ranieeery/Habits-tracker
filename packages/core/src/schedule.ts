@@ -1,3 +1,4 @@
+import { exceptionAt } from "./exception.ts";
 import { scheduleAt } from "./schedule-history.ts";
 import {
 	type Habit,
@@ -26,6 +27,7 @@ export type SchedulableHabit = Pick<
 	| "id"
 	| "schedule"
 	| "schedule_history"
+	| "exceptions"
 	| "start_date"
 	| "lifecycle"
 	| "archived_at"
@@ -62,7 +64,7 @@ export function isHabitPossibleOn(
 	date: CalendarDate,
 	{ timeZone, reschedules }: ScheduleOptions
 ): boolean {
-	if (habit.deleted_at !== null) return false;
+	if (habit.deleted_at !== null || exceptionAt(habit, date)) return false;
 	if (date < habit.start_date) return false;
 	if (outsidePeriod(habit, date)) return false;
 	if (habit.archived_at !== null) {
@@ -119,6 +121,8 @@ export function countOn(
 	first?: CalendarDate | null
 ): DayCount {
 	if (habit.deleted_at !== null) return { counted: false, done: false };
+	if (!completed && exceptionAt(habit, date)?.kind === "missed")
+		return { counted: true, done: false };
 	const schedule = scheduleAt(habit, date);
 	if (isSupportedSchedule(schedule) && schedule.type === "deadline") {
 		const firstDone = first === undefined ? (completed ? date : null) : first;

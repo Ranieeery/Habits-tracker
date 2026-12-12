@@ -1,5 +1,14 @@
 import type { CalendarDate } from "@habits/contracts";
-import { type MovedOutItem, movedOutLabel } from "@habits/core";
+import {
+	checkRescheduleUndo,
+	type MovedOutItem,
+	movedOutLabel,
+} from "@habits/core";
+import { useQuery } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button.tsx";
+import { reschedulesQuery } from "@/lib/queries.ts";
+import { useServices } from "@/lib/services.ts";
+import { useRescheduleHabit } from "./use-reschedule-habit.ts";
 import { CalendarArrowUpIcon } from "lucide-react";
 
 /**
@@ -15,11 +24,24 @@ export function MovedOutNotes({
 	items: readonly MovedOutItem[] | undefined;
 	today: CalendarDate;
 }) {
+	const { api } = useServices();
+	const { undo, undoPending } = useRescheduleHabit();
+	const { data } = useQuery({
+		...reschedulesQuery(api),
+		enabled: !!items?.length,
+	});
+	const rows = data?.reschedules ?? [];
 	if (!items || items.length === 0) return null;
 	return (
 		<ul aria-label="Adiados deste dia" className="-mx-2 flex flex-col">
 			{items.map(({ habit, toDate }) => {
 				const label = movedOutLabel(toDate, today);
+				const row = rows.find(
+					(r) =>
+						r.habit_id === habit.id &&
+						r.to_date === toDate &&
+						r.deleted_at === null
+				);
 				return (
 					<li
 						key={habit.id}
@@ -29,11 +51,22 @@ export function MovedOutNotes({
 							className="size-5 shrink-0 text-night-subtle"
 							aria-hidden="true"
 						/>
-						<span className="min-w-0 break-words">
+						<span className="min-w-0 flex-1 break-words">
 							<span className="text-night-foreground">{habit.name}</span>
 							<span aria-hidden="true"> · {label.text}</span>
 							<span className="sr-only">, {label.spoken}</span>
 						</span>
+						{row && !checkRescheduleUndo({ habit, rows, row, today }) && (
+							<Button
+								variant="ghost"
+								size="sm"
+								aria-label={`Desfazer adiamento de ${habit.name}`}
+								disabled={undoPending}
+								onClick={() => undo({ habit, row })}
+							>
+								Desfazer
+							</Button>
+						)}
 					</li>
 				);
 			})}

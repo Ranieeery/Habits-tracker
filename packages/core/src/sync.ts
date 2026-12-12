@@ -1,3 +1,5 @@
+import { changeException, exceptionAt } from "./exception.ts";
+import { rescheduleIndex } from "./reschedule-index.ts";
 // Sync rules shared by the API (applying pushed mutations, REST writes) and
 // the mobile app (showing pending mutations over its copy of the server
 // records). Pure: the instant, the user's today and id generation are passed
@@ -269,6 +271,7 @@ export function syncState(
 }
 
 export interface ApplyContext {
+	timeZone?: string;
 	/** Legacy offline edits have no effective date until server application. */
 	legacyScheduleDate?: CalendarDate;
 	now: number;
@@ -501,6 +504,41 @@ export function applyMutation(
 				changed: result.changed,
 			};
 		}
+		case "exception.set": {
+			const habit = liveHabit(state, mutation.habit_id);
+			if (!habit) return reject("not_found", "Habit not found");
+			const { date } = mutation.change;
+			const conflict = checkMergeConflict(state, ctx, habit.id, date);
+			if (conflict) return mergeConflictOutcome(conflict);
+			if (
+				ctx.today &&
+				(!isWithinWriteWindow(date, ctx.today) || date > ctx.today)
+			)
+				return reject(
+					"date_out_of_range",
+					"Date is outside the editable window",
+					writeWindow(ctx.today)
+				);
+			// Archived habits are rejected before any timezone conversion.
+			const options = {
+				timeZone: ctx.timeZone ?? "UTC",
+				reschedules: rescheduleIndex(
+					reschedulesOf(state, habit.id),
+					state.completions.values()
+				),
+			};
+			const next = changeException(
+				habit,
+				mutation.change,
+				ctx.today ?? date,
+				options,
+				completedDatesOf(state, habit.id),
+				ctx.now
+			);
+			if (!next) return reject("conflict", "Occurrence is no longer available");
+			state.habits.set(habit.id, next);
+			return { status: "applied", canonical_id: habit.id, changed: true };
+		}
 		case "completion.set": {
 			if (!liveHabit(state, mutation.habit_id)) {
 				return reject("not_found", "Habit not found");
@@ -522,6 +560,11 @@ export function applyMutation(
 					writeWindow(ctx.today)
 				);
 			}
+			if (
+				mutation.completed &&
+				exceptionAt(state.habits.get(mutation.habit_id)!, mutation.date)
+			)
+				return reject("conflict", "Undo the occurrence exception first");
 			const key = completionKey(mutation.habit_id, mutation.date);
 			const current = state.completions.get(key) ?? null;
 			let id = mutation.id;
@@ -692,6 +735,7 @@ export function habitDependency(mutation: Mutation): string | null {
 		case "habit.update":
 		case "habit.delete":
 		case "habit.restore":
+		case "exception.set":
 		case "completion.set":
 		case "reschedule.create":
 		case "reschedule.undo":

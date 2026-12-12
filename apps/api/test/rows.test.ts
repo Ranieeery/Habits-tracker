@@ -32,9 +32,18 @@ describe("row types", () => {
 		expectTypeOf<
 			Omit<
 				HabitRow,
-				"user_id" | "server_seq" | "lifecycle" | "schedule_history"
+				| "user_id"
+				| "server_seq"
+				| "lifecycle"
+				| "schedule_history"
+				| "exceptions"
 			>
-		>().toEqualTypeOf<Omit<Habit, "lifecycle" | "schedule_history">>();
+		>().toEqualTypeOf<
+			Omit<Habit, "lifecycle" | "schedule_history" | "exceptions">
+		>();
+		expectTypeOf<HabitRow["exceptions"]>().toEqualTypeOf<NonNullable<
+			Habit["exceptions"]
+		> | null>();
 		expectTypeOf<HabitRow["schedule_history"]>().toEqualTypeOf<NonNullable<
 			Habit["schedule_history"]
 		> | null>();

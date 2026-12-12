@@ -8,6 +8,7 @@ import type {
 	CreateRescheduleRequest,
 	DesktopHabitClassification,
 	DesktopTaskMergePreviewRequest,
+	ExceptionChange,
 	Habit,
 	ReschedulesResponse,
 	ReuseArchivedTaskRequest,
@@ -288,6 +289,20 @@ export function useCreateHabit() {
 	});
 }
 
+export function useSetException() {
+	const { repository } = useServices();
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: ({
+			habitId,
+			change,
+		}: {
+			habitId: string;
+			change: ExceptionChange;
+		}) => repository.setException(habitId, change),
+		onSuccess: () => invalidateHabitData(queryClient),
+	});
+}
 export function useUpdateHabit() {
 	const { repository } = useServices();
 	const queryClient = useQueryClient();

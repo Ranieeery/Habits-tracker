@@ -138,7 +138,7 @@ describe("effective schedules", () => {
 			[]
 		);
 	});
-	it("keeps historical postponements when switching to a non-postponable pattern", () => {
+	it("keeps historical postponements when switching to a different pattern", () => {
 		const h = {
 			...base,
 			schedule: { type: "monthly_days" as const, days: [1] },

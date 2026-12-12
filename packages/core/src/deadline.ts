@@ -1,3 +1,4 @@
+import { exceptionAt } from "./exception.ts";
 import { deadlinePeriodKey, scheduleAt } from "./schedule-history.ts";
 // Deadline tasks (2.13.0): a habit with a `deadline` schedule can be done any
 // day from its start until `due_date`. Only its first live completion counts
@@ -89,7 +90,12 @@ export function deadlineOn<
 		if (!deadline || habit.deleted_at !== null || habit.archived_at !== null) {
 			continue;
 		}
-		if (habit.start_date > today || deadline.due_date < today) continue;
+		if (
+			habit.start_date > today ||
+			deadline.due_date < today ||
+			exceptionAt(habit, deadline.due_date)
+		)
+			continue;
 		const done = first.get(completionPeriod(habit, today));
 		if (done !== undefined && done < today) continue;
 		items.push({
@@ -152,12 +158,13 @@ export function deadlineDoneLabel(
  * past its due date and its overdue window. Other habits: false.
  */
 export function isDeadlineSettled(
-	habit: Pick<Habit, "schedule">,
+	habit: Pick<Habit, "schedule" | "exceptions">,
 	first: CalendarDate | undefined,
 	today: CalendarDate
 ): boolean {
 	const deadline = deadlineOf(habit.schedule);
 	if (!deadline) return false;
+	if (exceptionAt(habit, deadline.due_date)) return true;
 	if (first !== undefined && first <= today) return true;
 	return today > addDays(deadline.due_date, OVERDUE_WINDOW_DAYS);
 }

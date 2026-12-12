@@ -1,6 +1,7 @@
 import {
 	ArchivedTasksResponse,
 	CreateHabitRequest,
+	ExceptionChange,
 	HabitListResponse,
 	isSupportedSchedule,
 	HabitParams,
@@ -16,6 +17,8 @@ import {
 	habitDatesError,
 	isValidLifecycle,
 	keyAfterLast,
+	isWithinWriteWindow,
+	writeWindow,
 	newHabit,
 } from "@habits/core";
 import { createRoute } from "@hono/zod-openapi";
@@ -41,6 +44,7 @@ import {
 	planTaskReuseMerge,
 	reuseArchivedTask,
 } from "../repos/archived-tasks.ts";
+import { setException } from "../repos/exceptions.ts";
 import { listTaskFirsts } from "../repos/completions.ts";
 import { uuidV7 } from "../lib/ids.ts";
 import {
@@ -129,6 +133,22 @@ const updateRoute = createRoute({
 		...commonErrors,
 		...dateErrors,
 		...notFoundError,
+	},
+});
+
+const exceptionRoute = createRoute({
+	method: "post",
+	path: "/habits/{habit_id}/exceptions",
+	tags,
+	summary:
+		"Excuse a scheduled occurrence, record a missed day or undo the decision",
+	request: { params: HabitParams, body: jsonBody(ExceptionChange) },
+	responses: {
+		200: jsonResponse(HabitResponse, "Updated"),
+		...commonErrors,
+		...notFoundError,
+		409: errorResponse("Occurrence unavailable or changed"),
+		...dateErrors,
 	},
 });
 
@@ -340,6 +360,37 @@ export const habitRoutes = router()
 				? c.json({ error: result.error }, 409)
 				: c.json({ error: result.error }, 422);
 		}
+		return c.json({ habit: result }, 200);
+	})
+	.openapi(exceptionRoute, async (c) => {
+		const { habit_id } = c.req.valid("param");
+		const change = c.req.valid("json");
+		const context = await userToday(c);
+		if (
+			!isWithinWriteWindow(change.date, context.today) ||
+			change.date > context.today
+		)
+			return c.json(
+				errorBody(
+					"date_out_of_range",
+					"Exception date is outside the editable window",
+					{ ...writeWindow(context.today), to: context.today }
+				),
+				422
+			);
+		const result = await setException(
+			c.var.db,
+			c.var.userId,
+			habit_id,
+			change,
+			context
+		);
+		if (!result) return c.json(errorBody("not_found", "Habit not found"), 404);
+		if (result === "conflict")
+			return c.json(
+				errorBody("conflict", "Occurrence unavailable or changed"),
+				409
+			);
 		return c.json({ habit: result }, 200);
 	})
 	.openapi(deleteRoute, async (c) => {

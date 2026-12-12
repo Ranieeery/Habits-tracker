@@ -438,3 +438,123 @@ it("preserves cancellations over sync without treating legacy archives as cancel
 		task.id,
 	]);
 });
+
+it("excuses one date without a penalty, guards the account and restores it on undo", async () => {
+	const { api, create, day, request, pull, patch } = await setup();
+	const habit = await create({});
+	const path = "habits/" + habit.id + "/exceptions";
+	const exception = { kind: "excused", date: today };
+	const change = { date: today, exception, expected: null };
+	const stranger = await createUser(
+		makeApi(now, { ALLOW_SIGNUP: "true" }),
+		"other@example.com"
+	);
+	const outside = await api.request(
+		"/v1/" + path,
+		json(change, { method: "POST", headers: stranger.auth() })
+	);
+	expect(outside.status).toBe(404);
+	for (const date of ["2026-10-10", "2026-09-08"]) {
+		const invalid = await request(path, "POST", {
+			date,
+			exception: { ...exception, date },
+			expected: null,
+		});
+		expect(invalid.status).toBe(422);
+		expect(await invalid.json()).toMatchObject({
+			error: { code: "date_out_of_range" },
+		});
+	}
+	expect(
+		(
+			await request(path, "POST", {
+				...change,
+				exception: { ...exception, reason: "invalid" },
+			})
+		).status
+	).toBe(422);
+	const before = await pull();
+	expect((await request(path, "POST", change)).status).toBe(200);
+	expect((await request(path, "POST", change)).status).toBe(409);
+	expect((await pull(before.cursor)).changes.habits[0]?.exceptions).toEqual([
+		exception,
+	]);
+	await patch(habit.id, { name: "Outro nome" });
+	const view = await day(today);
+	expect(view.possible_habits).toEqual([]);
+	expect(view.exceptions?.[0]?.exceptions).toEqual([exception]);
+	const summary = async () =>
+		SummaryResponse.parse(await (await request("summary?year=2026")).json());
+	expect((await summary()).days.filter((d) => d.possible)).toEqual([]);
+	const mark = () =>
+		request("habits/" + habit.id + "/completions/" + today, "PUT", {
+			completed: true,
+		});
+	expect((await mark()).status).toBe(409);
+	expect(
+		(
+			await request(path, "POST", {
+				date: today,
+				exception: null,
+				expected: exception,
+			})
+		).status
+	).toBe(200);
+	expect((await day(today)).possible_habits[0]?.id).toBe(habit.id);
+	expect((await summary()).days.filter((d) => d.possible)).toEqual([
+		{ date: today, possible: 1, completed: 0 },
+	]);
+	expect((await mark()).status).toBe(200);
+	expect((await request(path, "POST", change)).status).toBe(409);
+});
+it("keeps a missed occurrence in the rate and rejects stale offline actions", async () => {
+	const { create, push, pull, request } = await setup();
+	const habit = await create({});
+	const before = await pull();
+	const missed = { date: today, kind: "missed", reason: "Viagem" };
+	const mutation = {
+		type: "exception.set",
+		mutation_id: id(),
+		created_at: Date.parse(now),
+		habit_id: habit.id,
+		change: { date: today, exception: missed, expected: null },
+	};
+	const check = {
+		type: "completion.set",
+		mutation_id: id(),
+		id: id(),
+		habit_id: habit.id,
+		date: today,
+		completed: true,
+		created_at: Date.parse(now),
+	};
+	const result = await push([mutation, check]);
+	expect(result.map((row) => row.status)).toEqual(["applied", "rejected"]);
+	expect((await push([mutation]))[0]?.status).toBe("duplicate");
+	expect((await pull(before.cursor)).changes.habits[0]?.exceptions).toEqual([
+		missed,
+	]);
+	const summary = SummaryResponse.parse(
+		await (await request("summary?year=2026")).json()
+	);
+	expect(summary.days.filter((d) => d.possible)).toEqual([
+		{ date: today, possible: 1, completed: 0 },
+	]);
+	const undo = {
+		...mutation,
+		mutation_id: id(),
+		change: { date: today, exception: null, expected: missed },
+	};
+	const stale = {
+		...undo,
+		mutation_id: id(),
+		change: { ...undo.change, expected: { ...missed, reason: "Outra" } },
+	};
+	const after = await push([stale, undo, { ...check, mutation_id: id() }]);
+	expect(after.map((row) => row.status)).toEqual([
+		"rejected",
+		"applied",
+		"applied",
+	]);
+	expect((await pull(before.cursor)).changes.habits[0]?.exceptions).toEqual([]);
+});

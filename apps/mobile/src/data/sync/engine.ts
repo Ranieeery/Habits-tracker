@@ -21,10 +21,10 @@ import type { LocalStore } from "../local/store.ts";
 import { classifyFailure, type SyncTransport } from "./transport.ts";
 
 /**
- * What the local mirror holds (2: postponements, 3: periods, 4: schedule history). A
+ * What the local mirror holds (2: postponements, 3: periods, 4: schedule history, 5: exceptions). A
  * mirror pulled by an older build is pulled again once, keeping the outbox.
  */
-export const MIRROR_VERSION = 4;
+export const MIRROR_VERSION = 5;
 
 // Leave room for guarded writes when pausing many routines together.
 export const PUSH_BATCH_SIZE = 20;

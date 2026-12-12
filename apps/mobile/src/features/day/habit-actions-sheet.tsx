@@ -1,4 +1,5 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { EXCEPTION_REASON_MAX_LENGTH } from "@habits/contracts";
 import type {
 	CalendarDate,
 	DesktopHabitClassification,
@@ -34,6 +35,7 @@ import {
 	useNewId,
 	useRescheduleHabit,
 	useScheduleOptions,
+	useSetException,
 	useSyncStatus,
 	useUndoReschedule,
 	useUndoTaskMerge,
@@ -48,15 +50,18 @@ import {
 } from "@/features/habits/habit-form.tsx";
 import { useDiscardGuard } from "@/features/habits/use-discard-guard.ts";
 import { BottomSheet } from "@/ui/bottom-sheet.tsx";
-import type { IconName } from "@/ui/button.tsx";
+import { formatShortDate } from "@/lib/format.ts";
+import { Button, type IconName } from "@/ui/button.tsx";
 import { ConfirmDialog } from "@/ui/confirm-dialog.tsx";
 import { PressableScale } from "@/ui/pressable-scale.tsx";
-import { FieldError } from "@/ui/text-field.tsx";
+import { TextField, FieldError } from "@/ui/text-field.tsx";
 import { useToast } from "@/ui/toast.tsx";
 import { type OccurrenceTarget, RescheduleForm } from "./reschedule-form.tsx";
 
 const ICONS: Record<HabitActionId, IconName> = {
 	edit: "pencil-outline",
+	excused: "calendar-remove-outline",
+	missed: "calendar-alert",
 	reschedule: "calendar-arrow-right",
 	description: "text-box-outline",
 	archive: "archive-outline",
@@ -75,6 +80,7 @@ const ICONS: Record<HabitActionId, IconName> = {
 
 /** What a row adds for "Adiar" (2.16.0). */
 export interface RescheduleContext {
+	exceptionDate?: CalendarDate | null;
 	availability: RescheduleAvailability;
 	occurrence: OccurrenceTarget;
 	/** "Arquivar"/"Desarquivar" too (false on the preview days). */
@@ -99,6 +105,8 @@ export function HabitActionsSheet({
 	const toast = useToast();
 	const update = useUpdateHabit();
 	const postpone = useRescheduleHabit();
+	const exception = useSetException();
+	const [reason, setReason] = useState("");
 	const undoPostpone = useUndoReschedule();
 	const orgQuery = useDesktopOrganization();
 	const updateClassification = useUpdateClassification();
@@ -109,9 +117,9 @@ export function HabitActionsSheet({
 	const today = useToday();
 	const timeZone = useUserTimeZone();
 	const { height } = useWindowDimensions();
-	const [mode, setMode] = useState<"actions" | "edit" | "reschedule">(
-		"actions"
-	);
+	const [mode, setMode] = useState<
+		"actions" | "edit" | "reschedule" | "missed" | "excused"
+	>("actions");
 	const editing = mode === "edit";
 	const [error, setError] = useState<string>();
 	const [saveError, setSaveError] = useState<unknown>();
@@ -140,6 +148,7 @@ export function HabitActionsSheet({
 	const busy =
 		update.isPending ||
 		postpone.isPending ||
+		exception.isPending ||
 		updateClassification.isPending ||
 		undoMerge.isPending;
 
@@ -153,7 +162,7 @@ export function HabitActionsSheet({
 		onClose();
 	};
 	const guard = useDiscardGuard();
-	// Only the habit form asks; the menu and "Adiar" close at once.
+	// Ask before discarding a habit draft or a typed justification.
 	const requestClose = () => {
 		if (busy) return;
 		if (undoConfirm) {
@@ -164,7 +173,7 @@ export function HabitActionsSheet({
 			setFormConfirm(null);
 			return;
 		}
-		if (editing) guard.request(close);
+		if (editing || mode === "missed") guard.request(close);
 		else close();
 	};
 
@@ -274,8 +283,71 @@ export function HabitActionsSheet({
 			}
 		);
 
+	const recordException = (
+		target: Habit,
+		date: CalendarDate,
+		kind: "excused" | "missed"
+	) => {
+		setError(undefined);
+		const row = {
+			date,
+			kind,
+			...(kind === "missed" && reason.trim() && { reason: reason.trim() }),
+		};
+		exception.mutate(
+			{ habitId: target.id, change: { date, exception: row, expected: null } },
+			{
+				onSuccess: () => {
+					guard.onDirtyChange(false);
+					setReason("");
+					setMode("actions");
+					onClose();
+					toast(
+						"info",
+						kind === "excused" ? "Ocorrência dispensada" : "Falta registrada",
+						target.name + " · " + formatShortDate(date),
+						{
+							action: {
+								label: "Desfazer",
+								onPress: () =>
+									exception.mutate(
+										{
+											habitId: target.id,
+											change: { date, expected: row, exception: null },
+										},
+										{
+											onSuccess: () =>
+												toast("info", "Alteração desfeita", target.name),
+											onError: (failure) => {
+												if (!isUnauthorized(failure))
+													toast(
+														"error",
+														"Não foi possível desfazer",
+														errorMessage(failure)
+													);
+											},
+										}
+									),
+							},
+						}
+					);
+				},
+				onError: (failure) => {
+					if (!isUnauthorized(failure))
+						setError(failure.message || errorMessage(failure));
+				},
+			}
+		);
+	};
 	const run = (target: Habit, action: HabitActionId) => {
 		switch (action) {
+			case "excused":
+			case "missed":
+				setReason("");
+				guard.onDirtyChange(false);
+				setError(undefined);
+				setMode(action);
+				return;
 			case "edit":
 				setError(undefined);
 				setSaveError(undefined);
@@ -364,6 +436,7 @@ export function HabitActionsSheet({
 	};
 
 	const target = habit;
+	const selectedDate = context?.exceptionDate;
 	const organization = orgQuery.data;
 	const offline = syncStatus.state === "offline";
 	const classification =
@@ -418,7 +491,7 @@ export function HabitActionsSheet({
 			titleRef={titleRef}
 			onClose={requestClose}
 			overlay={
-				editing && guard.asking ? (
+				(editing || mode === "missed") && guard.asking ? (
 					<ConfirmDialog
 						inline
 						visible
@@ -459,7 +532,48 @@ export function HabitActionsSheet({
 				}
 			}}
 		>
-			{target && mode === "reschedule" && context ? (
+			{target && selectedDate && (mode === "excused" || mode === "missed") ? (
+				<ScrollView
+					style={{ maxHeight: height * 0.65, flexShrink: 1 }}
+					keyboardShouldPersistTaps="handled"
+				>
+					<View className="gap-4">
+						<Text selectable className="text-base text-night-foreground">
+							{formatShortDate(selectedDate)} ·{" "}
+							{mode === "excused"
+								? "A ocorrência fica fora da taxa de conclusão."
+								: "A falta continua contando na taxa de conclusão."}
+						</Text>
+						{mode === "missed" ? (
+							<TextField
+								label="Justificativa (opcional)"
+								value={reason}
+								onChangeText={(text) => {
+									setReason(text);
+									guard.onDirtyChange(!!text.trim());
+								}}
+								maxLength={EXCEPTION_REASON_MAX_LENGTH}
+								multiline
+								editable={!exception.isPending}
+							/>
+						) : null}
+						<FieldError>{error}</FieldError>
+						<Button
+							pending={exception.isPending}
+							label={
+								mode === "excused" ? "Dispensar ocorrência" : "Registrar falta"
+							}
+							onPress={() => recordException(target, selectedDate, mode)}
+						/>
+						<Button
+							variant="ghost"
+							label="Cancelar"
+							disabled={exception.isPending}
+							onPress={requestClose}
+						/>
+					</View>
+				</ScrollView>
+			) : target && mode === "reschedule" && context ? (
 				<ScrollView
 					style={{ maxHeight: height * 0.7, flexShrink: 1 }}
 					keyboardShouldPersistTaps="handled"
@@ -525,6 +639,7 @@ export function HabitActionsSheet({
 						) : null}
 						{habitActions(target, context?.availability, {
 							archive: context?.archive ?? true,
+							exceptions: !!context?.exceptionDate,
 						}).map((action) => (
 							<PressableScale
 								key={action.id}

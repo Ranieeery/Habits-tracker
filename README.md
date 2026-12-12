@@ -21,8 +21,9 @@ Rastreador de hábitos pessoal com heatmap no estilo das contribuições do GitH
 - **Hoje:** marcar e desmarcar com "Desfazer"; **atrasados** (hábitos de dia fixo perdidos ficam na lista por até 15 dias); grupo "Com prazo"; "Próximos".
 - **Editar dias passados** até 30 dias atrás, depois de uma confirmação.
 - **Insights** com comparação de períodos, filtros no mapa e organização de tarefas em grupos. Ao reutilizar uma tarefa anterior, o histórico fica reunido.
-- **Adiar uma ocorrência** de data única ou de dias do mês (até 2 vezes), sem falha no dia original.
-- **Menu de ações** em cada linha (editar, adiar, ver descrição, arquivar), **descrições** com um pouco de Markdown, ordem personalizada, arquivar e apagar com "Desfazer".
+- **Exceções por ocorrência** com dispensa, falta justificada ou sem justificativa e opção de desfazer.
+- **Adiamentos** de data única, dias do mês, dias da semana, intervalos e repetição anual, sem alterar as demais datas.
+- **Menu de ações** em cada linha (editar, adiar, dispensar, registrar falta, ver descrição, arquivar), **descrições** com um pouco de Markdown, ordem personalizada, arquivar e apagar com "Desfazer".
 - **Notificações push** no Android (Expo) e na web (Web Push): resumo da manhã às 09:00 e lembrete no horário escolhido.
 - **Offline-first no Android:** os dados ficam num SQLite no aparelho e sincronizam com o servidor quando há rede, inclusive em segundo plano.
 - **PWA instalável**, com atualização sob demanda.

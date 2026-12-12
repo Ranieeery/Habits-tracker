@@ -180,6 +180,25 @@ describe("REST", () => {
 		expect(body).not.toMatch(/endpoint|p256dh|ExponentPushToken/);
 	});
 
+	it.each([
+		{ type: "weekdays", days: [2] },
+		{ type: "interval", every: 3, anchor_date: TODAY },
+		{ type: "yearly", month: 10, day: 20 },
+	])(
+		"postpones a $type occurrence and restores the original day on undo",
+		async (schedule) => {
+			const habit = await createHabit(alice, "Exercício", schedule);
+			const later = "2026-10-22";
+			const result = await postpone(alice, habit.id, { to_date: later });
+			expect(result.status).toBe(201);
+			const move = await rowOf(result);
+			expect((await day(alice, TODAY)).possible_habits).toEqual([]);
+			expect((await day(alice, later)).possible_habits).toEqual([habit]);
+			expect((await undo(alice, habit.id, move.id)).status).toBe(200);
+			expect((await day(alice, TODAY)).possible_habits).toEqual([habit]);
+			expect((await day(alice, later)).possible_habits).toEqual([]);
+		}
+	);
 	it("validates with the core rules", async () => {
 		const conta = await createHabit(alice, "Pagar conta");
 		const today = await postpone(alice, conta.id, { to_date: TODAY });

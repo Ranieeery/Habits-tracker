@@ -160,6 +160,8 @@ describe("the habit actions menu", () => {
 		const items = within(menu).getAllByRole("menuitem");
 		expect(items.map((item) => item.textContent)).toEqual([
 			"Editar hábitoVale para todos os dias",
+			"DispensarNão afeta a taxa",
+			"Registrar faltaConta como não realizada",
 			"Ver descrição completa",
 			"Arquivar",
 		]);
@@ -177,7 +179,12 @@ describe("the habit actions menu", () => {
 			within(other)
 				.getAllByRole("menuitem")
 				.map((item) => item.textContent)
-		).toEqual(["Editar hábitoVale para todos os dias", "Arquivar"]);
+		).toEqual([
+			"Editar hábitoVale para todos os dias",
+			"DispensarNão afeta a taxa",
+			"Registrar faltaConta como não realizada",
+			"Arquivar",
+		]);
 	});
 
 	it("opens at the pointer on a right click inside the row only, and never marks", async () => {

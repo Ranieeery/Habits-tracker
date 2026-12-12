@@ -4,6 +4,13 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.20.0 Exceções e adiamentos
+
+- [ ] Na web e no Android, concluir um de dois itens e dispensar o outro. Conferir 1 de 1, desfazer e verificar 1 de 2. Registrar falta com e sem justificativa. Conferir que a falta continua na taxa e não gera lembrete.
+- [ ] Resolver uma tarefa atrasada e uma com prazo vencido. Abrir a data indicada, conferir o Histórico e desfazer. Conferir o bloqueio fora da janela de edição.
+- [ ] Adiar uma segunda para terça antes da próxima quarta. Testar intervalo de três dias e repetição anual, inclusive 29/02. Verificar a ausência de falha na origem, a nova data e o desfazer.
+- [ ] Atualizar o Android com fila offline, registrar e desfazer sem conexão, reiniciar e sincronizar. Verificar na web. Simular decisão conflitante em outro dispositivo e rejeição por API antiga.
+
 ## 2.19.0 Versões da repetição
 
 - [ ] Na web e no Android, editar uma rotina diária com uma pausa passada e conclusões. Trocar para segundas e salvar com **A partir de hoje**. Conferir mapa, sequências e Insights até ontem e o próximo dia previsto. Repetir a edição no mesmo dia.

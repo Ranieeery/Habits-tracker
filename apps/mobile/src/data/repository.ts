@@ -13,6 +13,7 @@ import type {
 	DesktopOrganization,
 	DesktopTaskMergePreview,
 	DesktopTaskMergePreviewRequest,
+	ExceptionChange,
 	Habit,
 	HabitReschedule,
 	PushTestResponse,
@@ -89,6 +90,7 @@ export interface HabitsRepository {
 	/** Undoes the last postponement of an occurrence. */
 	undoReschedule(habitId: string, rescheduleId: string): Promise<void>;
 
+	setException(habitId: string, change: ExceptionChange): Promise<void>;
 	/** Habits possible on a local date and which of them were completed. */
 	getDay(date: CalendarDate): Promise<DayData>;
 	/**

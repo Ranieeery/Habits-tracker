@@ -130,6 +130,15 @@ export function describeMutation(
 			return `Apagar ${nameOf(mutation.habit_id)}`;
 		case "habit.restore":
 			return `Restaurar ${nameOf(mutation.habit_id)}`;
+		case "exception.set": {
+			const { date, exception } = mutation.change;
+			const label = !exception
+				? "Desfazer exceção de"
+				: exception.kind === "excused"
+					? "Dispensar"
+					: "Registrar falta de";
+			return `${label} ${nameOf(mutation.habit_id)} em ${formatShortDate(date)}`;
+		}
 		case "completion.set":
 			return `${mutation.completed ? "Marcar" : "Desmarcar"} ${nameOf(mutation.habit_id)} em ${formatShortDate(mutation.date)}`;
 		case "reschedule.create":

@@ -287,17 +287,25 @@ describe("checkReschedule: when it is allowed", () => {
 		).toBe("occurrence_passed");
 	});
 
-	it("only single dates and days of the month", () => {
+	it("allows spaced weekly, interval and annual occurrences without crossing the next date", () => {
 		for (const schedule of [
 			{ type: "weekdays", days: [2] },
 			{ type: "interval", every: 2, anchor_date: TODAY },
 			{ type: "yearly", month: 10, day: 20 },
-			{ type: "deadline", due_date: TODAY },
 		] as const) {
-			expect(check(habit("k", { schedule }), { to_date: "2026-10-22" })).toBe(
-				"not_reschedulable"
-			);
+			const h = habit("k", { schedule });
+			expect(check(h, { to_date: "2026-10-21" })).toBeNull();
+			const opts = options([row("k", TODAY, "2026-10-21")]);
+			expect(isHabitPossibleOn(h, TODAY, opts)).toBe(false);
+			expect(isHabitPossibleOn(h, "2026-10-21", opts)).toBe(true);
+			if (schedule.type !== "yearly")
+				expect(check(h, { to_date: "2026-10-27" })).toBe("crosses_next");
 		}
+		expect(
+			check(habit("k", { schedule: { type: "deadline", due_date: TODAY } }), {
+				to_date: "2026-10-22",
+			})
+		).toBe("not_reschedulable");
 	});
 
 	it("not archived, and only on an occurrence", () => {

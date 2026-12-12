@@ -1,7 +1,6 @@
+import { exceptionAt } from "./exception.ts";
 import { scheduleAt } from "./schedule-history.ts";
-// Postponing one occurrence of a fixed-day habit (2.16.0): a single date or
-// one day of a days-of-the-month habit moves to a later date without leaving
-// a failure on its nominal date. The rules here are the only ones: the API
+// Postpone one occurrence without shifting the series. The rules here are the only ones: the API
 // (REST and sync), the web and the mobile app all call `checkReschedule` and
 // `checkRescheduleUndo`. Pure: today and the time zone are parameters.
 import type {
@@ -33,7 +32,7 @@ export const MAX_RESCHEDULES = 2;
 export const RESCHEDULE_MAX_DAYS = 90;
 
 export type RescheduleProblem =
-	/** Not a single date or days of the month. */
+	/** The schedule cannot be postponed. */
 	| "not_reschedulable"
 	| "archived"
 	/** The nominal date is not an occurrence of the habit's schedule. */
@@ -49,7 +48,7 @@ export type RescheduleProblem =
 	| "not_later"
 	/** More than `RESCHEDULE_MAX_DAYS` after today. */
 	| "too_far"
-	/** Days of the month: on or after the next nominal occurrence. */
+	/** On or after the next nominal occurrence. */
 	| "crosses_next";
 
 export type RescheduleUndoProblem =
@@ -187,6 +186,11 @@ export function checkReschedule({
 	if (original < habit.start_date || !matchesSchedule(schedule, original))
 		return "not_an_occurrence";
 	const state = occurrenceState(rows, habit.id, original);
+	if (
+		exceptionAt(habit, state.effective) ||
+		exceptionAt(habit, request.to_date)
+	)
+		return "stale";
 	if (state.count >= MAX_RESCHEDULES) return "limit_reached";
 	if (
 		request.from_date !== state.effective ||
@@ -208,7 +212,7 @@ export function checkReschedule({
 }
 
 export interface RescheduleUndoInput {
-	habit: Pick<SchedulableHabit, "archived_at">;
+	habit: Pick<SchedulableHabit, "archived_at" | "exceptions">;
 	rows: Iterable<RescheduleFacts>;
 	/** The row to undo (live). */
 	row: RescheduleFacts;
@@ -229,7 +233,12 @@ export function checkRescheduleUndo({
 }: RescheduleUndoInput): RescheduleUndoProblem | null {
 	if (habit.archived_at !== null) return "archived";
 	const state = occurrenceState(rows, row.habit_id, row.original_date);
-	if (state.last?.id !== row.id) return "not_last";
+	if (
+		exceptionAt(habit, row.to_date) ||
+		exceptionAt(habit, row.from_date) ||
+		state.last?.id !== row.id
+	)
+		return "not_last";
 	if (row.from_date < today) return "undo_passed";
 	return null;
 }
@@ -350,7 +359,7 @@ export function rescheduleProblemText(
 ): string {
 	switch (problem) {
 		case "not_reschedulable":
-			return "Só dá para adiar hábitos de data única ou de dias do mês.";
+			return "Esta repetição não permite adiamento.";
 		case "archived":
 			return "O hábito está arquivado.";
 		case "not_an_occurrence":
@@ -406,8 +415,7 @@ export interface RescheduleRowContext {
 
 /**
  * "Adiar" on a habit row: only on today and the preview days, on the row
- * whose occurrence lives that day (not overdue, not done, the habit a single
- * date or days of the month and not archived); disabled with the reason when
+ * whose occurrence lives that day (not overdue, not done, supported and not archived); disabled with the reason when
  * the limit is reached or no date is left before the next occurrence.
  */
 export function rescheduleAvailability(

@@ -1,3 +1,4 @@
+import { exceptionAt } from "./exception.ts";
 import { deadlinePeriodKey, scheduleAt } from "./schedule-history.ts";
 // Overdue fixed-day habits (2.8.0). A habit on days of the month, a single
 // date or yearly that was not completed on its day shows as overdue on
@@ -32,7 +33,12 @@ import {
 	type ScheduleOptions,
 	type TimeZoneOptions,
 } from "./schedule.ts";
-import { hasMoves, moveTo, nextNominalAfter } from "./reschedule-index.ts";
+import {
+	hasMoves,
+	moveFrom,
+	moveTo,
+	nextNominalAfter,
+} from "./reschedule-index.ts";
 import { formatDayMonth } from "./schedule-text.ts";
 import { compareHabitOrder } from "./sort-key.ts";
 import { mergedSourceIds } from "./organization.ts";
@@ -123,7 +129,7 @@ export function overdueOccurrence(
 	options: OverdueOptions
 ): OverdueOccurrence | null {
 	if (habit.deleted_at !== null || habit.archived_at !== null) return null;
-	if (outsidePeriod(habit, today)) return null;
+	if (outsidePeriod(habit, today) || exceptionAt(habit, today)) return null;
 	const schedule = scheduleAt(habit, today);
 	const boundaryFrom = habit.schedule_history
 		?.filter((row) => row.before <= today)
@@ -140,8 +146,11 @@ export function overdueOccurrence(
 		const { year } = parseCalendarDate(today);
 		const on = (y: number) => annualDate(y, schedule.month, schedule.day);
 		const previous = on(year) < today ? year : year - 1;
-		const candidate = on(previous);
+		const original = on(previous);
+		const candidate =
+			moveFrom(habit, original, options.reschedules)?.effective ?? original;
 		if (
+			candidate < today &&
 			(!boundaryFrom || candidate >= boundaryFrom) &&
 			candidate >= from &&
 			isHabitPossibleOn(habit, candidate, options)
@@ -158,6 +167,7 @@ export function overdueOccurrence(
 	for (let back = 1; since === null && back <= limit; back++) {
 		const date = addDays(today, -back);
 		if (boundaryFrom && date < boundaryFrom) break;
+		if (exceptionAt(habit, date)) return null;
 		if (from && date < from && (weekly || back > OVERDUE_DAYS)) break;
 		if (isHabitPossibleOn(habit, date, options)) {
 			since = date;
@@ -342,7 +352,7 @@ export function pendingTodayCount(
 		? habits.filter((habit) => !hidden.has(habit.id))
 		: habits;
 	const { possible, completed } = summarizeDay(
-		activeHabits,
+		activeHabits.filter((h) => !exceptionAt(h, today)),
 		completions,
 		today,
 		options
@@ -394,6 +404,7 @@ export interface MovedOutItem {
 }
 
 export interface DayItems {
+	exceptions?: Habit[];
 	/**
 	 * Overdue habits first, then the day's habits, then the open deadline
 	 * tasks ("Com prazo", by due date), each habit once.
@@ -475,9 +486,14 @@ export function dayItems(day: DayResponse): DayItems {
 	return {
 		items,
 		progress: {
-			possible: counted.length,
+			possible:
+				counted.length +
+				(day.exceptions?.filter(
+					(h) => exceptionAt(h, day.date)?.kind === "missed"
+				).length ?? 0),
 			completed: counted.filter((item) => item.done).length,
 		},
+		...(day.exceptions?.length && { exceptions: day.exceptions }),
 		...(day.moved_out !== undefined &&
 			day.moved_out.length > 0 && {
 				movedOut: day.moved_out.map((item) => ({

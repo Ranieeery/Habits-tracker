@@ -25,6 +25,7 @@ import { habitsQuery } from "@/lib/queries.ts";
 import { useServices } from "@/lib/services.ts";
 import { DayItemsList } from "./day-items-list.tsx";
 import { MovedOutNotes } from "./moved-out-notes.tsx";
+import { ExceptionNotes } from "./occurrence-exceptions.tsx";
 import { NewHabitDialog } from "./new-habit-dialog.tsx";
 import { PastDayBar } from "./past-day-bar.tsx";
 import { UpcomingSection } from "./upcoming-section.tsx";
@@ -74,7 +75,9 @@ export function DayView({
 	const isToday = date === today;
 	const editable = isDayEditable(editState, unlocked);
 	const hasHabits = (view?.items.length ?? 0) > 0;
-	const confirmedEmpty = !hasHabits && habits.data?.length === 0;
+	const hasExceptions = !!view?.exceptions?.length;
+	const confirmedEmpty =
+		!hasExceptions && !hasHabits && habits.data?.length === 0;
 	const showCreate = isToday && (hasHabits || habits.isSuccess);
 
 	const [weekday = "", ...rest] = formatLongDate(date).split(", ");
@@ -126,7 +129,7 @@ export function DayView({
 				</div>
 			) : day.isError && !day.data ? (
 				<ErrorState error={day.error} onRetry={() => day.refetch()} />
-			) : view === null ? null : view.items.length === 0 && isToday ? (
+			) : view === null ? null : !hasHabits && !hasExceptions && isToday ? (
 				habits.isPending ? (
 					<Skeleton className="h-12 w-full" />
 				) : habits.isError ? (
@@ -138,7 +141,7 @@ export function DayView({
 							: "Nenhum hábito previsto para hoje."}
 					</p>
 				)
-			) : view.items.length === 0 ? (
+			) : !hasHabits && !hasExceptions ? (
 				<EmptyState
 					title="Nenhum hábito para este dia"
 					description="Hábitos aparecem nos dias em que se repetem."
@@ -179,6 +182,15 @@ export function DayView({
 				/>
 			)}
 
+			{view?.exceptions?.length ? (
+				<ExceptionNotes
+					date={date}
+					habits={view.exceptions}
+					editable={actions && editable}
+					merged={day.data?.merged_history_ids}
+				/>
+			) : null}
+
 			{/* 2.16.0: on today (/today, /day/<today>), occurrences postponed away. */}
 			{actions && isToday && view && (
 				<MovedOutNotes items={view.movedOut} today={today} />
@@ -216,7 +228,7 @@ function DayContent({
 
 	return (
 		<>
-			{possible === 0 ? (
+			{possible === 0 && !items.length ? null : possible === 0 ? (
 				// Only overdue habits or deadline tasks not due: no "0 de 0" bar.
 				<p className="text-sm text-night-muted">{extrasOnlyText(items)}</p>
 			) : (

@@ -42,6 +42,30 @@ function set(n: number, completionId: string, completed = true): Mutation {
 }
 
 describe("local migrations", () => {
+	it("adds exceptions to a v7 mirror without rewriting schedule versions or pending changes", async () => {
+		const db = openNodeDatabase();
+		await db.exec(
+			`BEGIN; ${MIGRATIONS.slice(0, 7).join("\n")} PRAGMA user_version = 7; COMMIT;`
+		);
+		const schedule = { type: "weekdays", days: [1] };
+		const history = [{ before: "2026-10-09", schedule }];
+		await db.run(
+			"INSERT INTO habits(id,name,schedule,start_date,created_at,updated_at,schedule_history) VALUES(?, 'Ler', ?, '2026-10-01', 1, 1, ?)",
+			[HABIT, JSON.stringify(schedule), JSON.stringify(history)]
+		);
+		const pending = set(1, id(9));
+		await db.run(
+			"INSERT INTO outbox(mutation_id,type,habit_id,payload,created_at) VALUES(?, 'completion.set', ?, ?, 1)",
+			[pending.mutation_id, HABIT, JSON.stringify(pending)]
+		);
+		await migrate(db);
+		const store = createLocalStore(async () => db);
+		const habit = (await store.readMirror()).habits[0];
+		expect(habit?.schedule_history).toEqual(history);
+		expect(habit?.exceptions).toBeUndefined();
+		expect((await store.readOutbox())[0]?.mutation).toEqual(pending);
+		await db.close();
+	});
 	it("preserves a v6 routine, pauses, completion and pending edit when adding schedule history", async () => {
 		const db = openNodeDatabase();
 		await db.exec(

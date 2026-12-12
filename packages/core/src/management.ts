@@ -1,3 +1,4 @@
+import { exceptionAt } from "./exception.ts";
 import {
 	type CalendarDate,
 	type DayResponse,
@@ -24,6 +25,8 @@ export const managementLabels = {
 	completed: "Concluída",
 	cancelled: "Cancelada",
 	expired: "Expirada",
+	excused: "Dispensada",
+	missed: "Falta registrada",
 	ended: "Encerrada",
 	archived: "Arquivada",
 	linked: "Vinculada",
@@ -33,6 +36,8 @@ export const historyStatuses: readonly ManagementStatus[] = [
 	"completed",
 	"cancelled",
 	"expired",
+	"excused",
+	"missed",
 	"ended",
 	"archived",
 	"linked",
@@ -102,6 +107,8 @@ export function managementLists({
 			schedule.type === "once"
 				? (move?.effective ?? schedule.date)
 				: schedule.due_date;
+		const exception = exceptionAt(habit, due);
+		if (exception) return exception.kind;
 		if (due >= today)
 			return schedule.type === "once" && due > today ? "scheduled" : "active";
 		// While Today is loading, apply its exact task window, including the creation cutoff.

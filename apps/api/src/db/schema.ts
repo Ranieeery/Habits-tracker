@@ -78,6 +78,10 @@ export const habits = sqliteTable(
 		 * schedule types need no migration.
 		 */
 		schedule: text({ mode: "json" }).$type<StoredSchedule>().notNull(),
+		/** Per-day decisions. NULL means no occurrence has an exception. */
+		exceptions: text({ mode: "json" }).$type<
+			NonNullable<Habit["exceptions"]>
+		>(),
 		/** NULL until an edit preserves a past schedule. */
 		schedule_history: text({ mode: "json" }).$type<
 			NonNullable<Habit["schedule_history"]>

@@ -98,7 +98,8 @@ export async function loadSyncRecords(
 	const completionRows = [];
 	const rescheduleRows = [];
 	const history = new Set(historyIds);
-	for (const ids of chunk(habitIds, 1, 3)) {
+	// The full-history subset can bind each habit id a second time.
+	for (const ids of chunk(habitIds, history.size ? 2 : 1, 3)) {
 		const full = ids.filter((id) => history.has(id));
 		const inWindow = and(
 			gte(completions.date, window.from),

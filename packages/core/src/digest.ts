@@ -1,3 +1,4 @@
+import { exceptionAt } from "./exception.ts";
 // Morning digest: one push a day at the fixed MORNING_DIGEST_TIME in the
 // user's time zone, with today's non-weekday habits, the overdue ones (2.8.0)
 // and tomorrow's single dates. Pure: the instant, time zone, habits, completions, settings and the
@@ -93,7 +94,7 @@ export function selectDigestContent(
 			: null;
 		const firstDone = first.get(completionPeriod(habit, today)) ?? null;
 		const count = countOn(habit, today, done.has(habit.id), options, firstDone);
-		if (count.counted) {
+		if (count.counted && !exceptionAt(habit, today)) {
 			content.todayTotal += 1;
 			if (!count.done) {
 				content.todayPending += 1;

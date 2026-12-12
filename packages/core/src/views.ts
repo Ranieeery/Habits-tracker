@@ -1,3 +1,4 @@
+import { exceptionAt } from "./exception.ts";
 // The day and year views both the API (`GET /v1/day`, `GET /v1/summary`) and
 // the mobile app (from its local database) build from habits and completions.
 import type {
@@ -53,8 +54,11 @@ export function dayView(
 				),
 			] as const
 	);
+	const exceptions = habits.filter(
+		(h) => h.deleted_at === null && exceptionAt(h, date) && !done.has(h.id)
+	);
 	const possible = counts
-		.filter(([, count]) => count.counted)
+		.filter(([habit, count]) => count.counted && !exceptions.includes(habit))
 		.map(([habit]) => habit);
 	const elsewhere = deadlineDoneElsewhere(possible, first, date);
 	// 2.16.0: postponed occurrences that live on this day ("Adiado de") and
@@ -78,6 +82,7 @@ export function dayView(
 	return {
 		date,
 		possible_habits: possible,
+		...(exceptions.length && { exceptions }),
 		completed_habit_ids: counts
 			.filter(([, count]) => count.done)
 			.map(([habit]) => habit.id),

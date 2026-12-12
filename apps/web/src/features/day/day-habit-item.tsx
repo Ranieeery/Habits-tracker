@@ -4,6 +4,7 @@ import {
 	type DayItem,
 	deadlineDoneLabel,
 	deadlineLabel,
+	exceptionDate,
 	descriptionFirstLine,
 	hasDescription,
 	overdueLabel,
@@ -96,12 +97,14 @@ export function DayHabitItem({
 				count: item.rescheduleCount ?? 0,
 			}),
 			occurrence: {
+				exceptionDate:
+					editable && !completion?.pending ? exceptionDate(item, date) : null,
 				original: item.rescheduledFrom ?? date,
 				effective: date,
 				count: item.rescheduleCount ?? 0,
 			},
 		}),
-		[item, date, today]
+		[item, date, today, editable, completion?.pending]
 	);
 	// An open deadline task (2.13.0): "Até 20/10 · faltam 7 dias".
 	const due = item.dueDate === null ? null : deadlineLabel(item.dueDate, date);

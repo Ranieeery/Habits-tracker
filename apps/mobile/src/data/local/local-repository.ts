@@ -5,6 +5,7 @@
 import {
 	type CalendarDate,
 	type Habit,
+	ExceptionSetMutation,
 	HabitCreateMutation,
 	HabitUpdateMutation,
 	LifecycleCreateMutation,
@@ -22,6 +23,8 @@ import {
 	applyHabitRestore,
 	ARCHIVED_REQUIRED_ERROR,
 	BACKFILL_DAYS,
+	changeException,
+	exceptionAt,
 	checkReschedule,
 	checkRescheduleUndo,
 	completionKey,
@@ -697,6 +700,51 @@ export function createLocalRepository({
 				unknown,
 			};
 		},
+		async setException(habitId, change) {
+			const [{ timezone }, org, { state, index, completions }] =
+				await Promise.all([
+					settings(),
+					store.getDesktopOrganization(),
+					view("all"),
+				]);
+			const at = now();
+			const mutation = ExceptionSetMutation.safeParse({
+				type: "exception.set",
+				habit_id: habitId,
+				change,
+				created_at: at,
+				mutation_id: newId(),
+			});
+			if (!mutation.success) throw invalid(mutation.error);
+			const habit = state.habits.get(habitId);
+			if (!habit || habit.deleted_at !== null)
+				throw new DataError("not_found", "Habit not found");
+			const conflict = findMergeWriteConflict(
+				habitId,
+				change.date,
+				[...state.habits.values()],
+				org.merges
+			);
+			if (conflict) throw mergeConflictError(conflict);
+			const completedDates = completions
+				.filter((row) => row.habit_id === habitId && row.deleted_at === null)
+				.map((row) => row.date);
+			if (
+				!changeException(
+					habit,
+					mutation.data.change,
+					todayIn(timezone, at),
+					{ timeZone: timezone, reschedules: index },
+					completedDates,
+					at
+				)
+			)
+				throw new DataError(
+					"conflict",
+					"Esta ocorrência mudou ou não pode mais ser alterada."
+				);
+			await write(mutation.data);
+		},
 		async setCompletion(habitId, date, completed) {
 			const { timezone } = await settings();
 			const at = now();
@@ -718,6 +766,8 @@ export function createLocalRepository({
 				org.merges
 			);
 			if (conflict) throw mergeConflictError(conflict);
+			if (completed && exceptionAt(habit, date))
+				throw new DataError("conflict", "Desfaça a exceção antes de concluir.");
 			const current = state.completions.get(completionKey(habitId, date));
 			// Already in that state: nothing to send.
 			if (current && (current.deleted_at === null) === completed) return;

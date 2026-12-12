@@ -727,3 +727,43 @@ it("accepts ordered schedule versions and requires dedicated schedule mutations"
 	).toBe(false);
 	expect(Habit.parse(habit).schedule_history).toBeUndefined();
 });
+
+it("requires one dated decision or its exact undo in a dedicated mutation", () => {
+	const date = "2026-12-10";
+	const missed = { date, kind: "missed", reason: "Consulta" };
+	const mutation = {
+		type: "exception.set",
+		mutation_id: id,
+		created_at: 1,
+		habit_id: habitId,
+		change: { date, exception: missed, expected: null },
+	};
+	expect(Mutation.parse(mutation)).toEqual(mutation);
+	expect(
+		Mutation.safeParse({
+			...mutation,
+			change: { date, exception: null, expected: missed },
+		}).success
+	).toBe(true);
+	for (const exception of [
+		null,
+		{ ...missed, date: "2026-12-09" },
+		{ ...missed, reason: " " },
+		{ ...missed, reason: "x".repeat(501) },
+		{ ...missed, kind: "excused" },
+	]) {
+		expect(
+			Mutation.safeParse({
+				...mutation,
+				change: { ...mutation.change, exception },
+			}).success
+		).toBe(false);
+	}
+	expect(
+		Mutation.safeParse({
+			...mutation,
+			change: { ...mutation.change, expected: missed },
+		}).success
+	).toBe(false);
+	expect(Habit.parse(habit).exceptions).toBeUndefined();
+});

@@ -3,7 +3,12 @@ import {
 	CompletionResponse,
 	SetCompletionRequest,
 } from "@habits/contracts";
-import { BACKFILL_DAYS, isWithinWriteWindow, writeWindow } from "@habits/core";
+import {
+	BACKFILL_DAYS,
+	exceptionAt,
+	isWithinWriteWindow,
+	writeWindow,
+} from "@habits/core";
 import { createRoute } from "@hono/zod-openapi";
 import { router } from "../http/context.ts";
 import {
@@ -52,6 +57,14 @@ export const completionRoutes = router().openapi(setRoute, async (c) => {
 	if (!habit) {
 		return c.json(errorBody("not_found", "Habit not found"), 404);
 	}
+	if (completed && exceptionAt(habit, date))
+		return c.json(
+			errorBody(
+				"conflict",
+				"Undo the occurrence exception before completing it"
+			),
+			409
+		);
 	const mergeError = await checkHabitMergeWriteConflict(
 		db,
 		userId,

@@ -62,3 +62,7 @@ Web decisions (routing, session, "today", shadcn/ui, PWA): `docs/DECISIONS.md` (
 ## Schedule history
 
 Check schedule_history_supported before submitting schedule_edit. Keep the initial schedule snapshot while editing. See [schedule rules](../../docs/ARCHITECTURE.md#versões-da-repetição).
+
+## Occurrence exceptions
+
+Use the day menu for decisions and keep undo available on the effective date. Use dayItems for progress so recorded misses count. See [occurrence rules](../../docs/ARCHITECTURE.md#exceções-por-ocorrência).

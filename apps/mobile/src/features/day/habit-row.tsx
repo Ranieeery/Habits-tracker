@@ -25,6 +25,7 @@ export interface HabitRowProps {
 	date: CalendarDate;
 	today: CalendarDate;
 	checked: boolean;
+	exceptionDate?: CalendarDate | null;
 	disabled: boolean;
 	divider: boolean;
 	overdueSince: CalendarDate | null;
@@ -64,6 +65,7 @@ export const HabitRow = memo(function HabitRow({
 	date,
 	today,
 	checked,
+	exceptionDate,
 	disabled,
 	divider,
 	overdueSince,
@@ -121,6 +123,7 @@ export const HabitRow = memo(function HabitRow({
 
 	const rescheduleContext = useMemo<RescheduleContext>(
 		() => ({
+			exceptionDate,
 			availability: rescheduleAvailability(habit, {
 				date,
 				today,
@@ -137,6 +140,7 @@ export const HabitRow = memo(function HabitRow({
 		}),
 		[
 			habit,
+			exceptionDate,
 			date,
 			today,
 			overdueSince,

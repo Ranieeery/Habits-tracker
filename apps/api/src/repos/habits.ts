@@ -193,11 +193,15 @@ export async function restoreHabit(
  * What a write carries: the fields of an update, or `deleted` for a deletion
  * or a restore (2.11.0).
  */
-export type HabitFieldChanges = UpdateHabitRequest & { deleted?: boolean };
+export type HabitFieldChanges = UpdateHabitRequest & {
+	deleted?: boolean;
+	exceptions?: boolean;
+};
 
 /** Schedule, cancellation and lifecycle are validated against one snapshot. */
 export function touchesLifecycle(changes: HabitFieldChanges): boolean {
 	return (
+		changes.exceptions ||
 		changes.lifecycle !== undefined ||
 		changes.schedule !== undefined ||
 		changes.archived !== undefined
@@ -213,6 +217,7 @@ export function changedHabitFields(
 	const row = toHabitPatchRow(userId, next);
 	return {
 		updated_at: row.updated_at,
+		...(changes.exceptions && { exceptions: row.exceptions ?? null }),
 		...(changes.name !== undefined && { name: row.name }),
 		...(changes.description !== undefined && {
 			description: row.description,

@@ -48,3 +48,7 @@ Hono on Cloudflare Workers. See the root `CLAUDE.md` for rules and `docs/ARCHITE
 ## Schedule history
 
 Keep schedule edits scoped to the account and check the expected schedule and history before writing. D1 migration 0013 precedes client rollout. See [schedule rules](../../docs/ARCHITECTURE.md#versões-da-repetição).
+
+## Occurrence exceptions
+
+D1 migration 0014 stores decisions in habits.exceptions. REST and sync must validate effective dates and expected decisions through core. Never log reasons. See [occurrence rules](../../docs/ARCHITECTURE.md#exceções-por-ocorrência).

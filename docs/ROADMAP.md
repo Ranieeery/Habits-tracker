@@ -34,8 +34,10 @@ Implementado na versão 2.19.0, ainda sem publicação. Consulte as [regras](ARC
 
 ### 4. Exceções e adiamentos
 
-- [ ] Dispensar uma ocorrência sem penalizar a taxa ou registrar uma falta com justificativa opcional. A falta permanece na contagem.
-- [ ] Ampliar os tipos de recorrência que aceitam adiamento. Permitir desfazer dispensa, falta e adiamento, restaurando a contagem.
+Implementado na versão 2.20.0, ainda sem publicação. Consulte as [regras](ARCHITECTURE.md#exceções-por-ocorrência) e as [verificações em aparelho](MANUAL-CHECKS.md#2200-exceções-e-adiamentos).
+
+- [x] Dispensar uma ocorrência sem penalizar a taxa ou registrar uma falta com justificativa opcional. A falta permanece na contagem.
+- [x] Ampliar os tipos de recorrência que aceitam adiamento. Permitir desfazer dispensa, falta e adiamento, restaurando a contagem.
 
 ### 5. Atrasados
 
@@ -79,9 +81,6 @@ Verificações manuais pendentes, por versão: [MANUAL-CHECKS.md](MANUAL-CHECKS.
 
 ## Limitações conhecidas
 
-A primeira limitação está prevista na frente 4.
-
-- Ainda não há "Dispensar" para atrasados e tarefas com prazo.
 - Uma conclusão offline ainda não sincronizada pode gerar um lembrete desnecessário.
 - Um hábito criado offline e ainda não sincronizado não entra no resumo da manhã.
 - Parser de descrição sem listas numeradas e aninhadas, citações, código, títulos e `_itálico_`.

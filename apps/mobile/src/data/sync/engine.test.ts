@@ -1,5 +1,5 @@
 import type { Mutation } from "@habits/contracts";
-import { completionKey, scheduleEdit, uuidV7 } from "@habits/core";
+import { dayItems, completionKey, scheduleEdit, uuidV7 } from "@habits/core";
 import { describe, expect, it } from "vitest";
 import { createLocalRepository } from "../local/local-repository.ts";
 import { createLocalStore, type LocalStore } from "../local/store.ts";
@@ -111,6 +111,123 @@ function serverHabit(server: FakeServer, name = "Ler"): string {
 }
 
 describe("sync engine", () => {
+	it("recovers an exception rejected by an older server after upgrade", async () => {
+		const { engine, server, store, repository } = await setup();
+		const habitId = serverHabit(server);
+		await engine.sync("launch");
+		engine.setOnline(false);
+		const exception = { date: TODAY, kind: "missed" as const };
+		await repository.setException(habitId, {
+			date: TODAY,
+			exception,
+			expected: null,
+		});
+		const push = server.push.bind(server);
+		server.push = async (mutations) =>
+			mutations.map((m) => ({
+				mutation_id: m.mutation_id,
+				status: "rejected" as const,
+				error: { code: "validation_error", message: "Invalid mutation" },
+			}));
+		engine.setOnline(true);
+		await engine.sync("manual");
+		const failed = await store.readOutbox();
+		expect(failed).toMatchObject([
+			{ state: "failed", mutation: { type: "exception.set" } },
+		]);
+		expect((await repository.getDay(TODAY)).possible_habits).toHaveLength(1);
+		server.push = push;
+		await engine.retry(failed.map((e) => e.mutation.mutation_id));
+		await engine.sync("manual");
+		expect(server.state.habits.get(habitId)?.exceptions).toEqual([exception]);
+		expect(await store.readOutbox()).toEqual([]);
+	});
+
+	it.each(["excused", "missed"] as const)(
+		"keeps a %s decision through offline replay, sync, restart and undo",
+		async (kind) => {
+			const { engine, store, server, repository, setNow } = await setup();
+			const id = serverHabit(server);
+			await engine.sync("launch");
+			engine.setOnline(false);
+			const exception = {
+				date: TODAY,
+				kind,
+				...(kind === "missed" && { reason: "Consulta" }),
+			};
+			const change = { date: TODAY, exception, expected: null };
+			await repository.setException(id, change);
+			const day = dayItems(await repository.getDay(TODAY));
+			expect(day.items).toEqual([]);
+			expect(day.exceptions?.[0]?.exceptions).toEqual([exception]);
+			expect(day.progress.possible).toBe(kind === "missed" ? 1 : 0);
+			await expect(
+				repository.setCompletion(id, TODAY, true)
+			).rejects.toMatchObject({ kind: "conflict" });
+			await expect(repository.setException(id, change)).rejects.toMatchObject({
+				kind: "conflict",
+			});
+			expect(await store.readOutbox()).toMatchObject([
+				{ mutation: { type: "exception.set", change } },
+			]);
+			setNow(NOW + DAY_MS);
+			engine.setOnline(true);
+			await engine.sync("manual");
+			expect(server.state.habits.get(id)?.exceptions).toEqual([exception]);
+			expect((await store.readMirror()).habits[0]?.exceptions).toEqual([
+				exception,
+			]);
+			expect(await store.readOutbox()).toEqual([]);
+			engine.stop();
+			const second = await setup({ store, server });
+			second.setNow(NOW + DAY_MS);
+			second.engine.setOnline(false);
+			await second.repository.setException(id, {
+				date: TODAY,
+				exception: null,
+				expected: exception,
+			});
+			expect(
+				(await second.repository.getDay(TODAY)).possible_habits
+			).toHaveLength(1);
+			second.engine.setOnline(true);
+			await second.engine.sync("manual");
+			expect(server.state.habits.get(id)?.exceptions ?? []).toEqual([]);
+			expect(await store.readOutbox()).toEqual([]);
+		}
+	);
+	it("keeps a rejected exception for retry without overwriting another device's reason", async () => {
+		const { engine, server, store, repository, newId } = await setup();
+		const id = serverHabit(server);
+		await engine.sync("launch");
+		engine.setOnline(false);
+		const exception = {
+			date: TODAY,
+			kind: "missed" as const,
+			reason: "Outra cidade",
+		};
+		await repository.setException(id, {
+			date: TODAY,
+			exception: { date: TODAY, kind: "excused" },
+			expected: null,
+		});
+		server.write({
+			type: "exception.set",
+			mutation_id: newId(),
+			created_at: NOW,
+			habit_id: id,
+			change: { date: TODAY, exception, expected: null },
+		});
+		engine.setOnline(true);
+		await engine.sync("manual");
+		expect(await store.readOutbox()).toMatchObject([
+			{ state: "failed", mutation: { type: "exception.set" } },
+		]);
+		expect(
+			(await repository.getDay(TODAY)).exceptions?.[0]?.exceptions
+		).toEqual([exception]);
+	});
+
 	it("replays a pre-upgrade pending edit using the account day without rewriting its payload", async () => {
 		const { engine, store, repository, server, newId } = await setup();
 		const id = serverHabit(server);
@@ -371,7 +488,7 @@ describe("sync engine", () => {
 		expect((await repository.listHabits()).map((h) => h.id)).toEqual([id]);
 		expect(await engine.sync("manual")).toBe("synced");
 		expect(server.calls.pull.at(-1)).toBeNull();
-		expect(await store.getMeta("mirror_version")).toBe("4");
+		expect(await store.getMeta("mirror_version")).toBe("5");
 	});
 	it("first sync pulls everything, then works offline-first", async () => {
 		const server = createFakeServer(NOW);
@@ -978,6 +1095,32 @@ describe("postponing an occurrence (2.16.0)", () => {
 		sequence,
 	});
 
+	it.each([
+		{ type: "yearly" as const, month: 10, day: 9 },
+		{ type: "weekdays" as const, days: [5] },
+		{ type: "interval" as const, anchor_date: TODAY, every: 3 },
+	])("postpones and restores a $type occurrence offline", async (schedule) => {
+		const { engine, repository, newId, store } = await setup();
+		await engine.sync("launch");
+		engine.setOnline(false);
+		const habit = await repository.createHabit({
+			name: "Treinar",
+			schedule,
+			start_date: TODAY,
+		});
+		const id = newId();
+		const next = "2026-10-10";
+		await repository.rescheduleHabit(habit.id, request(id, next));
+		expect((await repository.getDay(TODAY)).possible_habits).toHaveLength(0);
+		expect((await repository.getDay(next)).possible_habits).toHaveLength(1);
+		await repository.undoReschedule(habit.id, id);
+		expect((await repository.getDay(TODAY)).possible_habits).toHaveLength(1);
+		expect((await repository.getDay(next)).possible_habits).toHaveLength(0);
+		engine.setOnline(true);
+		await engine.sync("manual");
+		expect(await store.readOutbox()).toEqual([]);
+		expect((await repository.getDay(TODAY)).possible_habits).toHaveLength(1);
+	});
 	it("postpones offline at once, and syncs the next day judged by the day it was made", async () => {
 		const server = createFakeServer(NOW);
 		const habitId = monthlyOnServer(server);
@@ -1103,7 +1246,7 @@ describe("postponing an occurrence (2.16.0)", () => {
 		});
 		await first.engine.sync("manual");
 		expect(server.calls.pull.at(-1)).toBeNull();
-		expect((await store.getMeta("mirror_version")) ?? "").toBe("4");
+		expect((await store.getMeta("mirror_version")) ?? "").toBe("5");
 		expect(
 			(await first.repository.getDay("2026-10-14")).possible_habits.map(
 				(h) => h.id

@@ -123,28 +123,38 @@ export function rescheduleIndex(
 	return { byHabit };
 }
 
-/** Schedules whose occurrences can be postponed: single date, days of the month. */
+/** Daily schedules have no free date before the next occurrence. */
 export function isReschedulableSchedule(schedule: StoredSchedule): boolean {
 	return (
 		isSupportedSchedule(schedule) &&
-		(schedule.type === "once" || schedule.type === "monthly_days")
+		schedule.type !== "deadline" &&
+		(schedule.type !== "weekdays" || schedule.days.length < 7) &&
+		(schedule.type !== "interval" || schedule.every > 1)
 	);
 }
 
-/** Every `monthly_days` schedule occurs at least once in any 31 days. */
-const NEXT_NOMINAL_LOOKAHEAD = 62;
+/** Includes leap years and the longest supported interval. */
+const NEXT_NOMINAL_LOOKAHEAD = 366;
 
-/**
- * The first nominal occurrence after `date` (schedule and start only, no
- * postponements), within two months; null for a single date or when there is
- * none (an unsupported schedule).
- */
 export function nextNominalAfter(
 	habit: { schedule: StoredSchedule; start_date: CalendarDate },
 	date: CalendarDate
 ): CalendarDate | null {
 	if (!isSupportedSchedule(habit.schedule)) return null;
-	if (habit.schedule.type === "once") return null;
+	if (habit.schedule.type === "once" || habit.schedule.type === "deadline")
+		return null;
+	if (
+		habit.schedule.type === "interval" &&
+		matchesSchedule(habit.schedule, date)
+	)
+		return addDays(date, habit.schedule.every);
+	if (
+		habit.schedule.type === "yearly" &&
+		matchesSchedule(habit.schedule, date)
+	) {
+		const next = addDays(date, 365);
+		return matchesSchedule(habit.schedule, next) ? next : addDays(next, 1);
+	}
 	for (let offset = 1; offset <= NEXT_NOMINAL_LOOKAHEAD; offset++) {
 		const candidate = addDays(date, offset);
 		if (
@@ -163,10 +173,8 @@ const validity = new WeakMap<object, Map<string, boolean>>();
 
 /**
  * Whether a postponement applies to the habit as it is now. It is an orphan
- * (ignored everywhere, never deleted) when the habit is no longer a single
- * date or days of the month, when its nominal date stopped being an
- * occurrence (the schedule or the single date was edited), or, for days of
- * the month, when its effective date reaches the next nominal occurrence.
+ * (ignored everywhere, never deleted) when the schedule disallows moves, the original date no longer
+ * matches, or the effective date reaches the next nominal occurrence.
  */
 export function isMoveValid(
 	habit: { schedule: StoredSchedule; start_date: CalendarDate },

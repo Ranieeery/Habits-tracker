@@ -103,7 +103,7 @@ export const syncRoutes = router()
 			);
 		}
 		const { db, userId } = c.var;
-		const { now, today } = await userToday(c);
+		const { now, today, timeZone } = await userToday(c);
 
 		// Parse each mutation on its own: one bad mutation is rejected alone.
 		const results: (MutationResult | undefined)[] = [];
@@ -144,7 +144,10 @@ export const syncRoutes = router()
 				) {
 					proposedIds.add(mutation.id);
 				}
-				if (mutation.type === "reschedule.create") {
+				if (
+					mutation.type === "reschedule.create" ||
+					mutation.type === "exception.set"
+				) {
 					historyIds.add(mutation.habit_id);
 				}
 			}
@@ -197,6 +200,7 @@ export const syncRoutes = router()
 		const processedNow: { mutation_id: string; canonical_id: string }[] = [];
 		const firstResult = new Map<string, MutationResult>();
 		const ctx = {
+			timeZone,
 			now,
 			today,
 			isIdTaken: (id: string) => taken.has(id),
@@ -245,6 +249,7 @@ export const syncRoutes = router()
 				case "habit.create":
 					createdHabits.push(mutation.id);
 					break;
+				case "exception.set":
 				case "schedule.update":
 				case "lifecycle.update":
 				case "habit.update":
@@ -258,7 +263,9 @@ export const syncRoutes = router()
 							mutation.type === "lifecycle.update" ||
 							mutation.type === "schedule.update"
 								? mutation.changes
-								: { deleted: mutation.type === "habit.delete" }),
+								: mutation.type === "exception.set"
+									? { exceptions: true }
+									: { deleted: mutation.type === "habit.delete" }),
 						});
 					}
 					break;

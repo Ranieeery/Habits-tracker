@@ -12,6 +12,7 @@ import {
 	type HabitReschedule,
 	type Mutation,
 	type MutationResult,
+	OccurrenceException,
 	RoutineLifecycle,
 	ScheduleHistory,
 	type SyncChanges,
@@ -85,11 +86,12 @@ type MetaKey =
 
 interface HabitRow extends Omit<
 	Habit,
-	"schedule" | "lifecycle" | "schedule_history"
+	"schedule" | "lifecycle" | "schedule_history" | "exceptions"
 > {
 	schedule: string;
 	lifecycle: string | null;
 	schedule_history: string | null;
+	exceptions: string | null;
 }
 
 interface OutboxRow {
@@ -103,7 +105,7 @@ interface OutboxRow {
 }
 
 const HABIT_COLUMNS =
-	"id, name, description, schedule, start_date, archived_at, sort_key, created_at, updated_at, deleted_at, lifecycle, schedule_history";
+	"id, name, description, schedule, start_date, archived_at, sort_key, created_at, updated_at, deleted_at, lifecycle, schedule_history, exceptions";
 const COMPLETION_COLUMNS =
 	"id, habit_id, date, completed_at, created_at, updated_at, deleted_at";
 const RESCHEDULE_COLUMNS =
@@ -113,11 +115,15 @@ function toHabit({
 	schedule,
 	lifecycle,
 	schedule_history,
+	exceptions,
 	...row
 }: HabitRow): Habit {
 	return {
 		...row,
 		schedule: JSON.parse(schedule) as Habit["schedule"],
+		...(exceptions && {
+			exceptions: OccurrenceException.array().parse(JSON.parse(exceptions)),
+		}),
 		...(schedule_history && {
 			schedule_history: ScheduleHistory.parse(JSON.parse(schedule_history)),
 		}),
@@ -167,7 +173,7 @@ type PulledChanges = Omit<SyncChanges, "reschedules"> & {
 async function writeMirror(tx: SqlExecutor, changes: PulledChanges) {
 	for (const habit of changes.habits) {
 		await tx.run(
-			`INSERT OR REPLACE INTO habits (${HABIT_COLUMNS}) VALUES (${placeholders(12)})`,
+			`INSERT OR REPLACE INTO habits (${HABIT_COLUMNS}) VALUES (${placeholders(13)})`,
 			[
 				habit.id,
 				habit.name,
@@ -182,6 +188,7 @@ async function writeMirror(tx: SqlExecutor, changes: PulledChanges) {
 				habit.deleted_at,
 				habit.lifecycle ? JSON.stringify(habit.lifecycle) : null,
 				habit.schedule_history ? JSON.stringify(habit.schedule_history) : null,
+				habit.exceptions ? JSON.stringify(habit.exceptions) : null,
 			]
 		);
 	}

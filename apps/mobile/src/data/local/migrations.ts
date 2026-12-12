@@ -96,6 +96,8 @@ export const MIGRATIONS: readonly string[] = [
 	`ALTER TABLE habits ADD COLUMN lifecycle TEXT;`,
 	// 7: NULL keeps the current schedule valid all the way back to start_date.
 	`ALTER TABLE habits ADD COLUMN schedule_history TEXT;`,
+	// 8: no exceptions until a client records one.
+	`ALTER TABLE habits ADD COLUMN exceptions TEXT;`,
 ];
 
 export async function migrate(db: SqlDatabase): Promise<number> {

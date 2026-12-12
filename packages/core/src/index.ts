@@ -38,3 +38,5 @@ export * from "./organization.ts";
 export * from "./management.ts";
 export * from "./schedule-history.ts";
 export * from "./schedule-impact.ts";
+
+export * from "./exception.ts";

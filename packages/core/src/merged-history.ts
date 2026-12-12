@@ -78,6 +78,15 @@ export function mergedDay(
 		const id = canonical(habit.id);
 		if (id) possible.set(id, byId.get(id)!);
 	}
+	const exceptions = new Map<string, Habit>();
+	for (const h of day.exceptions ?? []) {
+		const id = canonical(h.id);
+		if (!id || possible.has(id)) continue;
+		const row = h.exceptions?.find((e) => e.date === day.date);
+		if (!row || exceptions.get(id)?.exceptions?.[0]?.kind === "missed")
+			continue;
+		exceptions.set(id, { ...byId.get(id)!, exceptions: [row] });
+	}
 	const completed = new Set<string>();
 	for (const original of day.completed_habit_ids) {
 		const id = canonical(original);
@@ -85,9 +94,12 @@ export function mergedDay(
 	}
 	return {
 		...day,
+		...(day.exceptions && { exceptions: [...exceptions.values()] }),
 		possible_habits: [...possible.values()],
 		completed_habit_ids: [...completed],
-		merged_history_ids: [...locked].filter((id) => possible.has(id)),
+		merged_history_ids: [...locked].filter(
+			(id) => possible.has(id) || exceptions.has(id)
+		),
 		...(day.overdue && {
 			overdue: day.overdue.filter((i) => shown(i.habit.id)),
 		}),

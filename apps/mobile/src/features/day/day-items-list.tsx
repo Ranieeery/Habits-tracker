@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { CalendarDate, Habit } from "@habits/contracts";
-import type { DayItem } from "@habits/core";
+import { type DayItem, exceptionDate } from "@habits/core";
 import { nightColors } from "@habits/design-tokens";
 import { useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
@@ -101,6 +101,9 @@ export function useDayItemsRenderer({
 						date={date}
 						today={today}
 						checked={item.done}
+						exceptionDate={
+							disabled || rowState?.writing ? null : exceptionDate(item, date)
+						}
 						disabled={disabled}
 						divider={index > 0 && !showDueHeader}
 						overdueSince={item.overdueSince}

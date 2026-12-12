@@ -96,8 +96,8 @@ const inert: HabitReschedule[] = [
 	row("m", "2026-05-06", "2026-05-08"), // not an occurrence of [5, 20, 31]
 	row("m", "2026-05-05", "2026-05-25"), // crosses the 20th: orphan
 	row("m", "2026-07-20", "2026-07-22", true), // tombstone
-	row("w", "2026-05-04", "2026-05-06"), // weekdays: never applies
-	row("y", "2026-02-28", "2026-03-02"), // yearly: never applies
+	row("w", "2026-05-04", "2026-05-06"), // weekdays: reaches the next occurrence
+	row("y", "2026-02-27", "2026-03-02"), // yearly: wrong day
 	row("d", "2026-04-15", "2026-04-20"), // deadline: never applies
 	row("o", "2026-06-11", "2026-06-12"), // not the single date
 	row("ghost", "2026-05-05", "2026-05-07"), // unknown habit

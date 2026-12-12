@@ -7,7 +7,13 @@ import { hasDescription } from "./description.ts";
 import type { RescheduleAvailability } from "./reschedule.ts";
 
 export type HabitActionId =
-	"edit" | "reschedule" | "description" | "archive" | "unarchive";
+	| "excused"
+	| "missed"
+	| "edit"
+	| "reschedule"
+	| "description"
+	| "archive"
+	| "unarchive";
 
 export interface HabitAction {
 	id: HabitActionId;
@@ -27,6 +33,8 @@ export interface HabitAction {
 export const HABIT_ACTIONS: readonly HabitAction[] = [
 	{ id: "edit", label: "Editar hábito", hint: "Vale para todos os dias" },
 	{ id: "reschedule", label: "Adiar", hint: "Só esta ocorrência" },
+	{ id: "excused", label: "Dispensar", hint: "Não afeta a taxa" },
+	{ id: "missed", label: "Registrar falta", hint: "Conta como não realizada" },
 	{ id: "description", label: "Ver descrição completa" },
 	{ id: "archive", label: "Arquivar", careful: true },
 	{ id: "unarchive", label: "Desarquivar" },
@@ -43,10 +51,15 @@ export function habitActions(
 	habit: Pick<Habit, "archived_at"> &
 		Partial<Pick<Habit, "schedule" | "description">>,
 	reschedule: RescheduleAvailability = { state: "hidden" },
-	{ archive = true }: { archive?: boolean } = {}
+	{
+		archive = true,
+		exceptions = false,
+	}: { archive?: boolean; exceptions?: boolean } = {}
 ): HabitAction[] {
 	const archived = habit.archived_at !== null;
 	return HABIT_ACTIONS.flatMap((action): HabitAction[] => {
+		if (action.id === "excused" || action.id === "missed")
+			return exceptions && !archived ? [action] : [];
 		if (!archive && (action.id === "archive" || action.id === "unarchive")) {
 			return [];
 		}
