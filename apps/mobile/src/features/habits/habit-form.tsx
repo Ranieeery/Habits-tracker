@@ -2,6 +2,8 @@ import { ApiClientError } from "@habits/api-client";
 import {
 	type ArchivedTask,
 	type CalendarDate,
+	type Habit,
+	type ScheduleEdit,
 	DESCRIPTION_MAX_LENGTH,
 	HabitName,
 	type ReuseArchivedTaskRequest,
@@ -34,6 +36,9 @@ import {
 	orphanedReschedules,
 	orphanNotice,
 	previewHabit,
+	scheduleEdit,
+	scheduleImpact,
+	scheduleImpactText,
 	REPEAT_KINDS,
 	type RepeatKind,
 	type RescheduleIndex,
@@ -45,6 +50,7 @@ import {
 	type RefObject,
 	useEffect,
 	useId,
+	useMemo,
 	useImperativeHandle,
 	useRef,
 	useState,
@@ -81,8 +87,9 @@ export interface HabitFormValues extends LifecycleChange {
 	name: string;
 	/** Trimmed; empty = none (2.12.0). */
 	description: string;
-	/** Absent when editing a habit whose repetition this version cannot edit. */
+	/** Only sent on creation or an actual schedule change. */
 	schedule?: Schedule;
+	schedule_edit?: ScheduleEdit;
 	/** "Começa em" (used when creating). */
 	start_date: CalendarDate;
 	reuse?: Pick<
@@ -93,6 +100,8 @@ export interface HabitFormValues extends LifecycleChange {
 
 /** An existing habit being edited. */
 export interface HabitFormInitial {
+	schedule_history?: Habit["schedule_history"];
+	archived_at?: Habit["archived_at"];
 	lifecycle?: RoutineLifecycle;
 	/** An edited habit's id: its postponed occurrences (2.16.0). */
 	id?: string;
@@ -213,7 +222,7 @@ function errorCodeAndDetails(err: unknown): {
  * `@habits/core` (`buildFromDraft`, `previewHabit`), matching the web.
  */
 export function HabitForm({
-	initial,
+	initial: openingHabit,
 	today,
 	timeZone,
 	reschedules = NO_RESCHEDULES,
@@ -265,11 +274,11 @@ export function HabitForm({
 	onDirtyChange?: (dirty: boolean) => void;
 	onSubmit: (values: HabitFormValues) => void;
 }) {
+	const [initial] = useState(openingHabit);
 	const reduced = useReducedMotion();
 	const nameLabelId = useId();
-	const editing = initial
-		? { schedule: initial.schedule, start_date: initial.start_date }
-		: undefined;
+	const editing = initial;
+	const [retroactive, setRetroactive] = useState(false);
 	const [name, setName] = useState(initial?.name ?? "");
 	// null: a repetition this version cannot edit (name only).
 	const [draft, setDraft] = useState<HabitDraft | null>(() =>
@@ -457,7 +466,10 @@ export function HabitForm({
 	const [baseline] = useState(() =>
 		normalizeHabitForm({ name, description, draft })
 	);
-	const built = draft ? buildFromDraft(draft, { today, editing }) : null;
+	const built = useMemo(
+		() => (draft ? buildFromDraft(draft, { today, editing }) : null),
+		[draft, today, editing]
+	);
 	const start = built?.ok
 		? built.start_date
 		: initial?.start_date || draft?.start || today;
@@ -473,6 +485,7 @@ export function HabitForm({
 	useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
 
 	const update = (changes: Partial<HabitDraft>) => {
+		setRetroactive(false);
 		showConfirm(null);
 		setRejectedDate(null);
 		setDraft((current) => (current ? { ...current, ...changes } : current));
@@ -501,6 +514,41 @@ export function HabitForm({
 			? (draftFromHabit(initial, today)?.due ?? null)
 			: null;
 	const scheduleOptions = { timeZone, reschedules };
+	const scheduleChanged =
+		initial !== undefined &&
+		built?.ok === true &&
+		!sameSchedule(initial.schedule, built.schedule);
+	const canCorrect = scheduleChanged && initial.start_date < today;
+	const correction = canCorrect && retroactive;
+	const edit = scheduleChanged
+		? scheduleEdit(initial, today, correction)
+		: undefined;
+	const impact = useMemo(
+		() =>
+			correction && initial && built?.ok
+				? scheduleImpactText(
+						scheduleImpact(
+							initial,
+							built.schedule,
+							today,
+							{
+								timeZone,
+								reschedules,
+							},
+							lifecycle
+						)
+					)
+				: undefined,
+		[correction, initial, built, today, timeZone, reschedules, lifecycle]
+	);
+	const confirmation =
+		edit &&
+		(correction
+			? "Confirmar a correção dos dias anteriores? As conclusões serão preservadas."
+			: edit.effective_from > today
+				? `A nova repetição valerá a partir de ${formatDayMonthYear(edit.effective_from)}.`
+				: "A nova repetição valerá a partir de hoje. O histórico anterior será preservado.");
+
 	const preview =
 		built?.ok === true && !period.error
 			? previewHabit(
@@ -516,17 +564,18 @@ export function HabitForm({
 			: null;
 	// 2.16.0: postponements the new repetition would leave without effect.
 	const orphanText =
-		initial?.id !== undefined && built?.ok === true
+		initial?.id !== undefined && built?.ok === true && edit
 			? orphanNotice(
 					orphanedReschedules(
 						{
 							id: initial.id,
 							schedule: initial.schedule,
+							schedule_history: initial.schedule_history,
 							start_date: initial.start_date,
 						},
 						{ schedule: built.schedule, start_date: built.start_date },
 						reschedules
-					),
+					).filter((move) => move.effective >= edit.effective_from),
 					{ schedule: built.schedule, start_date: built.start_date },
 					today
 				)
@@ -593,7 +642,8 @@ export function HabitForm({
 						...period.changes,
 						name: parsedName.data,
 						description: trimmed,
-						schedule: built.schedule,
+						...(!initial || edit ? { schedule: built.schedule } : {}),
+						...(edit && { schedule_edit: edit }),
 						start_date: built.start_date,
 					}
 				: {
@@ -627,26 +677,15 @@ export function HabitForm({
 			return;
 		}
 
-		const changesPast =
-			initial !== undefined &&
-			values.schedule !== undefined &&
-			!sameSchedule(initial.schedule, values.schedule) &&
-			initial.start_date < today;
-		if (!changesPast && orphanText === null) {
+		if (!edit && orphanText === null) {
 			onSubmit(values);
 			return;
 		}
 		showConfirm({
 			title: "Mudar a repetição?",
-			body: [
-				changesPast &&
-					"Mudar a repetição recalcula os dias passados do heatmap. Dias já marcados continuam contando.",
-				orphanText,
-			]
-				.filter(Boolean)
-				.join("\n\n"),
+			body: [confirmation, orphanText].filter(Boolean).join("\n\n"),
 			cancelLabel: "Cancelar",
-			confirmLabel: "Salvar mesmo assim",
+			confirmLabel: correction ? "Confirmar correção" : "Confirmar alteração",
 			onConfirm: () => {
 				showConfirm(null);
 				onSubmit(values);
@@ -1120,6 +1159,48 @@ export function HabitForm({
 					</>
 				))}
 
+			{canCorrect ? (
+				<View className="gap-2">
+					<Text className="text-sm font-semibold text-night-foreground">
+						Quando aplicar a nova repetição?
+					</Text>
+					<View
+						accessibilityRole="radiogroup"
+						accessibilityLabel="Quando aplicar a nova repetição?"
+						className="flex-row flex-wrap gap-2"
+					>
+						<Choice
+							role="radio"
+							label="A partir de hoje"
+							selected={!correction}
+							onPress={() => setRetroactive(false)}
+						/>
+						<Choice
+							role="radio"
+							label="Corrigir desde o início"
+							selected={correction}
+							onPress={() => setRetroactive(true)}
+						/>
+					</View>
+					<Text
+						selectable
+						accessibilityLiveRegion="polite"
+						className={
+							correction
+								? "text-sm text-night-warning"
+								: "text-sm text-night-muted"
+						}
+					>
+						{impact ? (
+							<>
+								Desde {formatDayMonthYear(initial.start_date)}. {impact}
+							</>
+						) : (
+							"Os dias anteriores mantêm a repetição que estava em vigor."
+						)}
+					</Text>
+				</View>
+			) : null}
 			<FieldError>{rejectedDate ? undefined : error}</FieldError>
 
 			<Button

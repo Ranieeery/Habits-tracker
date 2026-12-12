@@ -58,3 +58,7 @@ Web decisions (routing, session, "today", shadcn/ui, PWA): `docs/DECISIONS.md` (
 - PWA: `index.html` and `sw.js` are always revalidated in production (Workers Static Assets default plus `_headers`); the service worker precaches only the app shell.
 - Tests: `matchMedia` is stubbed per test to cover reduced motion; WAAPI (`element.animate`) is absent in jsdom, so `pulse` is a no-op there; the app QueryClient retries 5xx twice, so error-state tests use a 4xx.
 - Main versions (2.4.0): Vite 8, @vitejs/plugin-react 6, TanStack Router 1.170, TanStack Query 5.104, vite-plugin-pwa 2.0 / Workbox 7.4, radix-ui 1.7, sonner 2.0, dayjs 1.11, jsdom 30, Testing Library 16; shadcn CLI 4.21 is not a dependency.
+
+## Schedule history
+
+Check schedule_history_supported before submitting schedule_edit. Keep the initial schedule snapshot while editing. See [schedule rules](../../docs/ARCHITECTURE.md#versões-da-repetição).

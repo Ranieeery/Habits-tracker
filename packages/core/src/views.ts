@@ -10,7 +10,11 @@ import type {
 	SummaryDay,
 } from "@habits/contracts";
 import { eachDay, firstDayOfYear, lastDayOfYear } from "./dates.ts";
-import { deadlineDoneElsewhere, firstCompletions } from "./deadline.ts";
+import {
+	deadlineDoneElsewhere,
+	firstCompletions,
+	completionPeriod,
+} from "./deadline.ts";
 import { summarizeDay } from "./progress.ts";
 import { hasMoves, moveFrom, moveTo } from "./reschedule-index.ts";
 import { countOn, type ScheduleOptions } from "./schedule.ts";
@@ -27,7 +31,7 @@ export function dayView(
 	date: CalendarDate,
 	options: ScheduleOptions
 ): DayResponse {
-	const first = firstCompletions(completions);
+	const first = firstCompletions(completions, habits);
 	const done = new Set(
 		completions
 			.filter(
@@ -45,7 +49,7 @@ export function dayView(
 					date,
 					done.has(habit.id),
 					options,
-					first.get(habit.id) ?? null
+					first.get(completionPeriod(habit, date)) ?? null
 				),
 			] as const
 	);
@@ -106,7 +110,7 @@ export function summarizeYear(
 
 	// Deadline tasks count through their first completion, which may be
 	// outside the year (callers pass all of their completions).
-	const first = firstCompletions(completions);
+	const first = firstCompletions(completions, habits);
 	const byDate = new Map<CalendarDate, CompletionFacts[]>();
 	for (const completion of completions) {
 		if (completion.date < from || completion.date > to) continue;

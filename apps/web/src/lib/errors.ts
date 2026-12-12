@@ -1,5 +1,7 @@
 import { ApiClientError } from "@habits/api-client";
 
+export class ScheduleHistoryUnavailable extends Error {}
+
 const MESSAGES: Record<string, string> = {
 	validation_error: "Alguns dados estão inválidos. Confira e tente de novo.",
 	date_out_of_range: "Essa data não pode mais ser alterada.",
@@ -12,6 +14,8 @@ const MESSAGES: Record<string, string> = {
 
 /** A pt-BR message for any error thrown by the API client or fetch. */
 export function errorMessage(error: unknown): string {
+	if (error instanceof ScheduleHistoryUnavailable)
+		return "O servidor precisa ser atualizado para preservar as repetições anteriores. Nenhuma alteração foi enviada.";
 	if (error instanceof ApiClientError) {
 		return (
 			MESSAGES[error.code] ?? "Algo deu errado no servidor. Tente de novo."

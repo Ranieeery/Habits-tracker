@@ -693,3 +693,37 @@ it("accepts legacy lists and validates single-date completion facts", () => {
 		}).success
 	).toBe(false);
 });
+
+it("accepts ordered schedule versions and requires dedicated schedule mutations", () => {
+	const old = { before: "2026-02-01", schedule: habit.schedule };
+	const edit = {
+		effective_from: "2026-03-01",
+		expected_schedule: habit.schedule,
+		expected_history: [old],
+	};
+	const mutation = {
+		type: "schedule.update",
+		mutation_id: id,
+		created_at: 2,
+		habit_id: habitId,
+		changes: { schedule: { type: "weekdays", days: [1] }, schedule_edit: edit },
+	};
+	expect(Mutation.parse(mutation)).toEqual(mutation);
+	expect(
+		Mutation.safeParse({ ...mutation, type: "habit.update" }).success
+	).toBe(false);
+	expect(
+		Mutation.safeParse({ ...mutation, changes: { schedule: habit.schedule } })
+			.success
+	).toBe(false);
+	expect(
+		Habit.safeParse({ ...habit, schedule_history: [old, old] }).success
+	).toBe(false);
+	expect(
+		Habit.safeParse({
+			...habit,
+			schedule_history: [old, { ...old, before: "2026-01-20" }],
+		}).success
+	).toBe(false);
+	expect(Habit.parse(habit).schedule_history).toBeUndefined();
+});

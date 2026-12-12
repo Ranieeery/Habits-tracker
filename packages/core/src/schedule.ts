@@ -1,3 +1,4 @@
+import { scheduleAt } from "./schedule-history.ts";
 import {
 	type Habit,
 	isSupportedSchedule,
@@ -22,7 +23,13 @@ export { matchesSchedule } from "./schedule-match.ts";
  */
 export type SchedulableHabit = Pick<
 	Habit,
-	"id" | "schedule" | "start_date" | "lifecycle" | "archived_at" | "deleted_at"
+	| "id"
+	| "schedule"
+	| "schedule_history"
+	| "start_date"
+	| "lifecycle"
+	| "archived_at"
+	| "deleted_at"
 >;
 
 export interface TimeZoneOptions {
@@ -68,7 +75,7 @@ export function isHabitPossibleOn(
 		const moved = moveTo(habit, date, reschedules);
 		if (moved) return !moved.settledEarly;
 	}
-	return matchesSchedule(habit.schedule, date);
+	return matchesSchedule(scheduleAt(habit, date), date);
 }
 
 /**
@@ -112,7 +119,7 @@ export function countOn(
 	first?: CalendarDate | null
 ): DayCount {
 	if (habit.deleted_at !== null) return { counted: false, done: false };
-	const { schedule } = habit;
+	const schedule = scheduleAt(habit, date);
 	if (isSupportedSchedule(schedule) && schedule.type === "deadline") {
 		const firstDone = first === undefined ? (completed ? date : null) : first;
 		if (firstDone === date) return { counted: true, done: true };

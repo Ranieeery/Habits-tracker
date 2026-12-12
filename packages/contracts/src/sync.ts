@@ -6,6 +6,7 @@ import {
 	HabitDescription,
 	HabitName,
 	RoutineLifecycle,
+	ScheduleEdit,
 	SortKey,
 	UpdateHabitRequest,
 } from "./habit.ts";
@@ -65,6 +66,7 @@ export const HabitUpdateMutation = z.object({
 	type: z.literal("habit.update"),
 	habit_id: Uuid,
 	changes: UpdateHabitRequest.extend({
+		schedule_edit: z.never().optional(),
 		lifecycle: z.never().optional(),
 		expected_lifecycle: z.never().optional(),
 	}),
@@ -76,8 +78,19 @@ export const LifecycleUpdateMutation = HabitUpdateMutation.extend({
 	changes: UpdateHabitRequest.extend({
 		lifecycle: RoutineLifecycle,
 		expected_lifecycle: RoutineLifecycle.nullable(),
+		schedule_edit: z.never().optional(),
 	}),
 });
+
+/** A distinct discriminant prevents older servers acknowledging a partial edit. */
+export const ScheduleUpdateMutation = HabitUpdateMutation.extend({
+	type: z.literal("schedule.update"),
+	changes: UpdateHabitRequest.extend({
+		schedule: Schedule,
+		schedule_edit: ScheduleEdit,
+	}),
+});
+export type ScheduleUpdateMutation = z.infer<typeof ScheduleUpdateMutation>;
 
 /**
  * Deletes an archived habit (2.11.0), like `DELETE /v1/habits/{habit_id}`:
@@ -161,6 +174,7 @@ export const Mutation = z.discriminatedUnion("type", [
 	HabitUpdateMutation,
 	LifecycleCreateMutation,
 	LifecycleUpdateMutation,
+	ScheduleUpdateMutation,
 	HabitDeleteMutation,
 	HabitRestoreMutation,
 	CompletionSetMutation,

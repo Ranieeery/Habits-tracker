@@ -12,6 +12,7 @@ import {
 	DEFAULT_TIME_ZONE,
 	type DesktopOrganization,
 	type DesktopTaskMerge,
+	type Habit,
 	type RoutineLifecycle,
 	type StoredSchedule,
 } from "@habits/contracts";
@@ -77,6 +78,10 @@ export const habits = sqliteTable(
 		 * schedule types need no migration.
 		 */
 		schedule: text({ mode: "json" }).$type<StoredSchedule>().notNull(),
+		/** NULL until an edit preserves a past schedule. */
+		schedule_history: text({ mode: "json" }).$type<
+			NonNullable<Habit["schedule_history"]>
+		>(),
 		start_date: text().notNull(),
 		/** NULL for routines created before lifecycle support or with no policy. */
 		lifecycle: text({ mode: "json" }).$type<RoutineLifecycle>(),

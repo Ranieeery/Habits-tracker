@@ -92,6 +92,13 @@
       "when": 1797044922872,
       "tag": "0012_routine_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797094864700,
+      "tag": "0013_schedule_history",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { ScheduleHistoryUnavailable } from "./errors.ts";
 // TanStack Query keys and options for every server resource. Components use
 // these instead of calling the API client directly.
 import { type ApiClient, unwrap } from "@habits/api-client";
@@ -250,6 +251,12 @@ export async function updateHabit(
 	habitId: string,
 	body: UpdateHabitRequest
 ) {
+	// Older APIs silently strip unknown PATCH fields and would rewrite the past.
+	if (
+		body.schedule_edit &&
+		!(await unwrap(api.v1.habits.$get())).schedule_history_supported
+	)
+		throw new ScheduleHistoryUnavailable();
 	return (
 		await unwrap(
 			api.v1.habits[":habit_id"].$patch({

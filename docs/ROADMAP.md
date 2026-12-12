@@ -27,8 +27,10 @@ Implementado na versão 2.18.0, ainda sem publicação. Consulte as [regras](ARC
 
 ### 3. Preservação do histórico
 
-- [ ] Versionar a recorrência. Por padrão, aplicar edições a partir de hoje. Oferecer correção retroativa explícita com prévia do impacto.
-- [ ] Preservar conclusões, intervalos de pausa e agendas anteriores ao encerrar ou retomar. Validar que uma mudança futura mantém o mapa, as sequências e os Insights dos dias anteriores.
+Implementado na versão 2.19.0, ainda sem publicação. Consulte as [regras](ARCHITECTURE.md#versões-da-repetição) e as [verificações em aparelho](MANUAL-CHECKS.md#2190-versões-da-repetição).
+
+- [x] Versionar a recorrência. Por padrão, aplicar edições a partir de hoje. Oferecer correção retroativa explícita com prévia do impacto.
+- [x] Preservar conclusões, intervalos de pausa e agendas anteriores ao encerrar ou retomar. Validar que uma mudança futura mantém o mapa, as sequências e os Insights dos dias anteriores.
 
 ### 4. Exceções e adiamentos
 
@@ -77,10 +79,9 @@ Verificações manuais pendentes, por versão: [MANUAL-CHECKS.md](MANUAL-CHECKS.
 
 ## Limitações conhecidas
 
-As duas primeiras limitações estão previstas nas frentes 3 e 4.
+A primeira limitação está prevista na frente 4.
 
 - Ainda não há "Dispensar" para atrasados e tarefas com prazo.
-- Sem versionamento de agenda: editar a repetição recalcula os dias passados perdidos.
 - Uma conclusão offline ainda não sincronizada pode gerar um lembrete desnecessário.
 - Um hábito criado offline e ainda não sincronizado não entra no resumo da manhã.
 - Parser de descrição sem listas numeradas e aninhadas, citações, código, títulos e `_itálico_`.

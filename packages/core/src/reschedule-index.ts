@@ -1,3 +1,4 @@
+import { scheduleAt } from "./schedule-history.ts";
 // The postponed occurrences of fixed-day habits (2.16.0) in the shape the
 // schedule rules read them: built once per view from the live
 // `habit_reschedules` rows and the completions, and passed to every function
@@ -7,6 +8,7 @@ import {
 	type CalendarDate,
 	type Completion,
 	type HabitReschedule,
+	type ScheduleHistory,
 	isSupportedSchedule,
 	type StoredSchedule,
 } from "@habits/contracts";
@@ -196,13 +198,20 @@ export function moveFrom(
 	habit: {
 		id: string;
 		schedule: StoredSchedule;
+		schedule_history?: ScheduleHistory;
 		start_date: CalendarDate;
 	},
 	date: CalendarDate,
 	index: RescheduleIndex
 ): OccurrenceMove | null {
 	const move = index.byHabit.get(habit.id)?.byOriginal.get(date);
-	return move && isMoveValid(habit, move) ? move : null;
+	return move &&
+		isMoveValid(
+			{ schedule: scheduleAt(habit, date), start_date: habit.start_date },
+			move
+		)
+		? move
+		: null;
 }
 
 /** The habit's valid postponed occurrence that lives on `date`. */
@@ -210,13 +219,20 @@ export function moveTo(
 	habit: {
 		id: string;
 		schedule: StoredSchedule;
+		schedule_history?: ScheduleHistory;
 		start_date: CalendarDate;
 	},
 	date: CalendarDate,
 	index: RescheduleIndex
 ): OccurrenceMove | null {
 	const move = index.byHabit.get(habit.id)?.byEffective.get(date);
-	return move && isMoveValid(habit, move) ? move : null;
+	return move &&
+		isMoveValid(
+			{ schedule: scheduleAt(habit, date), start_date: habit.start_date },
+			move
+		)
+		? move
+		: null;
 }
 
 /** Whether the habit has any postponement row in the index (valid or not). */
@@ -229,6 +245,7 @@ export function movesOf(
 	habit: {
 		id: string;
 		schedule: StoredSchedule;
+		schedule_history?: ScheduleHistory;
 		start_date: CalendarDate;
 	},
 	index: RescheduleIndex
@@ -236,6 +253,12 @@ export function movesOf(
 	const moves = index.byHabit.get(habit.id);
 	if (!moves) return [];
 	return [...moves.byOriginal.values()].filter((move) =>
-		isMoveValid(habit, move)
+		isMoveValid(
+			{
+				schedule: scheduleAt(habit, move.effective),
+				start_date: habit.start_date,
+			},
+			move
+		)
 	);
 }

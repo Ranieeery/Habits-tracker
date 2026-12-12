@@ -311,7 +311,10 @@ export function HabitActionsSheet({
 						lifecycle: values.lifecycle,
 						expected_lifecycle: values.expected_lifecycle,
 					}),
-					...(values.schedule && { schedule: values.schedule }),
+					...(values.schedule && {
+						schedule: values.schedule,
+						schedule_edit: values.schedule_edit,
+					}),
 				},
 			},
 			{
@@ -478,8 +481,7 @@ export function HabitActionsSheet({
 			) : target && editing ? (
 				<>
 					<Text className="text-sm text-night-muted">
-						Vale para todos os dias. Mudar a repetição altera também a contagem
-						dos dias passados.
+						Por padrão, a nova repetição vale a partir de hoje.
 					</Text>
 					<ScrollView
 						ref={editScrollRef}

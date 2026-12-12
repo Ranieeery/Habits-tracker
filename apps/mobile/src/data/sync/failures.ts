@@ -108,10 +108,13 @@ export function describeMutation(
 		case "lifecycle.create":
 		case "habit.create":
 			return `Criar o hábito “${mutation.name}”`;
+		case "schedule.update":
 		case "lifecycle.update":
 		case "habit.update": {
 			const { name, schedule, archived } = mutation.changes;
 			const habit = nameOf(mutation.habit_id);
+			if (mutation.type === "schedule.update")
+				return `Alterar a repetição de ${habit}`;
 			if (mutation.type === "lifecycle.update") {
 				if (archived === true) return `Cancelar ${habit}`;
 				if (archived === false) return `Reabrir ${habit}`;

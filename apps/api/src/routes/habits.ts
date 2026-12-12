@@ -121,7 +121,7 @@ const updateRoute = createRoute({
 	tags,
 	summary: "Edit a habit, its schedule, lifecycle or archive status",
 	description:
-		"A new single-date schedule may not be in the past nor before the habit's start_date.",
+		"Schedule edits take effect on the account's local day by default. Use schedule_edit to supply an explicit date and the previous schedule snapshot. A new single-date schedule may not be in the past nor before the habit's start_date.",
 	request: { params: HabitParams, body: jsonBody(UpdateHabitRequest) },
 	responses: {
 		200: jsonResponse(HabitResponse, "Updated"),
@@ -266,6 +266,7 @@ export const habitRoutes = router()
 		return c.json(
 			{
 				habits,
+				schedule_history_supported: true as const,
 				...(deadlines.size > 0 && {
 					deadline_completions: firsts.filter((item) =>
 						deadlines.has(item.habit_id)
@@ -311,15 +312,19 @@ export const habitRoutes = router()
 		const { habit_id } = c.req.valid("param");
 		const changes = c.req.valid("json");
 		const { schedule } = changes;
-		const today = schedule ? (await userToday(c)).today : null;
+		const { now, today } =
+			schedule || changes.schedule_edit
+				? await userToday(c)
+				: { now: c.var.now(), today: undefined };
 		const result = await updateHabit(
 			c.var.db,
 			c.var.userId,
 			habit_id,
 			changes,
-			c.var.now(),
+			now,
+			today,
 			(current) => {
-				if (!schedule || today === null) return null;
+				if (!schedule || today === undefined) return null;
 				const earliest = earliestStartDate(schedule, today);
 				const problem = checkHabitDates(
 					{ schedule, start_date: current.start_date },

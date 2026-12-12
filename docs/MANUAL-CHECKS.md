@@ -4,6 +4,14 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.19.0 Versões da repetição
+
+- [ ] Na web e no Android, editar uma rotina diária com uma pausa passada e conclusões. Trocar para segundas e salvar com **A partir de hoje**. Conferir mapa, sequências e Insights até ontem e o próximo dia previsto. Repetir a edição no mesmo dia.
+- [ ] Selecionar **Corrigir desde o início**, conferir totais e exemplos, cancelar e reabrir. Confirmar a correção e verificar as conclusões nos dias removidos.
+- [ ] Encerrar, retomar e converter uma rotina em tarefa com prazo. Conferir pausas antigas e verificar que a tarefa começa pendente.
+- [ ] No Android, atualizar com fila pendente, editar offline antes da meia-noite da conta e sincronizar no dia seguinte. Conferir a vigência na web. Repetir com edição concorrente e conferir o conflito.
+- [ ] Com uma API anterior em ambiente de teste, conferir o bloqueio da edição web e a falha recuperável no Android. Atualizar a API e repetir.
+
 ## 2.18.0 Histórico e organização
 
 Pendente em aparelho de desenvolvimento com dados isolados.

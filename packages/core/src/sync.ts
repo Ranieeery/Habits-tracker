@@ -41,6 +41,7 @@ import {
 	type HabitDatesProblem,
 } from "./schedule.ts";
 import { addDays } from "./dates.ts";
+import { historyBeforeEdit, scheduleEditConflict } from "./schedule-history.ts";
 import { isValidLifecycle, lifecycleConflict } from "./lifecycle.ts";
 import { keyAfterLast } from "./sort-key.ts";
 import { isWithinWriteWindow, writeWindow } from "./window.ts";
@@ -87,7 +88,8 @@ export function newHabit(input: HabitInput, now: number): Habit {
 export function applyHabitChanges(
 	habit: Habit,
 	changes: UpdateHabitRequest,
-	now: number
+	now: number,
+	today?: CalendarDate
 ): { habit: Habit; changed: boolean } {
 	const { archived, ...fields } = changes;
 	let archived_at = habit.archived_at;
@@ -96,6 +98,16 @@ export function applyHabitChanges(
 	const name = fields.name ?? habit.name;
 	const description = fields.description ?? habit.description;
 	const schedule = fields.schedule ?? habit.schedule;
+	const from = fields.schedule_edit?.effective_from ?? today;
+	const schedule_history =
+		fields.schedule &&
+		from &&
+		(JSON.stringify(schedule) !== JSON.stringify(habit.schedule) ||
+			(fields.schedule_edit &&
+				from === habit.start_date &&
+				habit.schedule_history?.length))
+			? historyBeforeEdit(habit, from)
+			: habit.schedule_history;
 	let lifecycle = fields.lifecycle ?? habit.lifecycle;
 	if (archived_at !== habit.archived_at) {
 		if (
@@ -113,6 +125,8 @@ export function applyHabitChanges(
 		description !== habit.description ||
 		JSON.stringify(lifecycle) !== JSON.stringify(habit.lifecycle) ||
 		JSON.stringify(schedule) !== JSON.stringify(habit.schedule) ||
+		JSON.stringify(schedule_history) !==
+			JSON.stringify(habit.schedule_history) ||
 		archived_at !== habit.archived_at ||
 		sort_key !== habit.sort_key;
 	if (!changed) return { habit, changed: false };
@@ -122,6 +136,7 @@ export function applyHabitChanges(
 			name,
 			description,
 			...(lifecycle && { lifecycle }),
+			...(schedule_history && { schedule_history }),
 			schedule,
 			archived_at,
 			sort_key,
@@ -254,6 +269,8 @@ export function syncState(
 }
 
 export interface ApplyContext {
+	/** Legacy offline edits have no effective date until server application. */
+	legacyScheduleDate?: CalendarDate;
 	now: number;
 	/**
 	 * The user's today. The server always passes it (date window checks); the
@@ -414,6 +431,7 @@ export function applyMutation(
 			);
 			return { status: "applied", canonical_id: mutation.id, changed: true };
 		}
+		case "schedule.update":
 		case "lifecycle.update":
 		case "habit.update": {
 			const habit = liveHabit(state, mutation.habit_id);
@@ -435,7 +453,17 @@ export function applyMutation(
 					};
 				}
 			}
-			const result = applyHabitChanges(habit, mutation.changes, ctx.now);
+			if (scheduleEditConflict(habit, mutation.changes, ctx.today))
+				return reject(
+					"conflict",
+					"Schedule changed elsewhere or the effective date is invalid"
+				);
+			const result = applyHabitChanges(
+				habit,
+				mutation.changes,
+				ctx.now,
+				ctx.today ?? ctx.legacyScheduleDate
+			);
 			if (lifecycleConflict(habit, mutation.changes))
 				return reject("conflict", "Routine period was changed elsewhere");
 			if (!isValidLifecycle(result.habit))
@@ -659,6 +687,7 @@ export function habitDependency(mutation: Mutation): string | null {
 		case "lifecycle.create":
 		case "habit.create":
 			return null;
+		case "schedule.update":
 		case "lifecycle.update":
 		case "habit.update":
 		case "habit.delete":

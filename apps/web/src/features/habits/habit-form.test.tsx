@@ -22,7 +22,9 @@ function setup(initial?: HabitFormInitial) {
 
 const nameField = () => screen.getByLabelText("Nome");
 const submit = () =>
-	screen.getByRole("button", { name: /^(Criar|Salvar|Salvar mesmo assim)$/ });
+	screen.getByRole("button", {
+		name: /^(Criar|Salvar|Confirmar alteração|Confirmar correção)$/,
+	});
 const kind = (label: string) => screen.getByRole("radio", { name: label });
 const dateButton = (label: string) =>
 	screen.getByRole("button", { name: new RegExp(`^${label}`) });
@@ -234,18 +236,81 @@ describe("HabitForm: editing", () => {
 
 		expect(onSubmit).not.toHaveBeenCalled();
 		expect(screen.getByRole("alert")).toHaveTextContent(
-			"Mudar a repetição recalcula os dias passados do heatmap."
+			"A nova repetição valerá a partir de hoje."
 		);
 		await user.click(
-			screen.getByRole("button", { name: "Salvar mesmo assim" })
+			screen.getByRole("button", { name: "Confirmar alteração" })
 		);
 		expect(onSubmit).toHaveBeenCalledWith(
 			expect.objectContaining({
 				schedule: { type: "weekdays", days: [2, 4, 6] },
+				schedule_edit: {
+					effective_from: TODAY,
+					expected_history: [],
+					expected_schedule: { type: "weekdays", days: [2, 4] },
+				},
 			})
 		);
 	});
 
+	it("previews a correction before applying the schedule to the whole history", async () => {
+		const { onSubmit, user } = setup({
+			name: "Correr",
+			schedule: { type: "weekdays", days: [2, 4] },
+			start_date: "2026-09-01",
+		});
+		await user.click(screen.getByRole("button", { name: "sábado" }));
+		expect(kind("A partir de hoje")).toBeChecked();
+		await user.click(kind("Corrigir desde o início"));
+		expect(screen.getByText(/Desde 01\/09\/2026/)).toHaveTextContent("05/09");
+		await user.click(submit());
+		expect(onSubmit).not.toHaveBeenCalled();
+		await user.click(screen.getByRole("button", { name: "Cancelar" }));
+		expect(onSubmit).not.toHaveBeenCalled();
+		await user.click(submit());
+		await user.click(
+			screen.getByRole("button", { name: "Confirmar correção" })
+		);
+		expect(onSubmit).toHaveBeenCalledWith(
+			expect.objectContaining({
+				schedule_edit: expect.objectContaining({
+					effective_from: "2026-09-01",
+				}),
+			})
+		);
+	});
+	it("clears the retroactive choice if the repetition changes again", async () => {
+		const { user } = setup({
+			name: "Correr",
+			schedule: { type: "weekdays", days: [2, 4] },
+			start_date: "2026-09-01",
+		});
+		await user.click(screen.getByRole("button", { name: "sábado" }));
+		await user.click(kind("Corrigir desde o início"));
+		await user.click(submit());
+		await user.click(screen.getByRole("button", { name: "domingo" }));
+		expect(kind("A partir de hoje")).toBeChecked();
+		expect(screen.queryByRole("alert")).toBeNull();
+	});
+	it("confirms a same-day change without offering a historical correction", async () => {
+		const { user, onSubmit } = setup({
+			name: "Correr",
+			schedule: { type: "weekdays", days: [2, 4] },
+			start_date: TODAY,
+		});
+		await user.click(screen.getByRole("button", { name: "sábado" }));
+		await user.click(submit());
+		expect(
+			screen.queryByRole("radio", { name: "Corrigir desde o início" })
+		).toBeNull();
+		expect(onSubmit).not.toHaveBeenCalled();
+		await user.click(
+			screen.getByRole("button", { name: "Confirmar alteração" })
+		);
+		expect(onSubmit.mock.calls[0]?.[0].schedule_edit.effective_from).toBe(
+			TODAY
+		);
+	});
 	it("does not ask when only the name changes", async () => {
 		const { onSubmit, user } = setup({
 			name: "Correr",
@@ -254,6 +319,8 @@ describe("HabitForm: editing", () => {
 		});
 		await user.type(nameField(), " 5 km");
 		await user.click(submit());
+		expect(onSubmit.mock.calls[0]?.[0]).not.toHaveProperty("schedule");
+		expect(onSubmit.mock.calls[0]?.[0]).not.toHaveProperty("schedule_edit");
 		expect(onSubmit).toHaveBeenCalledWith(
 			expect.objectContaining({ name: "Correr 5 km" })
 		);

@@ -1,3 +1,4 @@
+import { scheduleAt } from "./schedule-history.ts";
 // Postponing one occurrence of a fixed-day habit (2.16.0): a single date or
 // one day of a days-of-the-month habit moves to a later date without leaving
 // a failure on its nominal date. The rules here are the only ones: the API
@@ -177,12 +178,13 @@ export function checkReschedule({
 	request,
 	today,
 }: RescheduleCheckInput): RescheduleProblem | null {
-	if (!isReschedulableSchedule(habit.schedule)) return "not_reschedulable";
+	const schedule = scheduleAt(habit, request.original_date);
+	if (!isReschedulableSchedule(schedule)) return "not_reschedulable";
 	if (habit.archived_at !== null) return "archived";
 	const original = request.original_date;
 	if (outsidePeriod(habit, original) || outsidePeriod(habit, request.to_date))
 		return "not_an_occurrence";
-	if (original < habit.start_date || !matchesSchedule(habit.schedule, original))
+	if (original < habit.start_date || !matchesSchedule(schedule, original))
 		return "not_an_occurrence";
 	const state = occurrenceState(rows, habit.id, original);
 	if (state.count >= MAX_RESCHEDULES) return "limit_reached";
@@ -551,7 +553,10 @@ export const RESCHEDULE_UNDONE_TOAST = "Adiamento desfeito";
  * not deleted): those valid now and not under the new schedule.
  */
 export function orphanedReschedules(
-	habit: Pick<SchedulableHabit, "id" | "schedule" | "start_date">,
+	habit: Pick<
+		SchedulableHabit,
+		"id" | "schedule" | "start_date" | "schedule_history"
+	>,
 	next: { schedule: StoredSchedule; start_date: CalendarDate },
 	index: RescheduleIndex
 ): OccurrenceMove[] {

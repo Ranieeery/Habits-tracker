@@ -21,10 +21,10 @@ import type { LocalStore } from "../local/store.ts";
 import { classifyFailure, type SyncTransport } from "./transport.ts";
 
 /**
- * What the local mirror holds (2: postponed occurrences, 3: routine periods). A
+ * What the local mirror holds (2: postponements, 3: periods, 4: schedule history). A
  * mirror pulled by an older build is pulled again once, keeping the outbox.
  */
-export const MIRROR_VERSION = 3;
+export const MIRROR_VERSION = 4;
 
 // Leave room for guarded writes when pausing many routines together.
 export const PUSH_BATCH_SIZE = 20;
@@ -309,7 +309,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 			await store.setMeta("schedule_version", String(SCHEDULE_VERSION));
 		}
 		// A previous build may have advanced its cursor without storing
-		// lifecycle data. Keep the offline mirror until a full pull succeeds.
+		// schedule history. Keep the offline mirror until a full pull succeeds.
 		const mirrorWith = Number((await store.getMeta("mirror_version")) ?? 1);
 
 		const localOrg = await store.getDesktopOrganization();

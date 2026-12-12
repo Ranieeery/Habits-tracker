@@ -1,3 +1,4 @@
+import { deadlinePeriodKey, scheduleAt } from "./schedule-history.ts";
 // Overdue fixed-day habits (2.8.0). A habit on days of the month, a single
 // date or yearly that was not completed on its day shows as overdue on
 // today's list for up to OVERDUE_DAYS, until it is completed (with today's
@@ -123,7 +124,10 @@ export function overdueOccurrence(
 ): OverdueOccurrence | null {
 	if (habit.deleted_at !== null || habit.archived_at !== null) return null;
 	if (outsidePeriod(habit, today)) return null;
-	const schedule = habit.schedule;
+	const schedule = scheduleAt(habit, today);
+	const boundaryFrom = habit.schedule_history
+		?.filter((row) => row.before <= today)
+		.at(-1)?.before;
 	if (!isSupportedSchedule(schedule)) return null;
 	const from = options.recurringOverdueFrom;
 	const weekly = schedule.type === "weekdays" && schedule.days.length < 7;
@@ -137,7 +141,11 @@ export function overdueOccurrence(
 		const on = (y: number) => annualDate(y, schedule.month, schedule.day);
 		const previous = on(year) < today ? year : year - 1;
 		const candidate = on(previous);
-		if (candidate >= from && isHabitPossibleOn(habit, candidate, options)) {
+		if (
+			(!boundaryFrom || candidate >= boundaryFrom) &&
+			candidate >= from &&
+			isHabitPossibleOn(habit, candidate, options)
+		) {
 			since = candidate;
 			nextAnnual = on(previous + 1);
 		}
@@ -149,6 +157,7 @@ export function overdueOccurrence(
 			: OVERDUE_DAYS;
 	for (let back = 1; since === null && back <= limit; back++) {
 		const date = addDays(today, -back);
+		if (boundaryFrom && date < boundaryFrom) break;
 		if (from && date < from && (weekly || back > OVERDUE_DAYS)) break;
 		if (isHabitPossibleOn(habit, date, options)) {
 			since = date;
@@ -168,11 +177,13 @@ export function overdueOccurrence(
 		return null;
 	// A deadline task (2.13.0) is fulfilled by any completion before today,
 	// also one before its due date (done in time: it never failed).
-	if (
-		isSupportedSchedule(habit.schedule) &&
-		habit.schedule.type === "deadline"
-	) {
-		for (const date of completedDates) if (date < today) return null;
+	if (schedule.type === "deadline") {
+		for (const date of completedDates)
+			if (
+				date < today &&
+				deadlinePeriodKey(habit, date) === deadlinePeriodKey(habit, today)
+			)
+				return null;
 		return { since, completedToday: completedDates.has(today) };
 	}
 
@@ -302,13 +313,15 @@ export function todayView(
 			}),
 		})),
 		// 2.13.0: open deadline tasks ("Com prazo"), by due date.
-		deadline: deadlineOn(habits, firstCompletions(completions), today).map(
-			(item) => ({
-				habit: item.habit,
-				due_date: item.dueDate,
-				completed_today: item.completedToday,
-			})
-		),
+		deadline: deadlineOn(
+			habits,
+			firstCompletions(completions, habits),
+			today
+		).map((item) => ({
+			habit: item.habit,
+			due_date: item.dueDate,
+			completed_today: item.completedToday,
+		})),
 	};
 }
 

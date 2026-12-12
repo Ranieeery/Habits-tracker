@@ -1,5 +1,5 @@
-import type { CalendarDate, Completion } from "@habits/contracts";
-import { addDays, applyCompletionSet } from "@habits/core";
+import type { CalendarDate, Completion, Habit } from "@habits/contracts";
+import { addDays, applyCompletionSet, deadlinePeriodKey } from "@habits/core";
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { fromCompletionRow, toCompletionRow } from "../db/records.ts";
@@ -68,6 +68,34 @@ export async function setCompletion(
 	return fromCompletionRow(row!);
 }
 
+/** First day of the current run of deadline schedules, including due-date edits.
+ * The outer query always scopes habits to the current user. */
+export const DEADLINE_START_SQL = `COALESCE((
+	SELECT max(json_extract(period.value, '$.before'))
+	FROM json_each(habits.schedule_history) AS period
+	WHERE json_extract(period.value, '$.schedule.type') <> 'deadline'
+), '')`;
+
+/** Both merge queries return live completions in date order. Keep the first
+ * row of each deadline period, including when the current schedule changed. */
+export function countedTaskCompletions(
+	records: readonly Habit[],
+	rows: readonly Pick<Completion, "habit_id" | "date">[]
+) {
+	const byId = new Map(records.map((habit) => [habit.id, habit]));
+	const seen = new Set<string>();
+	return rows.filter((row) => {
+		const habit = byId.get(row.habit_id);
+		if (!habit) return false;
+		const period = deadlinePeriodKey(habit, row.date);
+		if (period === null) return true;
+		const key = habit.id + ":" + period;
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
+}
+
 /** First live completion for every live single-date or deadline task in one query. */
 export async function listTaskFirsts(
 	db: Db,
@@ -86,7 +114,12 @@ export async function listTaskFirsts(
 				eq(habits.user_id, userId),
 				isNull(completions.deleted_at),
 				isNull(habits.deleted_at),
-				sql`json_extract(${habits.schedule}, '$.type') IN ('deadline', 'once') AND (json_extract(${habits.schedule}, '$.type') = 'deadline' OR ${completions.date} >= json_extract(${habits.schedule}, '$.date'))`
+				sql`(
+					(json_extract(${habits.schedule}, '$.type') = 'deadline'
+						AND ${completions.date} >= ${sql.raw(DEADLINE_START_SQL)})
+					OR (json_extract(${habits.schedule}, '$.type') = 'once'
+						AND ${completions.date} >= json_extract(${habits.schedule}, '$.date'))
+				)`
 			)
 		)
 		.groupBy(completions.habit_id);
@@ -188,7 +221,11 @@ export async function listLiveCompletions(
 							.where(
 								and(
 									eq(habits.user_id, userId),
-									sql`json_extract(${habits.schedule}, '$.type') = 'deadline'`
+									sql`(json_extract(${habits.schedule}, '$.type') = 'deadline'
+										OR EXISTS (
+											SELECT 1 FROM json_each(${habits.schedule_history}) AS period
+											WHERE json_extract(period.value, '$.schedule.type') = 'deadline'
+										))`
 								)
 							)
 					),

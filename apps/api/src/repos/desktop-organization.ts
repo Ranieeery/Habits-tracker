@@ -26,6 +26,7 @@ import {
 	userSettings,
 } from "../db/schema.ts";
 import { getHabit } from "./habits.ts";
+import { countedTaskCompletions } from "./completions.ts";
 
 const emptyOrganization: DesktopOrganization = {
 	version: 0,
@@ -235,17 +236,8 @@ async function mergeSnapshot(
 	const memberInMerge = organization.merges.some((merge) =>
 		mergeIds(merge).some((id) => ids.has(id))
 	);
-	// Only the first live completion of a deadline contributes to the map.
-	const deadlines = new Set(
-		candidates.filter((h) => h.schedule.type === "deadline").map((h) => h.id)
-	);
-	const seen = new Set<string>();
-	const counted = completionRows.filter((row) => {
-		if (!deadlines.has(row.habit_id)) return true;
-		if (seen.has(row.habit_id)) return false;
-		seen.add(row.habit_id);
-		return true;
-	});
+	const records = candidates.map(fromHabitRow);
+	const counted = countedTaskCompletions(records, completionRows);
 	const primaryDays = new Set(
 		counted
 			.filter((row) => row.habit_id === selection.primaryId)
@@ -284,7 +276,6 @@ async function mergeSnapshot(
 		throughYear,
 		Math.max(throughYear - 24, Number(startDate.slice(0, 4)))
 	);
-	const records = candidates.map(fromHabitRow);
 	const reschedules = rescheduleIndex(
 		rescheduleRows.map(fromRescheduleRow),
 		completionRows

@@ -29,11 +29,12 @@ export function useEditHabit(habit: Habit, onSaved: () => void) {
 			schedule,
 			lifecycle,
 			expected_lifecycle,
+			schedule_edit,
 		}: HabitFormValues) =>
 			updateHabit(api, habit.id, {
 				name,
 				description,
-				...(schedule && { schedule }),
+				...(schedule && { schedule, schedule_edit }),
 				...(lifecycle && { lifecycle, expected_lifecycle }),
 			}),
 		onMutate: async ({ name, description, schedule, lifecycle }) => {

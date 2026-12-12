@@ -9,6 +9,7 @@ import {
 	HabitUpdateMutation,
 	LifecycleCreateMutation,
 	LifecycleUpdateMutation,
+	ScheduleUpdateMutation,
 	isSupportedSchedule,
 	type Mutation,
 	type UserSettings,
@@ -27,7 +28,7 @@ import {
 	dayView,
 	deadlineOf,
 	findMergeWriteConflict,
-	firstCompletions,
+	firstForSchedule,
 	firstDayOfYear,
 	habitClassification,
 	insightPeriods,
@@ -47,6 +48,8 @@ import {
 	rescheduleBounds,
 	rescheduleIndex,
 	rescheduleProblemText,
+	scheduleEdit,
+	scheduleEditConflict,
 	sortHabits,
 	summarizeMergedYear,
 	todayIn,
@@ -130,14 +133,37 @@ export function createLocalRepository({
 		const replay = outbox
 			.filter((entry) => entry.state !== "failed")
 			.map((entry) => entry.mutation);
-		const state = materialize(mirror, replay, { now: now(), newId });
+		// Earlier builds did not capture the intended boundary. Mirror the
+		// server's account day for these changes without rewriting the queue or
+		// enabling server-side date window checks during offline replay.
+		const legacySchedule = replay.some(
+			(mutation) =>
+				(mutation.type === "habit.update" ||
+					mutation.type === "lifecycle.update") &&
+				mutation.changes.schedule !== undefined
+		);
+		const at = now();
+		const state = materialize(mirror, replay, {
+			now: at,
+			newId,
+			...(legacySchedule && {
+				legacyScheduleDate: todayIn((await settings()).timezone, at),
+			}),
+		});
 		const habits = [...state.habits.values()];
-		// Deadline tasks keep all their completions (their first one counts).
+		// Include deadlines from earlier versions: a completion before the
+		// selected period can fulfill an old deadline inside that period.
 		// Postponed occurrences too (2.16.0): one from the nominal date on
 		// fulfills it.
 		const reschedules = [...state.reschedules.values()];
 		const keptIds = new Set([
-			...habits.filter((habit) => deadlineOf(habit.schedule)).map((h) => h.id),
+			...habits
+				.filter(
+					(habit) =>
+						deadlineOf(habit.schedule) ||
+						habit.schedule_history?.some((row) => deadlineOf(row.schedule))
+				)
+				.map((h) => h.id),
 			...reschedules
 				.filter((row) => row.deleted_at === null)
 				.map((row) => row.habit_id),
@@ -205,6 +231,40 @@ export function createLocalRepository({
 	async function write(mutation: Mutation) {
 		await store.enqueue(mutation, now());
 		onWrite();
+	}
+
+	async function taskFirsts(onlyDeadlines: boolean) {
+		const { habits, completions } = await view("tasks");
+		const dates = new Map<string, CalendarDate[]>();
+		for (const row of completions) {
+			if (row.deleted_at !== null) continue;
+			const list = dates.get(row.habit_id) ?? [];
+			list.push(row.date);
+			dates.set(row.habit_id, list);
+		}
+		const firsts: Record<string, CalendarDate> = {};
+		for (const habit of habits) {
+			const { schedule } = habit;
+			if (habit.deleted_at !== null || !isSupportedSchedule(schedule)) continue;
+			if (
+				schedule.type !== "deadline" &&
+				(onlyDeadlines || schedule.type !== "once")
+			)
+				continue;
+			const completed = dates.get(habit.id);
+			if (!completed) continue;
+			const currentStart =
+				habit.schedule_history?.at(-1)?.before ?? habit.start_date;
+			const first = firstForSchedule(
+				habit,
+				currentStart,
+				schedule.type === "once"
+					? completed.filter((date) => date >= schedule.date)
+					: completed
+			);
+			if (first) firsts[habit.id] = first;
+		}
+		return firsts;
 	}
 
 	return {
@@ -278,18 +338,35 @@ export function createLocalRepository({
 			}
 			const at = now();
 			const period = changes.lifecycle !== undefined;
-			const schema = period ? LifecycleUpdateMutation : HabitUpdateMutation;
+			const today = changes.schedule
+				? todayIn((await settings()).timezone, at)
+				: undefined;
+			const schema = changes.schedule
+				? ScheduleUpdateMutation
+				: period
+					? LifecycleUpdateMutation
+					: HabitUpdateMutation;
 			const parsed = schema.safeParse({
 				mutation_id: newId(),
 				created_at: at,
 				type: schema.shape.type.value,
 				habit_id: habitId,
-				changes: period
-					? { expected_lifecycle: habit.lifecycle ?? null, ...changes }
-					: changes,
+				changes: {
+					...(period && { expected_lifecycle: habit.lifecycle ?? null }),
+					...changes,
+					...(today && {
+						schedule_edit:
+							changes.schedule_edit ?? scheduleEdit(habit, today, false),
+					}),
+				},
 			});
 			if (!parsed.success) throw invalid(parsed.error);
-			const result = applyHabitChanges(habit, parsed.data.changes, at);
+			if (today && scheduleEditConflict(habit, parsed.data.changes, today))
+				throw new DataError(
+					"conflict",
+					"A repetição mudou. Confira e tente novamente."
+				);
+			const result = applyHabitChanges(habit, parsed.data.changes, at, today);
 			if (lifecycleConflict(habit, parsed.data.changes))
 				throw new DataError(
 					"conflict",
@@ -357,33 +434,8 @@ export function createLocalRepository({
 			return result.habit;
 		},
 
-		async getTaskFirsts() {
-			const { state, completions } = await view("tasks");
-			return Object.fromEntries(
-				firstCompletions(
-					completions.filter((c) => {
-						const habit = state.habits.get(c.habit_id);
-						if (
-							!habit ||
-							habit.deleted_at !== null ||
-							!isSupportedSchedule(habit.schedule)
-						)
-							return false;
-						const schedule = habit.schedule;
-						return (
-							schedule.type === "deadline" ||
-							(schedule.type === "once" && c.date >= schedule.date)
-						);
-					})
-				)
-			);
-		},
-		async getDeadlineFirsts() {
-			const { timezone } = await settings();
-			const today = todayIn(timezone, now());
-			const { completions } = await view({ from: today, to: today });
-			return Object.fromEntries(firstCompletions(completions));
-		},
+		getTaskFirsts: () => taskFirsts(false),
+		getDeadlineFirsts: () => taskFirsts(true),
 
 		async getReschedules() {
 			const { reschedules, completions } = await view({

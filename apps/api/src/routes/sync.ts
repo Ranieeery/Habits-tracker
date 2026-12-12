@@ -245,6 +245,7 @@ export const syncRoutes = router()
 				case "habit.create":
 					createdHabits.push(mutation.id);
 					break;
+				case "schedule.update":
 				case "lifecycle.update":
 				case "habit.update":
 				case "habit.delete":
@@ -254,7 +255,8 @@ export const syncRoutes = router()
 						habitChanges.set(mutation.habit_id, {
 							...habitChanges.get(mutation.habit_id),
 							...(mutation.type === "habit.update" ||
-							mutation.type === "lifecycle.update"
+							mutation.type === "lifecycle.update" ||
+							mutation.type === "schedule.update"
 								? mutation.changes
 								: { deleted: mutation.type === "habit.delete" }),
 						});

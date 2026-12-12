@@ -12,7 +12,7 @@ import { addDays, type CalendarDate } from "./dates.ts";
 import { mergedSourceIds } from "./organization.ts";
 import { type OverdueOptions, overdueOn } from "./overdue.ts";
 import { isWithinSendWindow, type LocalTime } from "./reminders.ts";
-import { deadlineOf, firstCompletions } from "./deadline.ts";
+import { deadlineOf, firstCompletions, completionPeriod } from "./deadline.ts";
 import {
 	countOn,
 	isHabitPossibleOn,
@@ -86,12 +86,12 @@ export function selectDigestContent(
 		dueToday: [],
 		dueTomorrow: [],
 	};
-	const first = firstCompletions(completions);
+	const first = firstCompletions(completions, activeHabits);
 	for (const habit of activeHabits) {
 		const supported = isSupportedSchedule(habit.schedule)
 			? habit.schedule
 			: null;
-		const firstDone = first.get(habit.id) ?? null;
+		const firstDone = first.get(completionPeriod(habit, today)) ?? null;
 		const count = countOn(habit, today, done.has(habit.id), options, firstDone);
 		if (count.counted) {
 			content.todayTotal += 1;

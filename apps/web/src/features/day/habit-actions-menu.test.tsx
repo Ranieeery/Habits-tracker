@@ -42,7 +42,7 @@ function server({ failPatch = false } = {}) {
 	let habits: Habit[] = [read, water];
 	const patches: UpdateHabitRequest[] = [];
 	const routes = defaultRoutes({
-		"GET /v1/habits": () => json({ habits }),
+		"GET /v1/habits": () => json({ habits, schedule_history_supported: true }),
 		"GET /v1/day": (request) => {
 			const date = new URL(request.url).searchParams.get("date") ?? TODAY;
 			return json({
@@ -261,6 +261,31 @@ describe("the habit actions menu", () => {
 		expect(await screen.findByRole("menu")).toBeInTheDocument();
 	});
 
+	it("starts a new repetition today when editing from a past day", async () => {
+		const { routes, patches } = server();
+		const { user } = renderApp("/day/2026-10-05", { routes });
+		await user.click(
+			await screen.findByRole("button", { name: "Mais opções de Ler" })
+		);
+		await user.click(
+			await screen.findByRole("menuitem", { name: /Editar hábito/ })
+		);
+		const dialog = within(
+			await screen.findByRole("dialog", { name: "Editar hábito" })
+		);
+		await user.click(dialog.getByRole("button", { name: "sábado" }));
+		await user.click(dialog.getByRole("button", { name: "Salvar" }));
+		await user.click(
+			dialog.getByRole("button", { name: "Confirmar alteração" })
+		);
+		await waitFor(() =>
+			expect(patches[0]?.schedule_edit).toMatchObject({
+				effective_from: TODAY,
+				expected_schedule: read.schedule,
+				expected_history: [],
+			})
+		);
+	});
 	it("edits the habit in a dialog with its data and stays on the day", async () => {
 		const { routes, patches } = server();
 		const { user, router } = renderApp("/today", { routes });

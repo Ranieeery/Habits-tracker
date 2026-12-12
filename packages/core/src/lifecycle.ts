@@ -1,3 +1,4 @@
+import { previousVersion } from "./schedule-history.ts";
 import type {
 	CalendarDate,
 	Habit,
@@ -85,10 +86,11 @@ export function lifecycleConflict(
 }
 
 export function outsidePeriod(
-	habit: Pick<Habit, "lifecycle">,
+	habit: Pick<Habit, "lifecycle" | "schedule_history">,
 	date: CalendarDate
 ): boolean {
-	const life = habit.lifecycle;
+	const prior = previousVersion(habit, date);
+	const life = prior ? prior.lifecycle : habit.lifecycle;
 	return (
 		!!life &&
 		((life.end_date !== null && date > life.end_date) ||

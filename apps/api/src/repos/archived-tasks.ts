@@ -11,6 +11,7 @@ import type { Db } from "../db/client.ts";
 import { fromHabitRow, toHabitRow } from "../db/records.ts";
 import { archivedTaskReuses, completions, habits } from "../db/schema.ts";
 import { readDesktopOrganization } from "./desktop-organization.ts";
+import { countedTaskCompletions, DEADLINE_START_SQL } from "./completions.ts";
 
 // Check the same effective category when listing and when inserting. Another
 // session can reclassify the source without changing its sync sequence.
@@ -84,6 +85,7 @@ export async function listArchivedTasks(
 								WHERE c.user_id = ${habits.user_id}
 									AND c.habit_id = ${habits.id}
 									AND c.deleted_at IS NULL
+									AND c.date >= ${sql.raw(DEADLINE_START_SQL)}
 									AND c.date <= ${today}
 							)
 						)
@@ -195,18 +197,7 @@ export async function planTaskReuseMerge(
 		if (unsafeRecurring) return { kind: "conflict" };
 	}
 
-	const deadlines = new Set(
-		absorbedHabits
-			.filter((habit) => habit.schedule.type === "deadline")
-			.map((habit) => habit.id)
-	);
-	const seenDeadlines = new Set<string>();
-	const counted = completionRows.filter((row) => {
-		if (!deadlines.has(row.habit_id)) return true;
-		if (seenDeadlines.has(row.habit_id)) return false;
-		seenDeadlines.add(row.habit_id);
-		return true;
-	});
+	const counted = countedTaskCompletions(absorbedHabits, completionRows);
 	const earliestCompletionDate = counted[0]?.date;
 	const latestCompletionDate = counted.at(-1)?.date;
 
@@ -315,6 +306,7 @@ export async function reuseArchivedTask(
 								WHERE c.user_id = ?2
 									AND c.habit_id = habits.id
 									AND c.deleted_at IS NULL
+									AND c.date >= ${DEADLINE_START_SQL}
 									AND c.date <= ?12
 							)
 						)

@@ -1,5 +1,7 @@
 import {
 	DayResponse,
+	HabitListResponse,
+	ArchivedTasksResponse,
 	HabitResponse,
 	SummaryResponse,
 	SyncPullResponse,
@@ -87,6 +89,7 @@ it("accepts legacy inserts, advances the sync cursor for lifecycle-only writes a
 	const before = await pull();
 	expect(before.changes.habits).toHaveLength(1);
 	expect(before.changes.habits[0]).not.toHaveProperty("lifecycle");
+	expect(before.changes.habits[0]).not.toHaveProperty("schedule_history");
 	expect(
 		(await patch(habitId, { lifecycle, expected_lifecycle: null })).status
 	).toBe(200);
@@ -108,6 +111,138 @@ it("accepts legacy inserts, advances the sync cursor for lifecycle-only writes a
 	expect((await pull(after.cursor)).changes.habits[0]?.lifecycle).toEqual(
 		lifecycle
 	);
+});
+
+it("applies a legacy schedule edit on the account day and preserves preceding dates and pauses", async () => {
+	const { api, create, day, request, patch, pull } = await setup();
+	const habit = await create({ start_date: "2026-10-05", lifecycle });
+	const before = await pull();
+	// Still Friday 9 October in São Paulo.
+	api.setNow("2026-10-10T01:00:00Z");
+	const schedule = { type: "weekdays", days: [1] };
+	const response = await patch(habit.id, { schedule });
+	expect(response.status).toBe(200);
+	const history = [{ before: today, schedule: daily.schedule }];
+	expect(HabitResponse.parse(await response.json()).habit).toMatchObject({
+		schedule,
+		schedule_history: history,
+		lifecycle,
+	});
+	expect((await day("2026-10-08")).possible_habits.map((h) => h.id)).toEqual([
+		habit.id,
+	]);
+	expect((await day(today)).possible_habits).toEqual([]);
+	expect((await day("2026-10-10")).possible_habits).toEqual([]);
+	const list = HabitListResponse.parse(await (await request("habits")).json());
+	expect(list.schedule_history_supported).toBe(true);
+	expect(list.habits[0]?.schedule_history).toEqual(history);
+	expect(
+		(await pull(before.cursor)).changes.habits[0]?.schedule_history
+	).toEqual(history);
+	const correction = {
+		schedule: { type: "weekdays", days: [2] },
+		schedule_edit: {
+			effective_from: habit.start_date,
+			expected_schedule: schedule,
+			expected_history: history,
+		},
+	};
+	expect((await patch(habit.id, correction)).status).toBe(200);
+	expect((await day("2026-10-08")).possible_habits).toEqual([]);
+	expect(
+		(await patch(habit.id, { ...correction, schedule: daily.schedule })).status
+	).toBe(409);
+	expect((await pull()).changes.habits[0]?.lifecycle).toEqual(lifecycle);
+});
+
+it("keeps an offline schedule edit's local day, rejects a stale snapshot, and accepts old renames", async () => {
+	const { create, push, pull, day } = await setup();
+	const habit = await create({ start_date: "2026-10-05" });
+	const before = await pull();
+	const effective_from = "2026-10-08";
+	const schedule = { type: "weekdays", days: [1] };
+	const edit = {
+		type: "schedule.update",
+		habit_id: habit.id,
+		mutation_id: id(),
+		created_at: Date.parse("2026-10-08T15:00:00Z"),
+		changes: {
+			schedule,
+			schedule_edit: {
+				effective_from,
+				expected_schedule: daily.schedule,
+				expected_history: [],
+			},
+		},
+	};
+	const result = await push([
+		edit,
+		{
+			...edit,
+			mutation_id: id(),
+			changes: { ...edit.changes, schedule: { type: "weekdays", days: [2] } },
+		},
+		{
+			...edit,
+			type: "habit.update",
+			mutation_id: id(),
+			changes: { name: "Ler mais" },
+		},
+	]);
+	expect(result.map((r) => r.status)).toEqual([
+		"applied",
+		"rejected",
+		"applied",
+	]);
+	expect(result[1]?.error?.code).toBe("conflict");
+	expect((await push([edit]))[0]?.status).toBe("duplicate");
+	expect((await pull(before.cursor)).changes.habits[0]).toMatchObject({
+		name: "Ler mais",
+		schedule,
+		schedule_history: [{ before: effective_from, schedule: daily.schedule }],
+	});
+	expect((await day("2026-10-07")).possible_habits.map((h) => h.id)).toEqual([
+		habit.id,
+	]);
+	expect((await day(effective_from)).possible_habits).toEqual([]);
+});
+
+it("keeps earlier routine checks out of the converted deadline and reuse picker", async () => {
+	const { create, patch, request, day } = await setup();
+	const habit = await create({ start_date: "2026-10-05" });
+	const complete = async (date: string) =>
+		expect(
+			(
+				await request("habits/" + habit.id + "/completions/" + date, "PUT", {
+					completed: true,
+				})
+			).status
+		).toBe(200);
+	await complete("2026-10-08");
+	expect(
+		(
+			await patch(habit.id, {
+				schedule: { type: "deadline", due_date: "2026-10-15" },
+			})
+		).status
+	).toBe(200);
+	const list = async () =>
+		HabitListResponse.parse(await (await request("habits")).json());
+	const picker = async () =>
+		ArchivedTasksResponse.parse(
+			await (await request("habits/archived-tasks")).json()
+		);
+	expect((await list()).deadline_completions).toEqual([]);
+	expect((await picker()).tasks).toEqual([]);
+	expect((await day(today)).deadline?.map((row) => row.habit.id)).toEqual([
+		habit.id,
+	]);
+	expect((await day("2026-10-08")).completed_habit_ids).toEqual([habit.id]);
+	await complete(today);
+	expect((await list()).deadline_completions).toEqual([
+		{ habit_id: habit.id, date: today },
+	]);
+	expect((await picker()).tasks.map((row) => row.habit.id)).toEqual([habit.id]);
 });
 
 it("excludes pauses and days after the end from the day and year without losing a completion", async () => {

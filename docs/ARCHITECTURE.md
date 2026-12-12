@@ -107,8 +107,16 @@ Cada cartão representa um item ou uma união explícita. Com a principal ativa,
 
 - **Término.** `end_date` é inclusivo. Uma duração de N dias termina N − 1 dias depois do início, mesmo que a rotina só se repita em alguns dias. Encerrar usa hoje como último dia. Prorrogar depois do término ou retomar registra como pausa o intervalo entre o dia seguinte ao término e a retomada.
 - **Pausa.** Cada intervalo em `pauses` inclui `start_date` e exclui `resume_date`. Retomar antes da data encurta a pausa. O modo férias grava uma alteração por rotina selecionada. Em caso de falha parcial, a nova tentativa envolve só as que falharam.
-- **Contagem.** Dias pausados e posteriores ao término não geram obrigações nem lembretes. Uma conclusão existente continua no mapa. Um atraso anterior à pausa não reaparece na retomada. Editar a repetição ainda pode recalcular o passado conforme a limitação descrita no [roadmap](ROADMAP.md#limitações-conhecidas).
+- **Contagem.** Dias pausados e posteriores ao término não geram obrigações nem lembretes. Uma conclusão existente continua no mapa. Um atraso anterior à pausa não reaparece na retomada.
 - **Tarefas.** `once` e `deadline` mantêm a data original. Cancelar arquiva a tarefa com `cancelled: true` e suspende a cobrança já no dia do cancelamento. Arquivamentos antigos preservam a contagem anterior. Reabrir remove o cancelamento no mesmo ID e mantém a data e as conclusões. Para outra data, “Fazer novamente” usa o fluxo online de reaproveitamento e vincula a nova tarefa ao histórico. Uma tarefa de data única concluída hoje já pode ser reaproveitada.
+
+### Versões da repetição
+
+- A regra atual fica em `schedule`. Cada entrada em `schedule_history` guarda a regra anterior e, quando necessário, o término e as pausas daquele período. O limite `before` é exclusivo. Para uma edição em 12/12, a regra anterior vale até 11/12. A primeira entrada com limite posterior ao dia consultado determina a regra desse dia. Edições no mesmo dia compartilham o mesmo limite.
+- Por padrão, a vigência começa hoje no fuso da conta ou no início do hábito se ele ainda não começou. O Android guarda a data escolhida mesmo que sincronize dias depois. O mapa, as sequências e os Insights consultam a versão de cada dia. Uma conclusão de rotina anterior não quita uma tarefa com prazo criada pela troca de repetição.
+- **Corrigir desde o início** substitui as versões anteriores após confirmação. A prévia compara os dias previstos até ontem, incluindo pausas e adiamentos aplicáveis, e mostra exemplos das datas alteradas. As conclusões gravadas permanecem. Não há como reconstruir regras sobrescritas antes da atualização.
+- A migração D1 0013 e a versão 7 do SQLite acrescentam uma coluna opcional. Sem histórico, vale a regra atual desde o início. Publicar migração e API antes dos clientes. Clientes antigos leem apenas a regra atual e suas edições sem data passam a valer no dia de aplicação pelo servidor.
+- Na web, `GET /v1/habits` precisa anunciar `schedule_history_supported` antes do PATCH com `schedule_edit`. No Android, a mutação `schedule.update` exige suporte da API. Ambos enviam `effective_from`, `expected_schedule` e `expected_history`. Uma divergência de regra ou histórico gera conflito para evitar a sobrescrita de outra edição.
 
 ### Tipos de repetição
 
@@ -130,7 +138,6 @@ A leitura usa `StoredSchedule`, que guarda um tipo desconhecido como `Unsupporte
 - **Possível em D** (`isHabitPossibleOn`) exige que D esteja na vigência, fora das pausas, dentro da agenda com seus adiamentos e até o dia local do arquivamento. O cancelamento de tarefa exclui também o próprio dia.
 - **Contado em D** (`isHabitCountedOn`): possível em D **ou concluído em D**. Assim uma conclusão nunca some do mapa e a proporção nunca passa de 100%. Hábitos apagados nunca contam.
 - A proporção do dia (concluídos / contados) define o nível do heatmap (6 níveis, `heatmapLevel`). Um dia "forte" é o nível 5 (≥ 80%). As sequências e o resumo (`overviewStats`) usam dias fortes.
-- Editar a repetição recalcula os dias passados com a regra nova; dias concluídos continuam contando, então só mudam os dias perdidos. Os dois clientes confirmam antes quando o hábito começou antes de hoje (não há versionamento de agenda).
 
 ### Janela de escrita e dias passados
 
@@ -269,10 +276,10 @@ Regras:
 Regras compartilhadas em `packages/core/src/sync.ts` (`applyMutation`, `materialize`, `orderOutbox`, `blockedBy`, `remapIds`); contratos em `packages/contracts/src/sync.ts` (protocolo 1). A web é só online.
 
 - **Mutations** usam `mutation_id` (UUID v7) e as regras das escritas REST. Além de `habit.create`, `habit.update`, `habit.delete`, `habit.restore`, `completion.set`, `reschedule.create` e `reschedule.undo`, existem `lifecycle.create` e `lifecycle.update`. Uma API antiga rejeita esses tipos e a alteração permanece em Falhas para nova tentativa. A atualização exige `expected_lifecycle`, com o período lido ou `null` na ausência dele. Se outra edição mudou esse período, o servidor devolve conflito.
-- **Atualização do espelho.** A versão 3 refaz a leitura completa para recuperar períodos que um aplicativo antigo não armazenou. A troca do espelho ocorre após a leitura completa, mantendo a fila offline.
+- **Atualização do espelho.** A versão 4 refaz a leitura completa para recuperar períodos e versões da repetição que um aplicativo antigo não armazenou. A troca do espelho ocorre após a leitura completa, mantendo a fila offline.
 - **`POST /v1/sync/push`** (até `SYNC_PUSH_MAX_MUTATIONS` = 100; o app manda 20): cada mutation é validada sozinha (uma inválida ou de tipo desconhecido é rejeitada sozinha), aplicada em ordem sobre os registros em memória e gravada num único `db.batch`. Resultado por mutation: `applied` (+ `canonical_id`), `duplicate` ou `rejected` (permanente: `not_found`, `conflict`, `date_out_of_range`, `validation_error`).
 - **Cursor:** `server_seq`, contador por usuário atribuído por triggers a toda linha inserida ou alterada. `GET /v1/sync/pull` lê as tabelas num batch (snapshot consistente), devolve o cursor opaco `1.<seq>`, `has_more`, `remaining` e os registros com tombstones. Cursor abaixo de `purged_seq`, acima de `seq` ou ilegível responde `reset: true`: o app apaga o espelho, mantém o outbox e baixa tudo.
-- **Conflitos:** salvo a verificação de período descrita acima, vence a última escrita na ordem em que o servidor aplica (chegada), nunca o relógio do aparelho; o servidor carimba os instantes. Hábitos mesclam por campo. Conclusões são únicas por `(habit_id, date)`; o primeiro id fica e o `canonical_id` reescreve o local.
+- **Conflitos:** salvo as verificações de período e de [repetição](#versões-da-repetição), vence a última escrita na ordem em que o servidor aplica (chegada), nunca o relógio do aparelho; o servidor carimba os instantes. Hábitos mesclam por campo. Conclusões são únicas por `(habit_id, date)`; o primeiro id fica e o `canonical_id` reescreve o local.
 - **Relógio errado no aparelho:** não afeta ordem nem instantes, mas muda o "hoje" do aparelho; fora da janela vira `date_out_of_range` em "Falhas". O app avisa quando o cabeçalho `Date` difere mais de 5 min.
 - **Retenção:** tombstones e mutations processadas por 90 dias (`TOMBSTONE_RETENTION_DAYS`, `PROCESSED_MUTATION_RETENTION_DAYS`).
 - **No aparelho** (`apps/mobile/src/data/local/`): um espelho do servidor (escrito só pelos pulls) mais um outbox; as telas leem `materialize(espelho, outbox)`. Uma mutation rejeitada para de ser reaplicada (a tela volta ao estado do servidor) e fica em "Falhas" até "Tentar de novo" ou "Descartar".

@@ -12,6 +12,7 @@ Rastreador de hábitos pessoal com heatmap no estilo das contribuições do GitH
 
 ## Funcionalidades
 
+- [Repetição com histórico](docs/ARCHITECTURE.md#versões-da-repetição) e correção retroativa com prévia das datas afetadas.
 - **Ativos e Histórico** em Hábitos, com busca, filtros, situação por item e consulta de ocorrências vinculadas.
 - **Ciclo de vida** com término por data ou duração, prorrogação, pausa, modo férias e retomada de rotinas. Tarefas podem ser canceladas, reabertas ou refeitas com histórico vinculado.
 

@@ -470,6 +470,77 @@ describe("deadline tasks (2.13.0)", () => {
 		});
 	});
 
+	it("uses only completions from the current deadline period, including adjacent due-date edits", async () => {
+		const { repository, store } = setup();
+		await store.applyPullPage({
+			cursor: "1.3",
+			has_more: false,
+			changes: {
+				habits: [
+					{
+						...task(ID, "2026-10-12"),
+						schedule_history: [
+							{ before: "2026-10-01", schedule: EVERY_DAY },
+							{
+								before: "2026-10-05",
+								schedule: { type: "deadline", due_date: "2026-10-11" },
+							},
+						],
+					},
+				],
+				completions: ["2026-09-10", "2026-10-02"].map((date, i) => ({
+					id: "00000000-0000-7000-8000-00000000cdb" + i,
+					habit_id: ID,
+					date,
+					completed_at: 1,
+					created_at: 1,
+					updated_at: 1,
+					deleted_at: null,
+				})),
+			},
+		});
+		expect(await repository.getDeadlineFirsts()).toEqual({
+			[ID]: "2026-10-02",
+		});
+		expect(await repository.getTaskFirsts()).toEqual({ [ID]: "2026-10-02" });
+	});
+
+	it("keeps the prior year's early completion for a deadline converted to a routine", async () => {
+		const { repository, store } = setup();
+		await store.applyPullPage({
+			cursor: "1.2",
+			has_more: false,
+			changes: {
+				habits: [
+					{
+						...task(ID, "2026-01-03", "2025-12-01"),
+						schedule: EVERY_DAY,
+						schedule_history: [
+							{
+								before: "2026-01-04",
+								schedule: { type: "deadline", due_date: "2026-01-03" },
+							},
+						],
+					},
+				],
+				completions: [
+					{
+						id: "00000000-0000-7000-8000-00000000cdeb",
+						habit_id: ID,
+						date: "2025-12-31",
+						completed_at: 1,
+						created_at: 1,
+						updated_at: 1,
+						deleted_at: null,
+					},
+				],
+			},
+		});
+		const year = await repository.getYearSummary(2026);
+		expect(year.some((row) => row.date === "2026-01-03")).toBe(false);
+		expect(year.some((row) => row.date === "2026-01-04")).toBe(true);
+	});
+
 	it("lists an open task on today under deadline and marks it offline", async () => {
 		const { repository, store } = setup();
 		await store.applyPullPage({

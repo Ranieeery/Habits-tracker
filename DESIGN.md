@@ -192,6 +192,8 @@ O celular é o uso principal, quase sempre com **uma mão**. Mesma identidade, m
 
 O formulário de rotina oferece “Sem término”, “Em uma data” e “Por duração”. Exiba o último dia por extenso ou em formato local ao informar a duração. Na lista, identifique a data final, a retomada prevista ou o encerramento em texto. No modo férias, mantenha visíveis as seleções que falharam e explique quando a rotina termina antes da retomada.
 
+Ao mudar a repetição de um hábito iniciado antes de hoje, deixar **A partir de hoje** selecionado. Em **Corrigir desde o início**, mostrar a diferença de dias previstos, exemplos de datas e o aviso sobre preservação das conclusões. Pedir confirmação antes de aplicar a correção.
+
 ## Fazer / evitar
 
 | Fazer                                                       | Evitar                                                                  |

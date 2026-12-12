@@ -44,3 +44,7 @@ Hono on Cloudflare Workers. See the root `CLAUDE.md` for rules and `docs/ARCHITE
 ## Dev seed
 
 `src/db/seed/`: `build.ts` (pure, deterministic for a reference `today`, fixed `DEV_USER_ID`, `DEV_USER_EMAIL`/`DEV_USER_PASSWORD`), `validate.ts` (contracts with strict schedules + "possible on date" checks); the seed also creates one habit of each 2.2.0 type starting on the reference day (no completions, so the past heatmap stays the same), `apply.ts` (one batch: delete the dev user, which cascades to all their rows, then insert the auth user, its password credential, settings, habits and completions; the password hash is passed in so `build.ts` stays pure). `scripts/seed-local.ts` runs it against the local `.wrangler/state` through Wrangler's `getPlatformProxy()` and prints the sign-in. Re-seeding replaces the dev user and all their data (sessions included).
+
+## Schedule history
+
+Keep schedule edits scoped to the account and check the expected schedule and history before writing. D1 migration 0013 precedes client rollout. See [schedule rules](../../docs/ARCHITECTURE.md#versões-da-repetição).

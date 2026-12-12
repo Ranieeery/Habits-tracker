@@ -42,6 +42,47 @@ function set(n: number, completionId: string, completed = true): Mutation {
 }
 
 describe("local migrations", () => {
+	it("preserves a v6 routine, pauses, completion and pending edit when adding schedule history", async () => {
+		const db = openNodeDatabase();
+		await db.exec(
+			`BEGIN; ${MIGRATIONS.slice(0, 6).join("\n")} PRAGMA user_version = 6; COMMIT;`
+		);
+		const lifecycle = {
+			end_date: "2026-11-01",
+			pauses: [{ start_date: "2026-10-04", resume_date: "2026-10-07" }],
+		};
+		await db.run(
+			"INSERT INTO habits (id,name,schedule,start_date,created_at,updated_at,lifecycle) VALUES (?, 'Ler', ?, '2026-10-01',1,1,?)",
+			[
+				HABIT,
+				JSON.stringify({ type: "weekdays", days: [1] }),
+				JSON.stringify(lifecycle),
+			]
+		);
+		await db.run(
+			"INSERT INTO completions (id,habit_id,date,completed_at,created_at,updated_at) VALUES (?,?,'2026-10-09',1,1,1)",
+			[id(102), HABIT]
+		);
+		const pending: Mutation = {
+			mutation_id: id(101),
+			created_at: 10,
+			habit_id: HABIT,
+			type: "habit.update",
+			changes: { schedule: { type: "weekdays", days: [2] } },
+		};
+		await db.run(
+			"INSERT INTO outbox (mutation_id,type,habit_id,payload,created_at) VALUES (?, 'habit.update', ?, ?, 10)",
+			[pending.mutation_id, HABIT, JSON.stringify(pending)]
+		);
+		await migrate(db);
+		const store = createLocalStore(async () => db);
+		const mirror = await store.readMirror();
+		expect(mirror.habits[0]).toMatchObject({ id: HABIT, lifecycle });
+		expect(mirror.habits[0]?.schedule_history).toBeUndefined();
+		expect(mirror.completions[0]?.id).toBe(id(102));
+		expect((await store.readOutbox())[0]?.mutation).toEqual(pending);
+		await db.close();
+	});
 	it("upgrades v5 without changing existing records, outbox payloads or the cursor", async () => {
 		const db = openNodeDatabase();
 		await db.exec(

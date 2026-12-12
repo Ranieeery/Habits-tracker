@@ -13,6 +13,7 @@ import {
 	type Mutation,
 	type MutationResult,
 	RoutineLifecycle,
+	ScheduleHistory,
 	type SyncChanges,
 	UserSettings,
 } from "@habits/contracts";
@@ -82,9 +83,13 @@ type MetaKey =
 	| "lock_owner"
 	| "lock_until";
 
-interface HabitRow extends Omit<Habit, "schedule" | "lifecycle"> {
+interface HabitRow extends Omit<
+	Habit,
+	"schedule" | "lifecycle" | "schedule_history"
+> {
 	schedule: string;
 	lifecycle: string | null;
+	schedule_history: string | null;
 }
 
 interface OutboxRow {
@@ -98,16 +103,24 @@ interface OutboxRow {
 }
 
 const HABIT_COLUMNS =
-	"id, name, description, schedule, start_date, archived_at, sort_key, created_at, updated_at, deleted_at, lifecycle";
+	"id, name, description, schedule, start_date, archived_at, sort_key, created_at, updated_at, deleted_at, lifecycle, schedule_history";
 const COMPLETION_COLUMNS =
 	"id, habit_id, date, completed_at, created_at, updated_at, deleted_at";
 const RESCHEDULE_COLUMNS =
 	"id, habit_id, original_date, from_date, to_date, sequence, created_at, updated_at, deleted_at";
 
-function toHabit({ schedule, lifecycle, ...row }: HabitRow): Habit {
+function toHabit({
+	schedule,
+	lifecycle,
+	schedule_history,
+	...row
+}: HabitRow): Habit {
 	return {
 		...row,
 		schedule: JSON.parse(schedule) as Habit["schedule"],
+		...(schedule_history && {
+			schedule_history: ScheduleHistory.parse(JSON.parse(schedule_history)),
+		}),
 		...(lifecycle && {
 			lifecycle: RoutineLifecycle.parse(JSON.parse(lifecycle)),
 		}),
@@ -154,7 +167,7 @@ type PulledChanges = Omit<SyncChanges, "reschedules"> & {
 async function writeMirror(tx: SqlExecutor, changes: PulledChanges) {
 	for (const habit of changes.habits) {
 		await tx.run(
-			`INSERT OR REPLACE INTO habits (${HABIT_COLUMNS}) VALUES (${placeholders(11)})`,
+			`INSERT OR REPLACE INTO habits (${HABIT_COLUMNS}) VALUES (${placeholders(12)})`,
 			[
 				habit.id,
 				habit.name,
@@ -168,6 +181,7 @@ async function writeMirror(tx: SqlExecutor, changes: PulledChanges) {
 				habit.updated_at,
 				habit.deleted_at,
 				habit.lifecycle ? JSON.stringify(habit.lifecycle) : null,
+				habit.schedule_history ? JSON.stringify(habit.schedule_history) : null,
 			]
 		);
 	}
@@ -441,7 +455,7 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 				// whatever the range, and a postponed occurrence (2.16.0) is
 				// fulfilled by one from its nominal date on: all of theirs come along.
 				where =
-					" WHERE (date BETWEEN ? AND ? OR habit_id IN (SELECT id FROM habits WHERE json_extract(schedule, '$.type') = 'deadline') OR habit_id IN (SELECT habit_id FROM reschedules WHERE deleted_at IS NULL)";
+					" WHERE (date BETWEEN ? AND ? OR habit_id IN (SELECT id FROM habits WHERE json_extract(schedule, '$.type') = 'deadline' OR EXISTS (SELECT 1 FROM json_each(schedule_history) WHERE json_extract(value, '$.schedule.type') = 'deadline')) OR habit_id IN (SELECT habit_id FROM reschedules WHERE deleted_at IS NULL)";
 				if (options?.recurringOverdueFrom) {
 					const recurringFrom = options.recurringOverdueFrom;
 					const monthlyMin = maxDate(recurringFrom, addDays(range.to, -32));

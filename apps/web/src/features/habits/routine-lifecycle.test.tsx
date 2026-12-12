@@ -31,7 +31,8 @@ function setup(input: Habit[], failOnce?: string) {
 	let items = input;
 	const requests: { id: string; body: UpdateHabitRequest }[] = [];
 	const routes = defaultRoutes({
-		"GET /v1/habits": () => json({ habits: items }),
+		"GET /v1/habits": () =>
+			json({ habits: items, schedule_history_supported: true }),
 	});
 	for (const item of items) {
 		routes[`PATCH /v1/habits/${item.id}`] = async (request) => {
@@ -88,6 +89,24 @@ it("creates a bounded routine and rejects a zero-day duration", async () => {
 	);
 });
 
+it("requires explicit confirmation before correcting historical dates from management", async () => {
+	const { requests, user } = setup([read]);
+	await user.click(await button("Editar Ler"));
+	await user.click(await button("sábado"));
+	await user.click(
+		screen.getByRole("radio", { name: "Corrigir desde o início" })
+	);
+	await user.click(await button("Salvar"));
+	expect(requests).toEqual([]);
+	await user.click(await button("Confirmar correção"));
+	await waitFor(() =>
+		expect(requests[0]?.body.schedule_edit).toMatchObject({
+			effective_from: read.start_date,
+			expected_schedule: read.schedule,
+			expected_history: [],
+		})
+	);
+});
 it("extends an ended routine without rewriting the days off", async () => {
 	const lifecycle = { end_date: "2026-10-04", pauses: [] };
 	const { requests, user } = setup([{ ...read, lifecycle }]);

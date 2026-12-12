@@ -56,6 +56,28 @@ export const RoutineLifecycle = z.object({
 });
 export type RoutineLifecycle = z.infer<typeof RoutineLifecycle>;
 
+/** Previous schedules, oldest first. Each boundary is exclusive. */
+export const ScheduleHistory = z
+	.array(
+		z.object({
+			before: CalendarDate,
+			schedule: StoredSchedule,
+			lifecycle: RoutineLifecycle.optional(),
+		})
+	)
+	.refine(
+		(rows) =>
+			rows.every((row, i) => i === 0 || rows[i - 1]!.before < row.before),
+		"Schedule boundaries must be strictly increasing"
+	);
+export type ScheduleHistory = z.infer<typeof ScheduleHistory>;
+export const ScheduleEdit = z.object({
+	effective_from: CalendarDate,
+	expected_schedule: StoredSchedule,
+	expected_history: ScheduleHistory,
+});
+export type ScheduleEdit = z.infer<typeof ScheduleEdit>;
+
 export const Habit = z.object({
 	...SyncableFields,
 	name: HabitName,
@@ -66,6 +88,7 @@ export const Habit = z.object({
 	 * `UnsupportedSchedule`). Writes always validate with `Schedule`.
 	 */
 	schedule: StoredSchedule,
+	schedule_history: ScheduleHistory.optional(),
 	lifecycle: RoutineLifecycle.optional(),
 	/** First local date on which the habit is possible. */
 	start_date: CalendarDate,
@@ -100,6 +123,7 @@ export const UpdateHabitRequest = z
 		schedule: Schedule,
 		lifecycle: RoutineLifecycle,
 		expected_lifecycle: RoutineLifecycle.nullable(),
+		schedule_edit: ScheduleEdit,
 		archived: z.boolean(),
 		/** Moves the habit (a key between its new neighbors). */
 		sort_key: SortKey,
@@ -116,6 +140,7 @@ export type HabitResponse = z.infer<typeof HabitResponse>;
 const TaskCompletion = z.object({ habit_id: Uuid, date: CalendarDate });
 
 export const HabitListResponse = z.object({
+	schedule_history_supported: z.literal(true).optional(),
 	habits: z.array(Habit),
 	/** First live completion, split by schedule for older clients. */
 	deadline_completions: z.array(TaskCompletion).optional(),

@@ -1,5 +1,6 @@
 import type {
 	ApiErrorBody,
+	CalendarDate,
 	Habit,
 	UpdateHabitRequest,
 } from "@habits/contracts";
@@ -10,6 +11,7 @@ import {
 	ARCHIVED_REQUIRED_ERROR,
 	isValidLifecycle,
 	lifecycleConflict,
+	scheduleEditConflict,
 } from "@habits/core";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
@@ -85,6 +87,7 @@ export async function updateHabit(
 	habitId: string,
 	changes: UpdateHabitRequest,
 	now: number,
+	today: CalendarDate | undefined,
 	check?: (current: Habit) => ApiErrorBody | null
 ): Promise<Habit | { error: ApiErrorBody } | null> {
 	const snapshot = await getLiveRow(db, userId, habitId);
@@ -97,9 +100,10 @@ export async function updateHabit(
 		},
 	} as const;
 	if (lifecycleConflict(current, changes)) return conflict;
+	if (today && scheduleEditConflict(current, changes, today)) return conflict;
 	const error = check?.(current);
 	if (error) return { error };
-	const result = applyHabitChanges(current, changes, now);
+	const result = applyHabitChanges(current, changes, now, today);
 	if (!result.changed) return current;
 	const guarded = touchesLifecycle(changes);
 	if (guarded && !isValidLifecycle(result.habit)) {
@@ -213,7 +217,10 @@ export function changedHabitFields(
 		...(changes.description !== undefined && {
 			description: row.description,
 		}),
-		...(changes.schedule !== undefined && { schedule: row.schedule }),
+		...(changes.schedule !== undefined && {
+			schedule: row.schedule,
+			schedule_history: row.schedule_history ?? null,
+		}),
 		// Archiving a task records its cancellation, reopening clears it.
 		...((changes.lifecycle !== undefined || changes.archived !== undefined) && {
 			lifecycle: row.lifecycle ?? null,

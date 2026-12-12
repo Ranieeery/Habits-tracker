@@ -452,7 +452,10 @@ export function EditHabitScreen() {
 													lifecycle: values.lifecycle,
 													expected_lifecycle: values.expected_lifecycle,
 												}),
-												...(values.schedule && { schedule: values.schedule }),
+												...(values.schedule && {
+													schedule: values.schedule,
+													schedule_edit: values.schedule_edit,
+												}),
 											},
 										},
 										{

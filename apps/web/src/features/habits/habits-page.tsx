@@ -121,13 +121,14 @@ export function HabitsPage() {
 			start_date,
 			lifecycle,
 			expected_lifecycle,
+			schedule_edit,
 			reuse,
 		}: HabitFormValues) => {
 			if (editing?.mode === "edit") {
 				return updateHabit(api, editing.habit.id, {
 					name,
 					description,
-					...(schedule && { schedule }),
+					...(schedule && { schedule, schedule_edit }),
 					...(lifecycle && { lifecycle, expected_lifecycle }),
 				});
 			}
@@ -546,7 +547,7 @@ export function HabitsPage() {
 						</DialogTitle>
 						<DialogDescription>
 							{editing?.mode === "edit"
-								? "Mudar a repetição altera também a contagem dos dias passados."
+								? "Por padrão, a nova repetição vale a partir de hoje."
 								: "O hábito passa a contar a partir da data escolhida."}
 						</DialogDescription>
 					</DialogHeader>
