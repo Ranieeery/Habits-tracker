@@ -4,6 +4,14 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.24.0 Hoje e pendências
+
+- [ ] Com várias rotinas intercaladas entre concluídas e pendentes, abrir Hoje no Android e na web em 390 × 844. Conferir se a primeira pendência aparece acima da navegação sem rolar. Testar também com fonte ampliada.
+- [ ] Na web estreita, selecionar um dia da faixa, expandir o ano, filtrar e recolher. Conferir o dia e o destaque dos hábitos. Testar a virada do ano e voltar para hoje.
+- [ ] Testar as duas ordens, fechar e reabrir o aplicativo, inclusive offline no Android. Conferir se a ordem definida em Hábitos permanece intacta nos outros aparelhos.
+- [ ] Recolher Concluídos, marcar duas linhas seguidas e recuperar um atraso. Conferir o contador, os prazos e a meta. Desfazer pelo aviso e pela lista. Concluir a última pendência e expandir novamente.
+- [ ] Testar teclado, TalkBack e movimento reduzido. Conferir o foco depois de marcar, a leitura do estado expandido e a mudança imediata com movimento reduzido. Na web, simular falha na gravação e confirmar que a linha volta ao grupo original.
+
 ## 2.23.0 Temas e acessibilidade
 
 - [ ] Instalar o novo APK. Sem preferência salva, conferir o tema escuro. Em Ajustes → Tema, escolher Claro, fechar e reabrir offline. Conferir barra de status, abas, campos, teclado, modais e avisos. Repetir com Escuro.

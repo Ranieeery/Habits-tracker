@@ -220,7 +220,7 @@ export function TodayScreen() {
 			onSelectDate={selectDate}
 			onReturnToToday={handleReturnToToday}
 			header={
-				<View className="gap-4">
+				<View className="gap-2">
 					<TabHeader />
 					<TimezoneBanner />
 					<WeekStrip

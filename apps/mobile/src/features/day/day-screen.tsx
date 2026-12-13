@@ -73,6 +73,9 @@ import {
 } from "@/ui/states.tsx";
 import { useToastAnchor } from "@/ui/toast.tsx";
 import { useReducedMotion } from "@/ui/use-reduced-motion.ts";
+import { dayRowKey } from "./day-order.ts";
+import { DayOrderButton } from "./day-order-button.tsx";
+import { useDayRows } from "./use-day-rows.ts";
 import { useDayItemsRenderer } from "./day-items-list.tsx";
 import { EditDayFooter } from "./edit-day-sheet.tsx";
 import { ExceptionNotes } from "./exception-notes.tsx";
@@ -237,17 +240,22 @@ export function DayView({
 		[planned, view]
 	);
 
+	const list = useDayRows(listItems, isToday, reduced, handleToggle);
 	const { renderItem, sheets } = useDayItemsRenderer({
 		date,
 		today,
-		items: listItems,
+		items: list.rows,
+		dueStart: list.dueStart,
+		expanded: list.expanded,
+		toggleExpanded: list.toggleExpanded,
+		grouped: list.order === "pending",
 		disabled: !editable,
 		actions: true,
 		highlightedIds,
 		firstHabitId: isToday ? highlightedNewHabitId : null,
 		syncStates,
 		rowStates,
-		onToggle: handleToggle,
+		onToggle: list.toggle,
 	});
 
 	let footer: ReactNode;
@@ -281,7 +289,7 @@ export function DayView({
 			: capitalizeFirst(formatFullDate(date));
 
 	const listHeader = (
-		<View className="gap-6">
+		<View className={isToday ? "gap-3" : "gap-6"}>
 			{header}
 			<View className="gap-1">
 				<View className="flex-row items-start justify-between gap-2">
@@ -339,7 +347,10 @@ export function DayView({
 			<Animated.View
 				key={date}
 				entering={reduced ? undefined : DAY_ENTER}
-				style={{ gap: 24, marginBottom: listItems.length > 0 ? 24 : 0 }}
+				style={{
+					gap: isToday ? 8 : 24,
+					marginBottom: listItems.length > 0 ? (isToday ? 8 : 24) : 0,
+				}}
 			>
 				{day.data === undefined ? (
 					day.isPending && day.fetchStatus === "paused" ? (
@@ -380,6 +391,9 @@ export function DayView({
 						unlocked={unlocked}
 					/>
 				)}
+				{isToday && listItems.length > 0 ? (
+					<DayOrderButton order={list.order} onChange={list.chooseOrder} />
+				) : null}
 			</Animated.View>
 		</View>
 	);
@@ -411,8 +425,8 @@ export function DayView({
 			)}
 			{sheets}
 			<FlatList
-				data={listItems}
-				keyExtractor={(item) => item.habit.id}
+				data={list.rows}
+				keyExtractor={dayRowKey}
 				renderItem={renderItem}
 				ListHeaderComponent={listHeader}
 				ListFooterComponent={listFooter}

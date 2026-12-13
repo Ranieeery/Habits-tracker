@@ -1,7 +1,10 @@
 import type { CalendarDate } from "@habits/contracts";
-import type { DayItem } from "@habits/core";
-import { CalendarRange } from "lucide-react";
-import { useId } from "react";
+import { DAY_ORDER_LABELS, type DayItem } from "@habits/core";
+import { CalendarRange, ChevronDown } from "lucide-react";
+import { useId, useState } from "react";
+import { Button } from "@/components/ui/button.tsx";
+import { Select } from "@/components/ui/select.tsx";
+import { useDayOrder } from "./use-day-order.ts";
 import { EditHabitDialog } from "@/features/habits/edit-habit-dialog.tsx";
 import { useToday } from "@/lib/use-today.ts";
 import { DayHabitItem } from "./day-habit-item.tsx";
@@ -10,16 +13,7 @@ import { RescheduleDialog } from "./reschedule-dialog.tsx";
 import { useHabitActions } from "./use-habit-actions.ts";
 import type { CompletionToggle } from "./use-toggle-completion.ts";
 
-/**
- * A day's rows (`useDayItems`): overdue habits first with their badge, then
- * the day's habits, then (today, 2.13.0) the open deadline tasks under "Com
- * prazo", by due date. Shared by the day view and the heatmap's "Hoje" panel.
- * 2.15.0: with `actions` (the Hoje tab, `/today`, and since 2.16.1 the days
- * of `/day/*`; never the home panel), every row has the
- * habit's actions menu, with one edit dialog for the whole list; 2.16.0:
- * also "Adiar" (one postponement dialog for the list) on the rows whose
- * occurrence lives on the day shown.
- */
+/** Group today without changing the synced order or the history view. */
 export function DayItemsList({
 	date,
 	items,
@@ -40,6 +34,16 @@ export function DayItemsList({
 	const headingId = useId();
 	const menu = useHabitActions();
 	const today = useToday();
+	const completedId = useId();
+	const [expanded, setExpanded] = useState(true);
+	const {
+		groups: { regular: dayRows, deadlines: deadlineRows, completed },
+		container,
+		disclosure,
+		order,
+		changeOrder,
+		onToggle,
+	} = useDayOrder(items, date === today, toggle);
 	const row = (item: DayItem) => (
 		<DayHabitItem
 			key={item.habit.id}
@@ -48,16 +52,26 @@ export function DayItemsList({
 			today={today}
 			editable={editable && !toggle.dateLocked && !item.mergedHistory}
 			completion={toggle.rows.get(item.habit.id)}
-			onToggle={toggle.mutate}
+			onToggle={onToggle}
 			highlighted={highlightedHabits?.includes(item.habit.id) ?? false}
-			firstHabit={item.habit.id === firstHabit}
+			firstHabit={!item.done && item.habit.id === firstHabit}
 			onAction={actions && !item.mergedHistory ? menu.onAction : undefined}
 		/>
 	);
-	const dayRows = items.filter((item) => item.dueDate === null);
-	const deadlineRows = items.filter((item) => item.dueDate !== null);
 	return (
-		<div className="flex flex-col gap-3">
+		<div ref={container} className="flex flex-col gap-3">
+			{date === today && items.length > 0 && (
+				<Select
+					className="w-full text-sm"
+					aria-label="Ordem de hoje"
+					value={order}
+					onChange={(event) => changeOrder(event.target.value)}
+				>
+					<option value="pending">{DAY_ORDER_LABELS.pending}</option>
+					<option value="custom">{DAY_ORDER_LABELS.custom}</option>
+				</Select>
+			)}
+
 			{dayRows.length > 0 && (
 				<ul className="-mx-2 flex flex-col">{dayRows.map(row)}</ul>
 			)}
@@ -75,6 +89,28 @@ export function DayItemsList({
 					</h3>
 					<ul className="-mx-2 flex flex-col">{deadlineRows.map(row)}</ul>
 				</section>
+			)}
+
+			{completed.length > 0 && (
+				<div className="border-t border-night-border">
+					<Button
+						ref={disclosure}
+						variant="ghost"
+						className="w-full justify-between px-0"
+						aria-expanded={expanded}
+						aria-controls={completedId}
+						onClick={() => setExpanded(!expanded)}
+					>
+						Concluídos ({completed.length})
+						<ChevronDown
+							aria-hidden="true"
+							className={expanded ? "size-4 rotate-180" : "size-4"}
+						/>
+					</Button>
+					<ul id={completedId} hidden={!expanded} className="-mx-2">
+						{completed.map(row)}
+					</ul>
+				</div>
 			)}
 			{actions && menu.editing && (
 				<EditHabitDialog

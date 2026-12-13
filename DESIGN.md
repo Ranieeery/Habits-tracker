@@ -4,6 +4,14 @@ Referência visual do Habits desde a 2.4.0. Os valores ficam só em `packages/de
 
 ## Identidade e tom
 
+### Hoje e pendências
+
+Em telas estreitas, mostrar os últimos sete dias e manter o ano recolhido na abertura. Em 390 × 844, a primeira pendência deve aparecer acima da navegação inferior. Expandir ou recolher o ano preserva o dia selecionado e os filtros.
+
+**Pendentes primeiro** é o padrão de Hoje. O controle de ordem também oferece **Ordem personalizada**. No primeiro modo, **Concluídos (N)** inicia expandido. Manter o contador e a opção de reabrir a seção quando a última pendência sair da lista. Prazos e recuperações mantêm seus rótulos.
+
+Confirmar o toque na posição original antes de mover a linha, com até 150 ms de espera. Com movimento reduzido, mover imediatamente. O foco de teclado deve acompanhar a próxima pendência ou o controle de concluídos.
+
 ### Desktop em validação
 
 O card usa o dia da semana como título e a data por extenso abaixo, com o ano quando difere do atual. Em Hoje, a segunda linha inclui o dia da semana. O aviso de leitura fica separado. No formulário completo, Rotina / Tarefa precede Nome. A ação de usar uma tarefa arquivada fica junto ao rótulo do campo de busca.

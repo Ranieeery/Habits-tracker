@@ -11,8 +11,19 @@ import {
 	PREVIEW_DAYS,
 } from "@habits/core";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	ChevronLeftIcon,
+	ChevronRightIcon,
+	ChevronDownIcon,
+	ChevronUpIcon,
+} from "lucide-react";
+import {
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { DayView } from "@/features/day/day-view.tsx";
 import { FutureDayView } from "@/features/day/future-day-view.tsx";
@@ -29,6 +40,16 @@ import {
 	HeatmapSkeleton,
 } from "./heatmap-states.tsx";
 import { OverviewStrip } from "./overview-strip.tsx";
+import { WeekStrip } from "./week-strip.tsx";
+
+// Mirror the lg breakpoint without mounting a hidden, focusable year grid.
+const compactQuery = "(width < 64rem)";
+function subscribeLayout(onChange: () => void) {
+	const media = window.matchMedia(compactQuery);
+	media.addEventListener("change", onChange);
+	return () => media.removeEventListener("change", onChange);
+}
+const compactLayout = () => window.matchMedia(compactQuery).matches;
 
 /**
  * The home screen: the year heatmap (the hero), the overview numbers above
@@ -37,6 +58,10 @@ import { OverviewStrip } from "./overview-strip.tsx";
 export function HeatmapPage() {
 	const { api } = useServices();
 	const today = useToday();
+	const compact = useSyncExternalStore(subscribeLayout, compactLayout);
+	const [expanded, setExpanded] = useState(false);
+	const showYear = !compact || expanded;
+	const YearTitle = compact ? "h2" : "h1";
 	const habits = useQuery(habitsQuery(api));
 	const organization = useQuery(organizationQuery(api));
 	const starts = (organization.data?.merges ?? [])
@@ -62,12 +87,12 @@ export function HeatmapPage() {
 	const latest = addDays(today, PREVIEW_DAYS);
 	const year = chosen === null ? range.last : clampYear(chosen, range);
 	const goTo = (next: number) => setChosen(next >= range.last ? null : next);
-	const stepDay = (offset: number) => {
-		const next = addDays(date, offset);
+	const selectDate = (next: CalendarDate) => {
 		goTo(Number(next.slice(0, 4)));
 		setFirstHabit(undefined);
 		setSelected(next === today ? null : next);
 	};
+	const stepDay = (offset: number) => selectDate(addDays(date, offset));
 	const scopedSummary = (targetYear: number) => ({
 		...summaryQuery(api, targetYear, scope),
 		placeholderData: (
@@ -86,7 +111,9 @@ export function HeatmapPage() {
 		overviewNeedsPreviousYear(current.data, today);
 	const previous = useQuery({
 		...scopedSummary(range.last - 1),
-		enabled: needsPrevious,
+		enabled:
+			needsPrevious ||
+			(compact && addDays(today, -6) < firstDayOfYear(range.last)),
 	});
 
 	const grid = useMemo(
@@ -134,81 +161,123 @@ export function HeatmapPage() {
 		</Button>
 	);
 	const noHabits = habits.data?.length === 0;
+	const filter = habits.data && !noHabits && (
+		<HabitFilter habits={habits.data} ids={ids} onChange={setIds} />
+	);
 
 	return (
-		<section aria-labelledby="heatmap-title" className="flex flex-col gap-8">
-			<header className="flex flex-wrap items-end justify-between gap-x-12 gap-y-6">
-				<div className="-ml-3 flex flex-wrap items-center gap-1">
-					<div className="flex items-center gap-1">
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label="Ano anterior"
-							disabled={year <= range.first}
-							onClick={() => goTo(year - 1)}
-						>
-							<ChevronLeftIcon aria-hidden="true" />
-						</Button>
-						<h1
-							id="heatmap-title"
-							aria-live="polite"
-							className="font-display text-5xl font-bold tracking-tight tabular-nums"
-						>
-							{year}
-						</h1>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label="Próximo ano"
-							disabled={year >= range.last}
-							onClick={() => goTo(year + 1)}
-						>
-							<ChevronRightIcon aria-hidden="true" />
-						</Button>
-					</div>
-					{habits.data && !noHabits && (
-						<HabitFilter habits={habits.data} ids={ids} onChange={setIds} />
+		<section
+			aria-labelledby="heatmap-title"
+			className="flex flex-col gap-3 lg:gap-8"
+		>
+			{compact && (
+				<header className="min-w-0">
+					<h1 id="heatmap-title" className="sr-only">
+						Hábitos por dia
+					</h1>
+					{!noHabits && (
+						<>
+							<WeekStrip
+								today={today}
+								selected={date}
+								earliest={earliest}
+								current={current.data}
+								previous={previous.data}
+								onSelect={selectDate}
+							/>
+							<div className="flex flex-wrap items-center justify-between">
+								<Button
+									variant="ghost"
+									aria-expanded={expanded}
+									onClick={() => setExpanded(!expanded)}
+								>
+									{expanded ? (
+										<ChevronUpIcon aria-hidden="true" />
+									) : (
+										<ChevronDownIcon aria-hidden="true" />
+									)}
+									{expanded ? "Ocultar histórico" : "Exibir histórico"}
+								</Button>
+								{filter}
+							</div>
+						</>
 					)}
-				</div>
-				{!noHabits && <OverviewStrip stats={stats} year={year} />}
-			</header>
+				</header>
+			)}
+			{showYear && (
+				<header className="flex flex-wrap items-end justify-between gap-x-12 gap-y-6">
+					<div className="-ml-3 flex flex-wrap items-center gap-1">
+						<div className="flex items-center gap-1">
+							<Button
+								variant="ghost"
+								size="icon"
+								aria-label="Ano anterior"
+								disabled={year <= range.first}
+								onClick={() => goTo(year - 1)}
+							>
+								<ChevronLeftIcon aria-hidden="true" />
+							</Button>
+							<YearTitle
+								id={compact ? undefined : "heatmap-title"}
+								aria-live="polite"
+								className="font-display text-5xl font-bold tracking-tight tabular-nums"
+							>
+								{year}
+							</YearTitle>
+							<Button
+								variant="ghost"
+								size="icon"
+								aria-label="Próximo ano"
+								disabled={year >= range.last}
+								onClick={() => goTo(year + 1)}
+							>
+								<ChevronRightIcon aria-hidden="true" />
+							</Button>
+						</div>
+						{!compact && filter}
+					</div>
+					{!noHabits && <OverviewStrip stats={stats} year={year} />}
+				</header>
+			)}
 
 			{/* minmax(0, …) on phones too: a long description line in the panel
 			    (truncated) must not widen the column past the screen. */}
 			<div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-				<div
-					aria-busy={summary.isPlaceholderData}
-					className="flex min-w-0 flex-col gap-3"
-				>
-					{summary.isPending ? (
-						<HeatmapSkeleton />
-					) : summary.isError && !summary.data ? (
-						<HeatmapError
-							error={summary.error}
-							onRetry={() => summary.refetch()}
-						/>
-					) : noHabits ? (
-						<HeatmapEmpty />
-					) : (
-						<>
-							<HeatmapGrid
-								key={year}
-								grid={grid}
-								selectedDate={date}
-								onSelect={(nextDate) => {
-									if (nextDate !== today) setFirstHabit(undefined);
-									setSelected(nextDate === today ? null : nextDate);
-								}}
+				{showYear && (
+					<div
+						aria-busy={summary.isPlaceholderData}
+						className="flex min-w-0 flex-col gap-3"
+					>
+						{summary.isPending ? (
+							<HeatmapSkeleton />
+						) : summary.isError && !summary.data ? (
+							<HeatmapError
+								error={summary.error}
+								onRetry={() => summary.refetch()}
 							/>
-							<div className="flex flex-wrap items-center justify-between gap-3">
-								<p className="text-sm text-night-muted">
-									Cada quadrado é um dia. Toque ou clique para ver os hábitos.
-								</p>
-								<HeatmapLegend />
-							</div>
-						</>
-					)}
-				</div>
+						) : noHabits ? (
+							<HeatmapEmpty />
+						) : (
+							<>
+								<HeatmapGrid
+									key={year}
+									grid={grid}
+									selectedDate={date}
+									onSelect={(nextDate) => {
+										if (nextDate !== today) setFirstHabit(undefined);
+										setSelected(nextDate === today ? null : nextDate);
+									}}
+								/>
+								<div className="flex flex-wrap items-center justify-between gap-3">
+									<p className="text-sm text-night-muted">
+										Cada quadrado é um dia. Toque ou clique para ver os hábitos.
+									</p>
+									<HeatmapLegend />
+								</div>
+							</>
+						)}
+					</div>
+				)}
 				<div
 					ref={panel}
 					tabIndex={-1}

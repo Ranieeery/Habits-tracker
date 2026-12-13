@@ -84,4 +84,4 @@ SQLite v8 persists exceptions. Replay exception.set in order, preserving the out
 
 ## Overdue actions
 
-Use dayItems for the planned goal and recovered count. Keep historical map totals inclusive of recovered completions. See [overdue rules](../../docs/ARCHITECTURE.md#atrasados).
+Group today’s rows with `groupDayItems` after computing progress. Persist only the local day order preference and keep the manual sort keys intact. Use dayItems for the planned goal and recovered count. Keep historical map totals inclusive of recovered completions. See [overdue rules](../../docs/ARCHITECTURE.md#atrasados).

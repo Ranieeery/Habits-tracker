@@ -3,7 +3,7 @@
 // TODAY = Friday 2026-10-09; the week started on Sunday 2026-10-04.
 import type { SummaryDay } from "@habits/contracts";
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	apiError,
 	defaultRoutes,
@@ -117,6 +117,85 @@ describe("overview numbers", () => {
 		expect(value.nextElementSibling).toHaveTextContent(
 			"nenhum hábito previsto"
 		);
+	});
+});
+
+describe("compact home", () => {
+	function compactScreen() {
+		const original = window.matchMedia;
+		vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+			query === "(width < 64rem)"
+				? { ...original(query), matches: true }
+				: original(query)
+		);
+	}
+
+	it("shows the last seven days first and keeps the selection and filter when collapsing the year", async () => {
+		compactScreen();
+		const { user } = renderApp("/", {
+			routes: routes(
+				{ 2026: [day("2026-10-08", 1, 2)] },
+				{
+					"GET /v1/day": (request) =>
+						json({
+							date: new URL(request.url).searchParams.get("date"),
+							possible_habits: [read, run],
+							completed_habit_ids: [],
+						}),
+				}
+			),
+		});
+		const week = within(
+			await screen.findByRole("group", { name: "Últimos 7 dias" })
+		);
+		expect(week.getAllByRole("button")).toHaveLength(7);
+		expect(week.getByRole("button", { name: /hoje/ })).toHaveAttribute(
+			"aria-pressed",
+			"true"
+		);
+		expect(screen.queryByRole("grid")).not.toBeInTheDocument();
+		expect(screen.queryByText("Sequência atual")).not.toBeInTheDocument();
+		const past = await week.findByRole("button", {
+			name: /8 de outubro, 1 de 2/,
+		});
+		await user.click(past);
+		const filter = await screen.findByRole("button", {
+			name: "Filtrar por hábito",
+		});
+		await user.click(filter);
+		const choices = within(
+			await screen.findByRole("dialog", { name: "Filtrar o mapa por hábito" })
+		);
+		await user.click(choices.getByRole("checkbox", { name: read.name }));
+		await user.keyboard("{Escape}");
+		const toggle = screen.getByRole("button", {
+			name: "Exibir histórico",
+			expanded: false,
+		});
+		await user.click(toggle);
+		await overview();
+		expect(screen.getByRole("grid")).toBeInTheDocument();
+		expect(toggle).toHaveAttribute("aria-expanded", "true");
+		await user.click(toggle);
+		expect(screen.queryByRole("grid")).not.toBeInTheDocument();
+		expect(filter).toHaveAccessibleName(/Ler/);
+		expect(past).toHaveAttribute("aria-pressed", "true");
+		expect(
+			screen.getByRole("group", { name: "Dia selecionado" })
+		).toHaveTextContent(/8 de outubro/);
+	});
+	it("uses last year's summary when a short week crosses January", async () => {
+		compactScreen();
+		renderApp("/", {
+			now: Date.UTC(2026, 0, 6, 15),
+			routes: routes({
+				2025: [day("2025-12-31", 2, 3)],
+				2026: [day("2026-01-04", 0, 1)],
+			}),
+		});
+		expect(
+			await screen.findByRole("button", { name: /31 de dezembro, 2 de 3/ })
+		).toBeInTheDocument();
 	});
 });
 

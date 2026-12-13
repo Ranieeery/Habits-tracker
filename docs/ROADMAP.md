@@ -12,7 +12,7 @@ As prioridades orientam o desenvolvimento ocasional do projeto, sem prazos defin
 Seguir a [auditoria de interface](AUDITORIA-UX.md) e o [guia de design](../DESIGN.md). Preservar o tema escuro, o roxo, a tipografia e o mapa como parte central da identidade. Validar cada etapa na web e no Android.
 
 1. **Temas e acessibilidade · implementados na 2.23.0.** Falta validar o [novo build Android](DEPLOYMENT.md) em aparelho com os [testes de tema, foco e mapa](MANUAL-CHECKS.md).
-2. **Hoje e pendências.** Mostrar a primeira ação sem rolagem em telas estreitas. Oferecer ordem personalizada ou pendentes primeiro, preservando a ordem manual dentro dos grupos. Permitir recolher concluídos e dar retorno antes de mover a linha. Avaliar agrupamento por período do dia quando houver horário por hábito.
+2. **Hoje e pendências · implementados na 2.24.0.** Validar a [ordenação e a conclusão no aparelho](MANUAL-CHECKS.md). Avaliar agrupamento por período do dia quando houver horário por hábito.
 3. **Desktop.** Dar mais largura ao painel do dia, alinhar indicadores ao mapa e testar uma faixa semanal e Próximos abaixo da grade. Manter os prazos acionáveis e as recuperações separadas da meta.
 4. **Criação e edição.** Simplificar os caminhos de Rotina e Tarefa, recolher opções avançadas e manter visíveis a prévia, os erros e a ação de salvar. Preservar o reaproveitamento de tarefas anteriores.
 5. **Mapa.** Distinguir dias sem obrigação, zero conclusões, pausas confirmadas e dias perfeitos. Preservar a regra de 80% da sequência. Manter a data visível ao redimensionar e ao voltar para hoje. Avaliar brilho reduzido, mês, trimestre e resumo do período.
