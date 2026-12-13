@@ -98,15 +98,11 @@ export function managementLists({
 		if (completedOn) return "completed";
 		if (overdue.has(id)) return "overdue";
 		if (today < habit.start_date) return "scheduled";
-		const move =
-			schedule.type === "once"
-				? moveFrom(habit, schedule.date, options.reschedules)
-				: null;
+		const nominal =
+			schedule.type === "once" ? schedule.date : schedule.due_date;
+		const move = moveFrom(habit, nominal, options.reschedules);
 		if (move?.settledEarly) return "completed";
-		const due =
-			schedule.type === "once"
-				? (move?.effective ?? schedule.date)
-				: schedule.due_date;
+		const due = move?.effective ?? nominal;
 		const exception = exceptionAt(habit, due);
 		if (exception) return exception.kind;
 		if (due >= today)

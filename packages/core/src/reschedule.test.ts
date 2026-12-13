@@ -281,7 +281,7 @@ describe("checkReschedule: when it is allowed", () => {
 		).toBeNull();
 	});
 
-	it("never after midnight of E: it is overdue then", () => {
+	it("rejects late moves without the account overdue context", () => {
 		expect(
 			check(once, { to_date: "2026-10-25" }, { today: "2026-10-21" })
 		).toBe("occurrence_passed");
@@ -923,5 +923,72 @@ describe("sync: reschedule.create and reschedule.undo", () => {
 		expect(isHabitPossibleOn(consulta, TODAY, opts)).toBe(false);
 		expect(isHabitPossibleOn(consulta, "2026-10-27", opts)).toBe(true);
 		expect(habitDependency(mutation())).toBe(consulta.id);
+	});
+});
+
+describe("recovering overdue occurrences", () => {
+	const late = "2026-10-21";
+	const dest = "2026-10-23";
+	const opts = options([]);
+	const request = {
+		original_date: TODAY,
+		from_date: TODAY,
+		to_date: dest,
+		sequence: 1,
+	};
+	const checkLate = (h: Habit, completedDates: string[] = []) =>
+		checkReschedule({
+			habit: h,
+			request,
+			rows: [],
+			completedDates,
+			today: late,
+			options: opts,
+		});
+	it("respects the inclusive routine end, breaks, the next date and already recovered work", () => {
+		expect(
+			checkLate({ ...C, lifecycle: { end_date: dest, pauses: [] } })
+		).toBeNull();
+		expect(checkLate({ ...C, lifecycle: { end_date: late, pauses: [] } })).toBe(
+			"not_an_occurrence"
+		);
+		expect(
+			checkLate({
+				...C,
+				lifecycle: {
+					end_date: null,
+					pauses: [{ start_date: late, resume_date: dest }],
+				},
+			})
+		).toBe("occurrence_passed");
+		expect(
+			checkLate({
+				...C,
+				lifecycle: {
+					end_date: null,
+					pauses: [{ start_date: dest, resume_date: "2026-10-24" }],
+				},
+			})
+		).toBe("not_an_occurrence");
+		expect(
+			checkLate({ ...C, schedule: { type: "monthly_days", days: [20, 23] } })
+		).toBe("crosses_next");
+		expect(checkLate(C, [late])).toBe("already_done");
+	});
+	it("uses the new deadline for the count, preview, notification and next overdue window", () => {
+		const h = habit("t", { schedule: { type: "deadline", due_date: TODAY } });
+		expect(checkLate(h)).toBeNull();
+		const moved = options([row("t", TODAY, dest)]);
+		expect(summarizeDay([h], [], TODAY, moved).possible).toBe(0);
+		expect(summarizeDay([h], [], dest, moved).possible).toBe(1);
+		expect(todayView([h], [], late, moved).deadline?.[0]?.due_date).toBe(dest);
+		expect(previewItems(dayView([h], [], dest, moved))[0]?.dueOnDay).toBe(true);
+		expect(
+			selectDigestContent([h], [], "2026-10-22", moved).dueTomorrow
+		).toEqual(["t"]);
+		expect(todayView([h], [], "2026-10-24", moved).overdue?.[0]).toMatchObject({
+			since: dest,
+			rescheduled_from: TODAY,
+		});
 	});
 });

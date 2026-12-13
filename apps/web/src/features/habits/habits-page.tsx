@@ -1,6 +1,7 @@
 import { type ArchivedTask, type Habit } from "@habits/contracts";
 import {
 	managementLists,
+	findMergeWriteConflict,
 	type ManagementItem,
 	canRepeatTask,
 	classificationMenuState,
@@ -57,6 +58,8 @@ import { useServices } from "@/lib/services.ts";
 import { useScheduleOptions } from "@/lib/use-schedule-options.ts";
 import { useToday, useUserTimeZone } from "@/lib/use-today.ts";
 import { cn } from "@/lib/utils.ts";
+import { useToggleCompletion } from "@/features/day/use-toggle-completion.ts";
+import { OverdueActions } from "./overdue-actions.tsx";
 import { DeleteHabitButton } from "./delete-habit-button.tsx";
 import { ManagementTabs } from "./management-tabs.tsx";
 import { HabitCard } from "./habit-card.tsx";
@@ -92,6 +95,7 @@ export function HabitsPage() {
 	const scheduleOptions = schedules.options;
 	const habits = useQuery(managementHabitsQuery(api));
 	const day = useQuery(dayQuery(api, today));
+	const toggle = useToggleCompletion(today);
 	const organization = useHabitOrganization();
 	const [historyOpen, setHistoryOpen] = useState(false);
 	const [merging, setMerging] = useState(false);
@@ -421,8 +425,36 @@ export function HabitsPage() {
 		</ul>
 	);
 
+	const overdue = new Map(day.data?.overdue?.map((row) => [row.habit.id, row]));
+	const renderOverdue = (habit: Habit) => {
+		const row = overdue.get(habit.id);
+		if (
+			!row ||
+			row.completed_today ||
+			day.data?.completed_habit_ids.includes(habit.id)
+		)
+			return null;
+		return (
+			<OverdueActions
+				habit={habit}
+				since={row.since}
+				today={today}
+				toggle={toggle}
+				options={scheduleOptions}
+				locked={
+					!!findMergeWriteConflict(
+						habit.id,
+						[row.since, row.rescheduled_from ?? row.since],
+						all,
+						merges
+					)
+				}
+			/>
+		);
+	};
 	const renderActive = (items: ManagementItem[]) => (
 		<ActiveList
+			renderOverdue={renderOverdue}
 			items={items}
 			today={today}
 			archiving={archive.isPending}
@@ -596,6 +628,7 @@ export function HabitsPage() {
  * phones, next to "Arquivar"). Moving writes one key (core `moveHabit`).
  */
 function ActiveList({
+	renderOverdue,
 	items,
 	today,
 	archiving,
@@ -605,6 +638,7 @@ function ActiveList({
 	classifyItems,
 }: {
 	items: ManagementItem[];
+	renderOverdue: (habit: Habit) => ReactNode;
 	today: string;
 	archiving: boolean;
 	onEdit: (habit: Habit) => void;
@@ -677,6 +711,9 @@ function ActiveList({
 							habit={habit}
 							classification={management.kind}
 							management={management}
+							overdueActions={
+								management.status === "overdue" ? renderOverdue(habit) : null
+							}
 							merged={isPrincipal(habit)}
 							today={today}
 							handle={

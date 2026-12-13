@@ -26,7 +26,7 @@ export function MovedOutNotes({
 	items: readonly MovedOutItem[] | undefined;
 	today: CalendarDate;
 }) {
-	const { reschedules } = useScheduleOptions();
+	const { reschedules, timeZone } = useScheduleOptions();
 	const undo = useUndoReschedule();
 	const toast = useToast();
 	if (!items || items.length === 0) return null;
@@ -39,7 +39,8 @@ export function MovedOutNotes({
 					?.byEffective.get(toDate)?.last;
 				const canUndo =
 					row &&
-					checkRescheduleUndo({ habit, row, rows: [row], today }) === null;
+					checkRescheduleUndo({ timeZone, habit, row, rows: [row], today }) ===
+						null;
 				return (
 					<View key={habit.id} className="gap-1">
 						<View

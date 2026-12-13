@@ -79,3 +79,7 @@ SQLite v7 persists schedule history. Queue schedule.update with the original eff
 ## Occurrence exceptions
 
 SQLite v8 persists exceptions. Replay exception.set in order, preserving the outbox across full pulls. See [occurrence rules](../../docs/ARCHITECTURE.md#exceções-por-ocorrência).
+
+## Overdue actions
+
+Use dayItems for the planned goal and recovered count. Keep historical map totals inclusive of recovered completions. See [overdue rules](../../docs/ARCHITECTURE.md#atrasados).

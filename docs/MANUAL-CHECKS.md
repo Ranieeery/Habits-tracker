@@ -4,6 +4,12 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.21.0 Atrasados
+
+- [ ] No Android e na web, concluir um atraso em Ativos. Conferir a recuperação em Hoje sem aumentar a meta e a conclusão no mapa. Desfazer e conferir a pendência.
+- [ ] Adiar uma tarefa vencida, verificar a nova data no resumo e na prévia e desfazer. Dispensar o atraso e restaurar na data original.
+- [ ] Testar pausa, término, retomada e próxima ocorrência. Repetir um adiamento offline e sincronizar após a meia-noite da conta.
+
 ## 2.20.0 Exceções e adiamentos
 
 - [ ] Na web e no Android, concluir um de dois itens e dispensar o outro. Conferir 1 de 1, desfazer e verificar 1 de 2. Registrar falta com e sem justificativa. Conferir que a falta continua na taxa e não gera lembrete.

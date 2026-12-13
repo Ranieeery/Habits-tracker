@@ -125,7 +125,7 @@ export const HabitRow = memo(function HabitRow({
 		() => ({
 			exceptionDate,
 			availability: rescheduleAvailability(habit, {
-				date,
+				date: overdueSince ?? date,
 				today,
 				overdue: overdueSince !== null,
 				done: checked,
@@ -133,8 +133,8 @@ export const HabitRow = memo(function HabitRow({
 				count: rescheduleCount,
 			}),
 			occurrence: {
-				original: rescheduledFrom ?? date,
-				effective: date,
+				original: rescheduledFrom ?? overdueSince ?? date,
+				effective: overdueSince ?? date,
 				count: rescheduleCount,
 			},
 		}),

@@ -32,6 +32,9 @@ import { DisplayText } from "@/ui/display-text.tsx";
 import { useHideSplashWhen } from "@/ui/splash.ts";
 import { EmptyState, QueryState } from "@/ui/states.tsx";
 import { useToast, useToastAnchor } from "@/ui/toast.tsx";
+import { useCompletionChange } from "@/features/day/use-completion-change.ts";
+import { useHabitActionsSheet } from "@/features/day/habit-actions-sheet.tsx";
+import { OverdueActions } from "./overdue-actions.tsx";
 import { HabitCard } from "./habit-card.tsx";
 import { PauseSheet } from "./pause-sheet.tsx";
 import { TaskMergeSheet } from "./task-merge-sheet.tsx";
@@ -50,6 +53,17 @@ export function HabitsScreen() {
 	const orgQuery = useDesktopOrganization();
 	const today = useToday();
 	const day = useDay(today);
+	const { change, rowStates } = useCompletionChange(today);
+	const actions = useHabitActionsSheet();
+	const pending = useMemo(
+		() =>
+			new Map(
+				day.data?.overdue
+					?.filter((row) => !row.completed_today)
+					.map((row) => [row.habit.id, row])
+			),
+		[day.data]
+	);
 	const options = useScheduleOptions();
 	const toast = useToast();
 	const reportFooter = useToastAnchor();
@@ -127,6 +141,10 @@ export function HabitsScreen() {
 		const { habit } = item;
 		const source = item.primaryId !== habit.id;
 		const canReorder = reordering && !historyOpen;
+		const overdue =
+			!historyOpen && !canReorder && !source && item.status === "overdue"
+				? pending.get(habit.id)
+				: undefined;
 		return (
 			<View className="mb-2">
 				<HabitCard
@@ -162,6 +180,17 @@ export function HabitsScreen() {
 						) : undefined
 					}
 				/>
+				{overdue ? (
+					<OverdueActions
+						habit={habit}
+						since={overdue.since}
+						today={today}
+						options={options}
+						write={rowStates[habit.id]}
+						onComplete={() => change(habit, true)}
+						onAction={actions.show}
+					/>
+				) : null}
 				{!canReorder && item.occurrences.length > 0 ? (
 					<Button
 						variant="ghost"
@@ -355,6 +384,7 @@ export function HabitsScreen() {
 				/>
 			</View>
 
+			{actions.sheet}
 			{selected ? (
 				<OccurrencesSheet
 					item={selected}

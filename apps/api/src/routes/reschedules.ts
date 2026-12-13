@@ -1,4 +1,4 @@
-// Postponed occurrences of fixed-day habits (2.16.0). Create and undo are
+// Postponed occurrences, including actionable overdue items. Create and undo are
 // checked by core (`checkReschedule`, `checkRescheduleUndo`) against the
 // user's today, the same rules as the sync push and both apps.
 import {
@@ -46,7 +46,7 @@ const createRescheduleRoute = createRoute({
 	method: "post",
 	path: "/habits/{habit_id}/reschedules",
 	tags,
-	summary: "Postpone one occurrence of a single-date or days-of-month habit",
+	summary: "Postpone a scheduled occurrence or an actionable overdue item",
 	description:
 		"Idempotent per id. 409 `conflict` when the occurrence was postponed twice already or changed meanwhile (another device); 422 for dates outside the rules (`details.reason`).",
 	request: {
@@ -71,7 +71,7 @@ const undoRoute = createRoute({
 	tags,
 	summary: "Undo the last postponement of an occurrence (tombstone)",
 	description:
-		"Only the last live postponement, while the date it returns to is today or later. Undoing an undone one returns it unchanged.",
+		"Only the last live postponement. Its previous date must be today or later, except for an overdue item postponed to a date still ahead. Undoing an undone one returns it unchanged.",
 	request: { params: RescheduleItemParams },
 	responses: {
 		200: jsonResponse(RescheduleResponse, "Undone"),
@@ -100,8 +100,12 @@ export const rescheduleRoutes = router()
 		const { db, userId } = c.var;
 		const habit = await getHabit(db, userId, habit_id);
 		if (!habit) return c.json(errorBody("not_found", "Habit not found"), 404);
-		const { now, today } = await userToday(c);
-		const result = await createReschedule(db, userId, habit, body, today, now);
+		const { now, today, timeZone } = await userToday(c);
+		const rollout = c.var.config.recurringOverdueFrom;
+		const result = await createReschedule(db, userId, habit, body, today, now, {
+			timeZone,
+			...(rollout && rollout <= today && { recurringOverdueFrom: rollout }),
+		});
 		if (!result.ok) {
 			return result.error.code === "conflict"
 				? c.json({ error: result.error }, 409)
@@ -116,14 +120,15 @@ export const rescheduleRoutes = router()
 		const { db, userId } = c.var;
 		const habit = await getHabit(db, userId, habit_id);
 		if (!habit) return c.json(errorBody("not_found", "Habit not found"), 404);
-		const { now, today } = await userToday(c);
+		const { now, today, timeZone } = await userToday(c);
 		const result = await undoRescheduleRow(
 			db,
 			userId,
 			habit,
 			reschedule_id,
 			today,
-			now
+			now,
+			timeZone
 		);
 		if (!result) {
 			return c.json(errorBody("not_found", "Reschedule not found"), 404);

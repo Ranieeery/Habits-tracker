@@ -1,6 +1,7 @@
 // Overdue fixed-day habits (2.8.0): the additive `overdue` field of today's
 // `GET /v1/day`, and overdue habits in the morning digest and the reminder.
 import type { DayResponse } from "@habits/contracts";
+import { dayItems } from "@habits/core";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { runScheduled } from "../src/scheduled.ts";
@@ -174,8 +175,12 @@ describe("GET /v1/day overdue", () => {
 
 		const marked = await getDay(api, user, TODAY);
 		expect(marked.completed_habit_ids).toContain(condo);
-		// Counted as possible and done today; listed once as overdue.
+		// Legacy day payload includes the completion; the Today goal stays unchanged.
 		expect(marked.possible_habits.map((h) => h.id)).toContain(condo);
+		expect(dayItems(marked)).toMatchObject({
+			progress: { possible: 1, completed: 0 },
+			recovered: 1,
+		});
 		expect(marked.overdue?.find((i) => i.habit.id === condo)).toMatchObject({
 			since: "2026-11-15",
 			completed_today: true,
@@ -186,6 +191,7 @@ describe("GET /v1/day overdue", () => {
 
 		await setCompletion(api, user, condo, TODAY, false);
 		const unmarked = await getDay(api, user, TODAY);
+		expect(dayItems(unmarked).recovered ?? 0).toBe(0);
 		expect(unmarked.overdue?.find((i) => i.habit.id === condo)).toMatchObject({
 			completed_today: false,
 		});

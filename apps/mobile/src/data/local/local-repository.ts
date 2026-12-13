@@ -146,7 +146,16 @@ export function createLocalRepository({
 				mutation.changes.schedule !== undefined
 		);
 		const at = now();
+		const hasMove = replay.some(
+			(m) => m.type === "reschedule.create" || m.type === "reschedule.undo"
+		);
+		const rollout = hasMove ? await store.getRecurringOverdueFrom() : undefined;
 		const state = materialize(mirror, replay, {
+			...(hasMove && {
+				timeZone: (await settings()).timezone,
+				recurringOverdueFrom:
+					rollout && isCalendarDate(rollout) ? rollout : undefined,
+			}),
 			now: at,
 			newId,
 			...(legacySchedule && {
@@ -483,7 +492,16 @@ export function createLocalRepository({
 				.map((c) => c.date);
 			// The same rule the server runs, with today's local date (the
 			// mutation carries it: an offline postponement is judged by it).
+			const rollout = await store.getRecurringOverdueFrom();
 			const problem = checkReschedule({
+				options: {
+					timeZone: timezone,
+					reschedules: rescheduleIndex(rows, state.completions.values()),
+					recurringOverdueFrom:
+						rollout && isCalendarDate(rollout) && rollout <= today
+							? rollout
+							: undefined,
+				},
 				habit,
 				rows,
 				completedDates,
@@ -536,6 +554,7 @@ export function createLocalRepository({
 			);
 			if (conflict) throw mergeConflictError(conflict);
 			const problem = checkRescheduleUndo({
+				timeZone: timezone,
 				habit,
 				rows: [...state.reschedules.values()],
 				row,

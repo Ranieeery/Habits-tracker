@@ -10,7 +10,7 @@ import {
 	type ManagementItem,
 	formatSchedule,
 	formatDayMonthYear,
-	deadlineOf,
+	effectiveDueDate,
 	formatRelativeDate,
 	nextOccurrence,
 	overdueLabel,
@@ -37,16 +37,16 @@ export function NextBadge({
 	if (habit.archived_at !== null) return null;
 	if (routineStatus(habit, today) === "paused") return null;
 	// A task with a deadline (2.13.0): how long is left, or overdue.
-	const deadline = deadlineOf(habit.schedule);
-	if (deadline) {
+	const due = effectiveDueDate(habit, options.reschedules);
+	if (due) {
 		const label =
-			deadline.due_date < today
+			due < today
 				? {
-						text: overdueLabel(deadline.due_date, today).text,
+						text: overdueLabel(due, today).text,
 						dueToday: false,
 						late: true,
 					}
-				: { ...deadlineLabel(deadline.due_date, today), late: false };
+				: { ...deadlineLabel(due, today), late: false };
 		return (
 			<span
 				className={cn(
@@ -85,6 +85,7 @@ export interface HabitCardProps {
 	/** The drag handle (reorderable lists only). */
 	handle?: ReactNode;
 	actions: ReactNode;
+	overdueActions?: ReactNode;
 	classification?: DesktopHabitClassification | null;
 	merged?: boolean;
 	ref?: Ref<HTMLLIElement>;
@@ -100,6 +101,7 @@ export function HabitCard({
 	muted = false,
 	handle,
 	actions,
+	overdueActions,
 	classification,
 	merged = false,
 	ref,
@@ -176,6 +178,7 @@ export function HabitCard({
 			<div className="ml-auto flex max-w-full flex-wrap items-center justify-end">
 				{actions}
 			</div>
+			{overdueActions}
 			{management && management.occurrences.length > 0 && (
 				<details className="w-full min-w-0 border-t border-night-border">
 					<summary className="min-h-touch cursor-pointer py-3 text-sm font-semibold text-night-accent-text">

@@ -194,7 +194,12 @@ export function overdueOccurrence(
 				deadlinePeriodKey(habit, date) === deadlinePeriodKey(habit, today)
 			)
 				return null;
-		return { since, completedToday: completedDates.has(today) };
+		const moved = moveTo(habit, since, options.reschedules);
+		return {
+			since,
+			completedToday: completedDates.has(today),
+			...(moved && { rescheduledFrom: moved.original }),
+		};
 	}
 
 	// 2.16.0: only habits with postponements take this path, so the others
@@ -326,7 +331,8 @@ export function todayView(
 		deadline: deadlineOn(
 			habits,
 			firstCompletions(completions, habits),
-			today
+			today,
+			options.reschedules
 		).map((item) => ({
 			habit: item.habit,
 			due_date: item.dueDate,
@@ -403,18 +409,30 @@ export interface MovedOutItem {
 	toDate: CalendarDate;
 }
 
+/** The map records work on the day it happened, including recovered items. */
+export function heatmapProgress({
+	progress,
+	recovered = 0,
+}: DayItems): DayProgress {
+	return {
+		possible: progress.possible + recovered,
+		completed: progress.completed + recovered,
+	};
+}
+export function recoveredText(count: number): string {
+	return count === 1
+		? "1 pendência recuperada"
+		: `${count} pendências recuperadas`;
+}
 export interface DayItems {
+	recovered?: number;
 	exceptions?: Habit[];
 	/**
 	 * Overdue habits first, then the day's habits, then the open deadline
 	 * tasks ("Com prazo", by due date), each habit once.
 	 */
 	items: DayItem[];
-	/**
-	 * The day's habits plus the overdue ones completed today: a pending
-	 * overdue habit is not counted (its failure stays on the missed day), the
-	 * same counting as `summarizeDay`.
-	 */
+	/** Today’s planned progress, independent of overdue recoveries. */
 	progress: DayProgress;
 	/**
 	 * 2.16.0: occurrences postponed away from this day (not in `items`);
@@ -474,17 +492,19 @@ export function dayItems(day: DayResponse): DayItems {
 			completedOn: null,
 		})),
 	];
-	// Pending overdue habits and deadline tasks not yet due do not count (the
-	// same counting as `summarizeDay`): done ones and tasks due today do.
+	const recovered = items.filter(
+		(item) => item.overdueSince !== null && item.done
+	).length;
 	const counted = items.filter((item) =>
 		item.overdueSince !== null
-			? item.done
+			? false
 			: item.dueDate !== null
 				? item.done || item.dueDate === day.date
 				: true
 	);
 	return {
 		items,
+		...(recovered > 0 && { recovered }),
 		progress: {
 			possible:
 				counted.length +

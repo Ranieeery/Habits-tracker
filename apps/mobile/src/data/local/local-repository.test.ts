@@ -337,6 +337,30 @@ describe("overdue habits on today (2.8.0)", () => {
 		return ctx;
 	}
 
+	it("replays an overdue postponement and its undo offline without shifting today's plan", async () => {
+		const { repository, store } = await seeded();
+		const original = "2026-10-05";
+		const moved = await repository.rescheduleHabit(CONDO, {
+			id: "00000000-0000-7000-8000-000000000701",
+			original_date: original,
+			from_date: original,
+			to_date: "2026-10-11",
+			sequence: 1,
+		});
+		expect((await repository.getDay(TODAY)).overdue).toEqual([]);
+		expect(
+			(await repository.getDay(original)).possible_habits.map((h) => h.id)
+		).not.toContain(CONDO);
+		expect(
+			(await repository.getDay("2026-10-11")).possible_habits.map((h) => h.id)
+		).toContain(CONDO);
+		await repository.undoReschedule(CONDO, moved.id);
+		expect((await repository.getDay(TODAY)).overdue?.[0]?.since).toBe(original);
+		expect((await store.readOutbox()).map((e) => e.mutation.type)).toEqual([
+			"reschedule.create",
+			"reschedule.undo",
+		]);
+	});
 	it("lists them on today only, from the local data", async () => {
 		const { repository } = await seeded();
 		const today = await repository.getDay(TODAY);

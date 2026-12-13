@@ -186,7 +186,7 @@ export function isMoveValid(
 	const cached = cache?.get(key);
 	if (cached !== undefined) return cached;
 	let valid =
-		isReschedulableSchedule(schedule) &&
+		(isReschedulableSchedule(schedule) || schedule.type === "deadline") &&
 		move.original >= habit.start_date &&
 		matchesSchedule(schedule, move.original);
 	if (valid) {

@@ -1,3 +1,8 @@
+import {
+	NO_RESCHEDULES,
+	moveFrom,
+	type RescheduleIndex,
+} from "./reschedule-index.ts";
 import { exceptionAt } from "./exception.ts";
 import { deadlinePeriodKey, scheduleAt } from "./schedule-history.ts";
 // Deadline tasks (2.13.0): a habit with a `deadline` schedule can be done any
@@ -66,6 +71,17 @@ export function firstCompletions(
 	return first;
 }
 
+export function effectiveDueDate(
+	habit: SchedulableHabit,
+	reschedules: RescheduleIndex
+): CalendarDate | null {
+	const deadline = deadlineOf(habit.schedule);
+	if (!deadline) return null;
+	return (
+		moveFrom(habit, deadline.due_date, reschedules)?.effective ??
+		deadline.due_date
+	);
+}
 export interface DeadlineItem<H> {
 	habit: H;
 	dueDate: CalendarDate;
@@ -82,7 +98,8 @@ export function deadlineOn<
 >(
 	habits: readonly H[],
 	first: ReadonlyMap<string, CalendarDate>,
-	today: CalendarDate
+	today: CalendarDate,
+	reschedules: RescheduleIndex = NO_RESCHEDULES
 ): DeadlineItem<H>[] {
 	const items: DeadlineItem<H>[] = [];
 	for (const habit of habits) {
@@ -90,17 +107,16 @@ export function deadlineOn<
 		if (!deadline || habit.deleted_at !== null || habit.archived_at !== null) {
 			continue;
 		}
-		if (
-			habit.start_date > today ||
-			deadline.due_date < today ||
-			exceptionAt(habit, deadline.due_date)
-		)
+		const due =
+			moveFrom(habit, deadline.due_date, reschedules)?.effective ??
+			deadline.due_date;
+		if (habit.start_date > today || due < today || exceptionAt(habit, due))
 			continue;
 		const done = first.get(completionPeriod(habit, today));
 		if (done !== undefined && done < today) continue;
 		items.push({
 			habit,
-			dueDate: deadline.due_date,
+			dueDate: due,
 			completedToday: done === today,
 		});
 	}

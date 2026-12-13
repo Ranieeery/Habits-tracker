@@ -10,6 +10,8 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ### Added
 
+- Version 2.21.0 lets you complete, postpone or excuse overdue items from Active. Today shows recovered items separately from the planned goal. Postponements respect breaks, the last day and the next occurrence. Deploy the API first to accept overdue postponements.
+
 - Version 2.20.0 lets you excuse a single occurrence without lowering your rate, record a miss with an optional reason, and undo either decision. Weekday, interval and yearly schedules now support postponement before the next occurrence. Apply D1 migration 0014 and deploy the API before web and Android.
 
 - Version 2.19.0 keeps past days intact when you change a schedule on web or Android. You can also preview and confirm a correction from the beginning. Offline edits keep their effective date. Apply D1 migration 0013 and deploy the API before updating either client.

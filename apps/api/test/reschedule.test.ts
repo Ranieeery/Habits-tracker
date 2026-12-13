@@ -128,6 +128,79 @@ const mark = (user: TestUser, habitId: string, date: string) =>
 	);
 
 describe("REST", () => {
+	it("postpones an overdue deadline only after it lapses, then restores it on undo", async () => {
+		const task = await createHabit(alice, "Entregar", {
+			type: "deadline",
+			due_date: TODAY,
+		});
+		const next = "2026-10-24";
+		expect((await postpone(alice, task.id, { to_date: next })).status).toBe(
+			422
+		);
+		const late = "2026-10-21";
+		api.setNow(at(late, "00:01"));
+		const created = await postpone(alice, task.id, { to_date: next });
+		expect(created.status).toBe(201);
+		expect((await day(alice, late)).overdue).toEqual([]);
+		expect((await day(alice, next)).possible_habits).toEqual([task]);
+		expect((await undo(alice, task.id, (await rowOf(created)).id)).status).toBe(
+			200
+		);
+		expect((await day(alice, late)).overdue).toMatchObject([
+			{ since: TODAY, habit: { id: task.id } },
+		]);
+	});
+
+	it("checks both completion history and the rollout when postponing a weekly debt", async () => {
+		const weekly = { type: "weekdays", days: [2] };
+		const open = await createHabit(alice, "Correr", weekly);
+		const done = await createHabit(alice, "Ler", weekly);
+		const late = "2026-10-21";
+		api.setNow(at(late));
+		const move = { to_date: "2026-10-22" };
+		expect((await postpone(alice, open.id, move)).status).toBe(422);
+		api = makeApi(at(late), { RECURRING_OVERDUE_FROM: TODAY });
+		expect((await mark(alice, done.id, late)).status).toBe(200);
+		expect((await postpone(alice, done.id, move)).status).toBe(422);
+		expect(
+			(await postpone(alice, open.id, { to_date: "2026-10-27" })).status
+		).toBe(422);
+		expect((await postpone(alice, open.id, move)).status).toBe(201);
+		expect((await day(alice, move.to_date)).possible_habits).toEqual([open]);
+	});
+
+	it("leaves no actionable debt after a pause or the last routine day", async () => {
+		const routine = await createHabit(alice, "Ler");
+		const lifecycle = {
+			end_date: "2026-10-24",
+			pauses: [{ start_date: "2026-10-22", resume_date: "2026-10-23" }],
+		};
+		const changed = await api.request(
+			"/v1/habits/" + routine.id,
+			json(
+				{ lifecycle, expected_lifecycle: null },
+				{ method: "PATCH", headers: alice.auth() }
+			)
+		);
+		expect(changed.status).toBe(200);
+		const late = "2026-10-21";
+		api.setNow(at(late));
+		expect((await day(alice, late)).overdue).toHaveLength(1);
+		for (const to_date of ["2026-10-22", "2026-10-25"]) {
+			expect((await postpone(alice, routine.id, { to_date })).status).toBe(422);
+		}
+		for (const date of ["2026-10-22", "2026-10-23", "2026-10-25"]) {
+			api.setNow(at(date));
+			expect((await day(alice, date)).overdue).toEqual([]);
+			expect(
+				(await postpone(alice, routine.id, { to_date: "2026-10-26" })).status
+			).toBe(422);
+		}
+		expect((await day(alice, TODAY)).possible_habits.map((h) => h.id)).toEqual([
+			routine.id,
+		]);
+	});
+
 	it("moves the occurrence: no failure on O, possible on N, idempotent per id", async () => {
 		const ler = await createHabit(alice, "Ler", EVERY_DAY);
 		const conta = await createHabit(alice, "Pagar conta");
@@ -532,6 +605,37 @@ describe("sync", () => {
 		sequence: 1,
 		action_date: TODAY,
 		...overrides,
+	});
+
+	it("replays a delayed overdue decision once, honoring the weekly rollout and the account action date", async () => {
+		const weekly = await createHabit(alice, "Correr", {
+			type: "weekdays",
+			days: [2],
+		});
+		const task = await createHabit(alice, "Entregar", {
+			type: "deadline",
+			due_date: TODAY,
+		});
+		const late = "2026-10-21";
+		const next = "2026-10-24";
+		const moves = [weekly, task].map((h) =>
+			create(h.id, { action_date: late, to_date: next })
+		);
+		api = makeApi(at("2026-10-22"), { RECURRING_OVERDUE_FROM: TODAY });
+		const { cursor } = await pull(alice);
+		expect((await results(alice, moves)).map((r) => r.status)).toEqual([
+			"applied",
+			"applied",
+		]);
+		expect((await results(alice, moves)).map((r) => r.status)).toEqual([
+			"duplicate",
+			"duplicate",
+		]);
+		expect((await pull(alice, cursor)).changes.reschedules).toHaveLength(2);
+		expect((await day(alice, next)).possible_habits.map((h) => h.id)).toEqual([
+			weekly.id,
+			task.id,
+		]);
 	});
 
 	it("applies once per mutation_id and delivers the row in the pull", async () => {

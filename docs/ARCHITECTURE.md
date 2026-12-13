@@ -148,9 +148,13 @@ A leitura usa `StoredSchedule`, que guarda um tipo desconhecido como `Unsupporte
 
 ### Atrasados
 
-#### Extensão opcional para desktop
+Em **Hábitos → Ativos**, cada pendência acionável de Hoje permite concluir na data atual, dispensar na data efetiva dentro da janela de edição ou adiar para uma data livre. A pausa e o fim da rotina encerram a cobrança. Uma retomada não recria dívidas antigas. A falha permanece na data original quando há conclusão tardia.
 
-O web solicita `overdue_policy=recurring` em `GET /v1/day`. Só Hoje usa a extensão. A API exige uma data válida de ativação em `RECURRING_OVERDUE_FROM` (AAAA-MM-DD, calendário local da conta). Em desenvolvimento o padrão é 01/12/2026. Em produção, sem configuração, continua valendo a regra anterior. O aplicativo nativo e os lembretes continuam na regra anterior.
+Em **Hoje**, `dayItems` mantém a meta do dia e exibe o número de pendências recuperadas separadamente. Desmarcar reduz esse número. O mapa e os Insights conservam o registro de trabalho realizado na data da conclusão. Na atualização otimista do mapa, `heatmapProgress` reúne os dois totais.
+
+#### Extensão opcional de recorrências
+
+O web solicita `overdue_policy=recurring` em `GET /v1/day`. Só Hoje usa a extensão. A API exige uma data válida de ativação em `RECURRING_OVERDUE_FROM` (AAAA-MM-DD, calendário local da conta). Em desenvolvimento o padrão é 01/12/2026. Em produção, sem configuração, continua valendo a regra anterior. O Android lê a data de ativação na sincronização. Os lembretes usam a mesma configuração da API.
 
 A partir da ativação, dias específicos da semana, do mês e do ano carregam a última ocorrência perdida até a próxima. A tarefa única ou com prazo mantém os 15 dias. O cálculo respeita adiamentos e o limite da próxima ocorrência nominal. A API inclui conclusões antigas de agendas mensais e anuais em uma janela limitada. Não há escrita ao consultar pendências. O mapa mantém a falha na data original e conta a conclusão tardia na data efetiva.
 
@@ -160,7 +164,7 @@ A partir da ativação, dias específicos da semana, do mês e do ano carregam a
 
 - Uma ocorrência O perdida fica "Atrasado desde DD/MM" no topo da lista de **hoje** de O+1 até O + `OVERDUE_DAYS` (15).
 - É cumprida por uma conclusão viva em `[O, min(O+15, próxima ocorrência - 1)]`, marcada com a data de hoje. Quando a próxima ocorrência chega, as duas se fundem no item normal de hoje.
-- Não dobra a contagem: um atrasado pendente nunca entra no denominador de nenhum dia; a falha fica só em O; a conclusão tardia conta como feita e possível hoje.
+- Não dobra a contagem: um atrasado pendente nunca entra no denominador de nenhum dia; a falha fica só em O; a conclusão tardia entra nos totais históricos da data em que foi registrada.
 - Depois de 15 dias sai da lista e O mantém a falha.
 - `GET /v1/day` traz `overdue` só para o hoje do usuário; o mobile calcula o mesmo localmente (`todayView`).
 
@@ -196,13 +200,13 @@ O filtro opcional `habit_id` de `GET /v1/summary` aceita um UUID ou uma lista de
 
 ### Adiar uma ocorrência
 
-`packages/core/src/reschedule.ts`. Para data única, dias do mês, dias da semana, intervalos e repetição anual. Uma série diária não tem data livre entre ocorrências. Tarefas com prazo conservam o vencimento. O = data nominal, E = data efetiva, N = nova data.
+`packages/core/src/reschedule.ts`. Para data única, dias do mês, dias da semana, intervalos e repetição anual. Uma série diária não tem data livre entre ocorrências. Tarefas com prazo aceitam adiamento apenas em atraso. O prazo efetivo passa a reger Hoje, a prévia e os lembretes. O = data nominal, E = data efetiva, N = nova data.
 
 - No máximo `MAX_RESCHEDULES` (2) adiamentos por ocorrência, até hoje + `RESCHEDULE_MAX_DAYS` (90) e sempre antes da próxima ocorrência nominal. A nova data precisa respeitar as pausas e o término da rotina.
 - `checkReschedule` é a única validação (API, sync, web e mobile); `from_date`/`sequence` diferentes do que o cliente viu = `stale` (outro aparelho mudou).
 - Efeito: O deixa de ser possível (sem falha); N passa a ser; se não feito, a falha e o atraso contam a partir de N.
 - Cumprimento antecipado: uma conclusão em `[O, E)` cumpre a ocorrência; E deixa de contar.
-- Desfazer: só o último adiamento, enquanto o `from_date` dele é hoje ou depois.
+- Desfazer: só o último adiamento, enquanto o `from_date` dele é hoje ou depois. Para um adiamento registrado em atraso, é possível desfazer antes da nova data e restaurar a pendência.
 - Linhas órfãs (o tipo mudou, O deixou de ser ocorrência, E alcançou a próxima ocorrência) são ignoradas, nunca apagadas.
 - Toda regra que lê "possível" recebe os adiamentos por `ScheduleOptions` (`timeZone` + `reschedules`); `NO_RESCHEDULES` só para hábito sendo criado, seed e testes.
 

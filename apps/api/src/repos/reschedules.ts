@@ -13,8 +13,10 @@ import {
 	checkRescheduleUndo,
 	newReschedule,
 	occurrenceState,
+	type OverdueOptions,
 	rescheduleBounds,
 	rescheduleError,
+	rescheduleIndex,
 	undoReschedule,
 } from "@habits/core";
 import { and, eq, isNull } from "drizzle-orm";
@@ -111,7 +113,8 @@ export async function createReschedule(
 	habit: Habit,
 	request: CreateRescheduleRequest,
 	today: CalendarDate,
-	now: number
+	now: number,
+	options: Omit<OverdueOptions, "reschedules">
 ): Promise<RescheduleWrite> {
 	const [rows, dates, org] = await Promise.all([
 		habitRows(db, userId, habit.id),
@@ -134,6 +137,13 @@ export async function createReschedule(
 		completedDates: dates,
 		request,
 		today,
+		options: {
+			...options,
+			reschedules: rescheduleIndex(
+				rows,
+				dates.map((date) => ({ habit_id: habit.id, date, deleted_at: null }))
+			),
+		},
 	});
 	if (problem) {
 		const bounds = rescheduleBounds(
@@ -175,7 +185,8 @@ export async function undoRescheduleRow(
 	habit: Habit,
 	rescheduleId: string,
 	today: CalendarDate,
-	now: number
+	now: number,
+	timeZone: string
 ): Promise<RescheduleWrite | null> {
 	const [rows, org] = await Promise.all([
 		habitRows(db, userId, habit.id),
@@ -194,7 +205,7 @@ export async function undoRescheduleRow(
 		org
 	);
 	if (mergeError) return { ok: false, error: mergeError };
-	const problem = checkRescheduleUndo({ habit, rows, row, today });
+	const problem = checkRescheduleUndo({ habit, rows, row, today, timeZone });
 	if (problem) return { ok: false, error: rescheduleError(problem) };
 	const undone = undoReschedule(row, now).row;
 	const [updated] = await db

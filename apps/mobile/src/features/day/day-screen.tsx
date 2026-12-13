@@ -9,6 +9,7 @@ import {
 	type DayItem,
 	type DayItems,
 	extrasOnlyText,
+	recoveredText,
 	firstDayOfYear,
 	getDayEditState,
 	heatmapYearRange,
@@ -587,6 +588,14 @@ function DaySummaryHeader({
 				</View>
 			)}
 
+			{view.recovered ? (
+				<Text
+					accessibilityLiveRegion="polite"
+					className="text-sm font-semibold text-night-accent-text"
+				>
+					{recoveredText(view.recovered)}
+				</Text>
+			) : null}
 			{editState === "past_editable" && unlocked ? (
 				<View
 					accessibilityLiveRegion="polite"

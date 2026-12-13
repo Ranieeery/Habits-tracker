@@ -184,14 +184,14 @@ describe("'Adiar' in the menu", () => {
 		]);
 	});
 
-	it("not on daily habits nor on an overdue row", async () => {
+	it("offers postponement on an overdue row but not on daily habits", async () => {
 		const { routes } = server();
 		const { user } = renderApp("/today", { routes });
 		expect(labels(await openMenu(user, "Ler"))).not.toContain(
 			"AdiarSó esta ocorrência"
 		);
 		await user.keyboard("{Escape}");
-		expect(labels(await openMenu(user, "Condomínio"))).not.toContain(
+		expect(labels(await openMenu(user, "Condomínio"))).toContain(
 			"AdiarSó esta ocorrência"
 		);
 	});

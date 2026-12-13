@@ -13,7 +13,11 @@ import { addDays, type CalendarDate } from "./dates.ts";
 import { mergedSourceIds } from "./organization.ts";
 import { type OverdueOptions, overdueOn } from "./overdue.ts";
 import { isWithinSendWindow, type LocalTime } from "./reminders.ts";
-import { deadlineOf, firstCompletions, completionPeriod } from "./deadline.ts";
+import {
+	effectiveDueDate,
+	firstCompletions,
+	completionPeriod,
+} from "./deadline.ts";
 import {
 	countOn,
 	isHabitPossibleOn,
@@ -105,10 +109,10 @@ export function selectDigestContent(
 			}
 		}
 		// Due tomorrow and not done by today (open, started, not archived).
-		const deadline = deadlineOf(habit.schedule);
+		const deadline = effectiveDueDate(habit, options.reschedules);
 		if (
 			deadline &&
-			deadline.due_date === tomorrowDate &&
+			deadline === tomorrowDate &&
 			(firstDone === null || firstDone > today) &&
 			isHabitPossibleOn(habit, tomorrowDate, options)
 		) {

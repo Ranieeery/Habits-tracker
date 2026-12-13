@@ -66,3 +66,7 @@ Check schedule_history_supported before submitting schedule_edit. Keep the initi
 ## Occurrence exceptions
 
 Use the day menu for decisions and keep undo available on the effective date. Use dayItems for progress so recorded misses count. See [occurrence rules](../../docs/ARCHITECTURE.md#exceções-por-ocorrência).
+
+## Overdue actions
+
+Use dayItems for the planned goal and recovered count. Keep historical map totals inclusive of recovered completions. See [overdue rules](../../docs/ARCHITECTURE.md#atrasados).

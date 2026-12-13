@@ -201,6 +201,7 @@ export const syncRoutes = router()
 		const firstResult = new Map<string, MutationResult>();
 		const ctx = {
 			timeZone,
+			recurringOverdueFrom: c.var.config.recurringOverdueFrom ?? undefined,
 			now,
 			today,
 			isIdTaken: (id: string) => taken.has(id),

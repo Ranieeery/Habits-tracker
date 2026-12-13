@@ -2,6 +2,7 @@ import { PanelDate } from "./panel-date.tsx";
 import type { CalendarDate } from "@habits/contracts";
 import {
 	extrasOnlyText,
+	recoveredText,
 	BACKFILL_DAYS,
 	completionRatio,
 	type DayItem,
@@ -160,6 +161,7 @@ export function DayView({
 					actions={actions}
 					items={view.items}
 					progress={view.progress}
+					recovered={view.recovered ?? 0}
 					editable={editable}
 					toggle={toggle}
 					highlightedHabits={highlightedHabits}
@@ -206,6 +208,7 @@ function DayContent({
 	actions,
 	items,
 	progress,
+	recovered,
 	editable,
 	toggle,
 	highlightedHabits,
@@ -216,6 +219,7 @@ function DayContent({
 	actions: boolean;
 	items: readonly DayItem[];
 	progress: DayProgress;
+	recovered: number;
 	editable: boolean;
 	toggle: ReturnType<typeof useDayItems>["toggle"];
 	highlightedHabits?: readonly string[];
@@ -244,6 +248,14 @@ function DayContent({
 				</div>
 			)}
 
+			{recovered > 0 && (
+				<p
+					role="status"
+					className="text-sm font-medium text-night-success tabular-nums"
+				>
+					{recoveredText(recovered)}
+				</p>
+			)}
 			{bar}
 
 			<DayItemsList

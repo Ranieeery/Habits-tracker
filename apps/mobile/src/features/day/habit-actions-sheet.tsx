@@ -80,6 +80,7 @@ const ICONS: Record<HabitActionId, IconName> = {
 
 /** What a row adds for "Adiar" (2.16.0). */
 export interface RescheduleContext {
+	directAction?: "excused" | "reschedule";
 	exceptionDate?: CalendarDate | null;
 	availability: RescheduleAvailability;
 	occurrence: OccurrenceTarget;
@@ -117,9 +118,10 @@ export function HabitActionsSheet({
 	const today = useToday();
 	const timeZone = useUserTimeZone();
 	const { height } = useWindowDimensions();
-	const [mode, setMode] = useState<
+	const [currentMode, setMode] = useState<
 		"actions" | "edit" | "reschedule" | "missed" | "excused"
 	>("actions");
+	const mode = context?.directAction ?? currentMode;
 	const editing = mode === "edit";
 	const [error, setError] = useState<string>();
 	const [saveError, setSaveError] = useState<unknown>();
@@ -586,6 +588,10 @@ export function HabitActionsSheet({
 						pending={postpone.isPending}
 						error={error}
 						onCancel={() => {
+							if (context.directAction) {
+								close();
+								return;
+							}
 							setError(undefined);
 							setMode("actions");
 						}}

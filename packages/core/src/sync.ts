@@ -42,7 +42,7 @@ import {
 	MAX_DEADLINE_DAYS,
 	type HabitDatesProblem,
 } from "./schedule.ts";
-import { addDays } from "./dates.ts";
+import { addDays, localDateAt } from "./dates.ts";
 import { historyBeforeEdit, scheduleEditConflict } from "./schedule-history.ts";
 import { isValidLifecycle, lifecycleConflict } from "./lifecycle.ts";
 import { keyAfterLast } from "./sort-key.ts";
@@ -271,6 +271,7 @@ export function syncState(
 }
 
 export interface ApplyContext {
+	recurringOverdueFrom?: CalendarDate;
 	timeZone?: string;
 	/** Legacy offline edits have no effective date until server application. */
 	legacyScheduleDate?: CalendarDate;
@@ -607,6 +608,15 @@ export function applyMutation(
 				rows,
 				completedDates: completedDatesOf(state, habit.id),
 				request: mutation,
+				options: {
+					timeZone: ctx.timeZone ?? "UTC",
+					recurringOverdueFrom:
+						ctx.recurringOverdueFrom &&
+						ctx.recurringOverdueFrom <= mutation.action_date
+							? ctx.recurringOverdueFrom
+							: undefined,
+					reschedules: rescheduleIndex(rows, state.completions.values()),
+				},
 				today: mutation.action_date,
 			});
 			if (problem) {
@@ -620,10 +630,12 @@ export function applyMutation(
 					error: rescheduleError(problem, bounds),
 				};
 			}
-			state.reschedules.set(
-				mutation.id,
-				newReschedule({ ...mutation, habit_id: habit.id }, ctx.now)
-			);
+			state.reschedules.set(mutation.id, {
+				...newReschedule({ ...mutation, habit_id: habit.id }, ctx.now),
+				// Offline moves retain their original local day for the undo rule.
+				...(localDateAt(mutation.created_at, ctx.timeZone ?? "UTC") ===
+					mutation.action_date && { created_at: mutation.created_at }),
+			});
 			return { status: "applied", canonical_id: mutation.id, changed: true };
 		}
 		case "reschedule.undo": {
@@ -647,6 +659,7 @@ export function applyMutation(
 				habit,
 				rows: reschedulesOf(state, habit.id),
 				row,
+				timeZone: ctx.timeZone,
 				today: mutation.action_date,
 			});
 			if (problem) {

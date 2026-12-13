@@ -8,6 +8,7 @@ import {
 import {
 	managementLabels,
 	type ManagementItem,
+	effectiveDueDate,
 	deadlineLabel,
 	deadlineOf,
 	overdueLabel,
@@ -118,13 +119,15 @@ export function nextBadge(
 	// A task with a deadline (2.13.0): how long is left, or overdue.
 	const deadline = deadlineOf(habit.schedule);
 	if (deadline) {
-		if (deadline.due_date < today) {
+		const due =
+			effectiveDueDate(habit, options.reschedules) ?? deadline.due_date;
+		if (due < today) {
 			return {
 				today: false,
-				text: overdueLabel(deadline.due_date, today).text,
+				text: overdueLabel(due, today).text,
 			};
 		}
-		const label = deadlineLabel(deadline.due_date, today);
+		const label = deadlineLabel(due, today);
 		return { today: label.dueToday, text: label.text };
 	}
 	const next = nextOccurrence(habit, today, options);

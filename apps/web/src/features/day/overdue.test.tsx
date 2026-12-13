@@ -83,7 +83,8 @@ describe("overdue habits on today", () => {
 		const box = await screen.findByRole("checkbox", { name: CONDO_NAME });
 		await user.click(box);
 		expect(box).toBeChecked();
-		expect(screen.getByText("1 de 2 concluídos (50%)")).toBeInTheDocument();
+		expect(screen.getByText("0 de 1 concluídos (0%)")).toBeInTheDocument();
+		expect(screen.getByText("1 pendência recuperada")).toBeInTheDocument();
 		await waitFor(() => expect(puts).toEqual([{ completed: true }]));
 		// After the refetch it is still first, checked, with its badge, once.
 		await waitFor(() =>
@@ -150,4 +151,22 @@ describe("overdue habits on today", () => {
 			within(panel!).getByText("Atrasado desde 05/10")
 		).toBeInTheDocument();
 	});
+});
+
+it("offers direct overdue actions in Active and completes on today", async () => {
+	const { routes, puts } = overdueRoutes();
+	const { user } = renderApp("/habits", { routes });
+	const group = within(
+		await screen.findByRole("group", { name: "Atraso de Pagar condomínio" })
+	);
+	expect(
+		group.getByRole("button", { name: "Adiar Pagar condomínio" })
+	).toBeEnabled();
+	expect(
+		group.getByRole("button", { name: "Dispensar Pagar condomínio" })
+	).toBeEnabled();
+	await user.click(
+		group.getByRole("button", { name: "Concluir Pagar condomínio hoje" })
+	);
+	await waitFor(() => expect(puts).toEqual([{ completed: true }]));
 });

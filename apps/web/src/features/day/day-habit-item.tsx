@@ -1,3 +1,4 @@
+import { useScheduleOptions } from "@/lib/use-schedule-options.ts";
 import type { CalendarDate } from "@habits/contracts";
 import {
 	ARCHIVED_BADGE,
@@ -86,25 +87,31 @@ export function DayHabitItem({
 		item.rescheduledFrom !== undefined && overdue === null
 			? rescheduledLabel(item.rescheduledFrom, today)
 			: null;
+	const { options } = useScheduleOptions();
+	const effective = item.overdueSince ?? date;
+	const count = item.overdueSince
+		? (options.reschedules.byHabit.get(habit.id)?.byEffective.get(effective)
+				?.count ?? 0)
+		: (item.rescheduleCount ?? 0);
 	const reschedule = useMemo(
 		(): RescheduleMenu => ({
 			availability: rescheduleAvailability(item.habit, {
-				date,
+				date: effective,
 				today,
 				overdue: item.overdueSince !== null,
 				done: item.done,
 				rescheduledFrom: item.rescheduledFrom ?? null,
-				count: item.rescheduleCount ?? 0,
+				count,
 			}),
 			occurrence: {
 				exceptionDate:
 					editable && !completion?.pending ? exceptionDate(item, date) : null,
-				original: item.rescheduledFrom ?? date,
-				effective: date,
-				count: item.rescheduleCount ?? 0,
+				original: item.rescheduledFrom ?? effective,
+				effective,
+				count,
 			},
 		}),
-		[item, date, today, editable, completion?.pending]
+		[item, date, today, editable, completion?.pending, count, effective]
 	);
 	// An open deadline task (2.13.0): "Até 20/10 · faltam 7 dias".
 	const due = item.dueDate === null ? null : deadlineLabel(item.dueDate, date);

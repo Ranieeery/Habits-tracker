@@ -41,9 +41,11 @@ Implementado na versão 2.20.0, ainda sem publicação. Consulte as [regras](ARC
 
 ### 5. Atrasados
 
-- [ ] Permitir concluir, adiar ou dispensar diretamente em Ativos as pendências acionáveis identificadas na etapa 2.
-- [ ] Separar o progresso previsto para hoje das pendências recuperadas. Resolver um atraso deve mostrar o ganho separadamente, sem aumentar a meta prevista.
-- [ ] Definir o destino de atrasos ainda abertos no fim da rotina e de adiamentos para além do término. Validar também o encontro com uma pausa ou com a próxima ocorrência.
+Implementado na versão 2.21.0, ainda sem publicação. Consulte as [regras](ARCHITECTURE.md#atrasados) e as [verificações em aparelho](MANUAL-CHECKS.md#2210-atrasados).
+
+- [x] Permitir concluir, adiar ou dispensar diretamente em Ativos as pendências acionáveis identificadas na etapa 2.
+- [x] Separar o progresso previsto para hoje das pendências recuperadas. Resolver um atraso deve mostrar o ganho separadamente, sem aumentar a meta prevista.
+- [x] Definir o destino de atrasos ainda abertos no fim da rotina e de adiamentos para além do término. Validar também o encontro com uma pausa ou com a próxima ocorrência.
 
 ### 6. Integração e confiabilidade
 

@@ -128,7 +128,8 @@ export function countOn(
 		const firstDone = first === undefined ? (completed ? date : null) : first;
 		if (firstDone === date) return { counted: true, done: true };
 		const missed =
-			date === schedule.due_date &&
+			(date === schedule.due_date ||
+				!!moveTo(habit, date, options.reschedules)) &&
 			(firstDone === null || firstDone > date) &&
 			isHabitPossibleOn(habit, date, options);
 		return { counted: missed, done: false };
