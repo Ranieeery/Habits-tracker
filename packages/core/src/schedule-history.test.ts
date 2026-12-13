@@ -1,3 +1,7 @@
+import { todayIn } from "./window.ts";
+import { dayItems, pendingTodayCount } from "./overdue.ts";
+import { selectDigestContent } from "./digest.ts";
+import { previewDayView } from "./preview.ts";
 import type { Habit, Schedule } from "@habits/contracts";
 import { it, expect, describe } from "vitest";
 import {
@@ -230,4 +234,62 @@ it("keeps earlier pauses and a closed gap when a routine becomes a task", () => 
 		summarizeYear([routine], [], { ...opts, year: 2026, today: yesterday })
 	);
 	expect(isHabitPossibleOn(next, "2026-01-10", opts)).toBe(true);
+});
+
+it("keeps preview, reminder, map and insights aligned at the inclusive end across New Year", () => {
+	const instant = Date.parse("2026-01-01T02:30:00Z");
+	const last = todayIn("America/Sao_Paulo", instant);
+	const after = todayIn("Asia/Tokyo", instant);
+	expect([last, after]).toEqual(["2025-12-31", "2026-01-01"]);
+	const bounded = {
+		...base,
+		lifecycle: {
+			end_date: last,
+			pauses: [{ start_date: "2025-12-29", resume_date: last }],
+		},
+	};
+	for (const [timeZone, date, possible] of [
+		["America/Sao_Paulo", last, 1],
+		["Asia/Tokyo", after, 0],
+		["America/Sao_Paulo", "2025-12-30", 0],
+	] as const) {
+		const options = { ...opts, timeZone };
+		const h = [bounded];
+		expect(previewDayView(h, {}, date, options).possible_habits).toHaveLength(
+			possible
+		);
+		expect(dayItems(todayView(h, [], date, options)).progress.possible).toBe(
+			possible
+		);
+		expect(pendingTodayCount(h, [], date, options)).toBe(possible);
+		expect(selectDigestContent(h, [], date, options).todayPending).toBe(
+			possible
+		);
+	}
+	const checks = [done("2025-12-30"), done(last)];
+	const before = summarizeYear([bounded], checks, {
+		...opts,
+		year: 2025,
+		today: after,
+	});
+	expect(before.slice(-2)).toEqual([
+		{ date: "2025-12-30", completed: 1, possible: 1 },
+		{ date: last, completed: 1, possible: 1 },
+	]);
+	expect(
+		summarizeYear([bounded], checks, { ...opts, year: 2026, today: after })
+	).toEqual([]);
+	const resumed = {
+		...bounded,
+		lifecycle: resumeRoutine(bounded, "2026-01-03"),
+	};
+	expect(
+		insightPeriods(
+			summarizeYear([resumed], checks, { ...opts, year: 2025, today: after }),
+			after,
+			4
+		)
+	).toEqual(insightPeriods(before, after, 4));
+	expect(pendingTodayCount([resumed], checks, "2026-01-02", opts)).toBe(0);
+	expect(pendingTodayCount([resumed], checks, "2026-01-03", opts)).toBe(1);
 });

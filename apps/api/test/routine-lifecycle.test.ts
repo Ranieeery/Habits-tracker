@@ -558,3 +558,43 @@ it("keeps a missed occurrence in the rate and rejects stale offline actions", as
 	]);
 	expect((await pull(before.cursor)).changes.habits[0]?.exceptions).toEqual([]);
 });
+
+it("keeps a legacy offline rename alongside a concurrent decision and rejects only the stale check", async () => {
+	const { create, push, pull, request, day } = await setup();
+	const habit = await create({ lifecycle });
+	const { cursor } = await pull();
+	const mutation = {
+		type: "habit.update",
+		habit_id: habit.id,
+		mutation_id: id(),
+		created_at: Date.parse(now) - 86400000,
+		changes: { name: "Leitura" },
+	};
+	const exception = { date: today, kind: "excused" };
+	const decision = await request("habits/" + habit.id + "/exceptions", "POST", {
+		date: today,
+		expected: null,
+		exception,
+	});
+	expect(decision.status).toBe(200);
+	const stale = {
+		type: "completion.set",
+		habit_id: habit.id,
+		mutation_id: id(),
+		id: id(),
+		created_at: mutation.created_at,
+		date: today,
+		completed: true,
+	};
+	expect(await push([mutation, stale])).toMatchObject([
+		{ status: "applied" },
+		{ status: "rejected", error: { code: "conflict" } },
+	]);
+	expect(await push([mutation])).toMatchObject([{ status: "duplicate" }]);
+	const { changes } = await pull(cursor);
+	expect(changes.habits).toMatchObject([
+		{ id: habit.id, name: "Leitura", lifecycle, exceptions: [exception] },
+	]);
+	expect(changes.completions).toEqual([]);
+	expect((await day(today)).exceptions?.[0]?.name).toBe("Leitura");
+});

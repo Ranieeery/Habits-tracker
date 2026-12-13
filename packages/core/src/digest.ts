@@ -42,7 +42,7 @@ type DigestHabit = SchedulableHabit &
 type CompletionFacts = Pick<Completion, "habit_id" | "date" | "deleted_at">;
 
 export interface DigestContent {
-	/** Habits that count today (`isHabitCountedOn`). */
+	/** Planned items today, excluding recoveries and resolved exceptions. */
 	todayTotal: number;
 	/** Of those, the ones not completed yet. */
 	todayPending: number;
@@ -80,11 +80,15 @@ export function selectDigestContent(
 			.map((c) => c.habit_id)
 	);
 	const tomorrowDate = addDays(today, 1);
+	const overdue = overdueOn(activeHabits, completions, today, options);
+	const recovered = new Set(
+		overdue.filter((item) => item.completedToday).map((item) => item.habit.id)
+	);
 	const content: DigestContent = {
 		todayTotal: 0,
 		todayPending: 0,
 		highlights: [],
-		overdue: overdueOn(activeHabits, completions, today, options)
+		overdue: overdue
 			.filter((item) => !item.completedToday)
 			.map((item) => item.habit.name),
 		tomorrow: [],
@@ -98,7 +102,11 @@ export function selectDigestContent(
 			: null;
 		const firstDone = first.get(completionPeriod(habit, today)) ?? null;
 		const count = countOn(habit, today, done.has(habit.id), options, firstDone);
-		if (count.counted && !exceptionAt(habit, today)) {
+		if (
+			count.counted &&
+			!recovered.has(habit.id) &&
+			!exceptionAt(habit, today)
+		) {
 			content.todayTotal += 1;
 			if (!count.done) {
 				content.todayPending += 1;

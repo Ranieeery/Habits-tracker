@@ -4,6 +4,12 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.21.1 Integração e confiabilidade
+
+- [ ] Em aparelho de teste, atualizar com operações pendentes e reiniciar sem rede. Conferir término, pausas e decisões. Reconectar após a meia-noite da conta. Verificar na web se o adiamento apareceu uma única vez e se uma renomeação em outro aparelho foi mantida.
+- [ ] Concluir um atraso antes do resumo da manhã. Comparar a meta de Hoje, a recuperação, o mapa, os Insights e a notificação recebida.
+- [ ] Testar a última ocorrência da rotina e o dia seguinte no fuso da conta. Verificar a prévia e a ausência de lembretes depois do término.
+
 ## 2.21.0 Atrasados
 
 - [ ] No Android e na web, concluir um atraso em Ativos. Conferir a recuperação em Hoje sem aumentar a meta e a conclusão no mapa. Desfazer e conferir a pendência.

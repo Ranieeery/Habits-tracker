@@ -150,7 +150,7 @@ A leitura usa `StoredSchedule`, que guarda um tipo desconhecido como `Unsupporte
 
 Em **Hábitos → Ativos**, cada pendência acionável de Hoje permite concluir na data atual, dispensar na data efetiva dentro da janela de edição ou adiar para uma data livre. A pausa e o fim da rotina encerram a cobrança. Uma retomada não recria dívidas antigas. A falha permanece na data original quando há conclusão tardia.
 
-Em **Hoje**, `dayItems` mantém a meta do dia e exibe o número de pendências recuperadas separadamente. Desmarcar reduz esse número. O mapa e os Insights conservam o registro de trabalho realizado na data da conclusão. Na atualização otimista do mapa, `heatmapProgress` reúne os dois totais.
+Em **Hoje**, `dayItems` mantém a meta do dia e exibe o número de pendências recuperadas separadamente. Desmarcar reduz esse número. O resumo da manhã também exclui as recuperações da meta. O mapa e os Insights conservam o registro de trabalho realizado na data da conclusão. Na atualização otimista do mapa, `heatmapProgress` reúne os dois totais.
 
 #### Extensão opcional de recorrências
 

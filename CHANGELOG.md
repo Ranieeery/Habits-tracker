@@ -8,6 +8,10 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+### Fixed
+
+- Version 2.21.1 keeps the morning digest aligned with Today after an overdue item is completed. The recovery stays on the map without increasing the planned goal.
+
 ### Added
 
 - Version 2.21.0 lets you complete, postpone or excuse overdue items from Active. Today shows recovered items separately from the planned goal. Postponements respect breaks, the last day and the next occurrence. Deploy the API first to accept overdue postponements.

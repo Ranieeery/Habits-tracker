@@ -633,8 +633,9 @@ export function applyMutation(
 			state.reschedules.set(mutation.id, {
 				...newReschedule({ ...mutation, habit_id: habit.id }, ctx.now),
 				// Offline moves retain their original local day for the undo rule.
-				...(localDateAt(mutation.created_at, ctx.timeZone ?? "UTC") ===
-					mutation.action_date && { created_at: mutation.created_at }),
+				...(mutation.created_at <= ctx.now &&
+					localDateAt(mutation.created_at, ctx.timeZone ?? "UTC") ===
+						mutation.action_date && { created_at: mutation.created_at }),
 			});
 			return { status: "applied", canonical_id: mutation.id, changed: true };
 		}

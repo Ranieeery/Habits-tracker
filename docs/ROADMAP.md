@@ -49,10 +49,12 @@ Implementado na versão 2.21.0, ainda sem publicação. Consulte as [regras](ARC
 
 ### 6. Integração e confiabilidade
 
-- [ ] Preservar dados existentes e aceitar clientes antigos e alterações offline pendentes. A ausência de término mantém a recorrência atual. Uma edição de cliente antigo deve preservar um término já salvo.
-- [ ] Sincronizar as mudanças entre SQLite, API e web. Testar reconexão, reenvio de operações e edições concorrentes sem duplicar ou perder registros.
-- [ ] Atualizar resumos, notificações, prévias, mapa e Insights. Cobrir em testes de regressão o último dia, o dia seguinte, viradas de mês e ano, fusos, pausas, retomadas e conclusões anteriores.
-- [ ] Antes de publicar mudanças de armazenamento, validar migrações aditivas e restauração em ambiente isolado conforme o [procedimento de implantação](DEPLOYMENT.md).
+Validado localmente na versão 2.21.1, ainda sem publicação. O [ensaio de restauração](DEPLOYMENT.md#ensaio-local-do-ciclo-de-vida) usou dados fictícios. As [verificações em aparelho](MANUAL-CHECKS.md#2211-integração-e-confiabilidade) continuam pendentes.
+
+- [x] Preservar dados existentes e aceitar clientes antigos e alterações offline pendentes. A ausência de término mantém a recorrência atual. Uma edição de cliente antigo deve preservar um término já salvo.
+- [x] Sincronizar as mudanças entre SQLite, API e web. Testar reconexão, reenvio de operações e edições concorrentes sem duplicar ou perder registros.
+- [x] Atualizar resumos, notificações, prévias, mapa e Insights. Cobrir em testes de regressão o último dia, o dia seguinte, viradas de mês e ano, fusos, pausas, retomadas e conclusões anteriores.
+- [x] Antes de publicar mudanças de armazenamento, validar migrações aditivas e restauração em ambiente isolado conforme o [procedimento de implantação](DEPLOYMENT.md).
 
 ## Entregas independentes e outras ideias
 

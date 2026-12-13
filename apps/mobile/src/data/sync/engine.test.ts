@@ -1121,6 +1121,44 @@ describe("postponing an occurrence (2.16.0)", () => {
 		expect(await store.readOutbox()).toEqual([]);
 		expect((await repository.getDay(TODAY)).possible_habits).toHaveLength(1);
 	});
+	it("retries a lost overdue response after midnight and keeps a concurrent rename", async () => {
+		const { server, repository, store, engine, newId, setNow } = await setup();
+		const habitId = monthlyOnServer(server);
+		await engine.sync("launch");
+		engine.setOnline(false);
+		setNow(NOW + DAY_MS);
+		const id = newId();
+		await repository.rescheduleHabit(habitId, request(id, "2026-10-16"));
+		server.write({
+			type: "habit.update",
+			habit_id: habitId,
+			mutation_id: newId(),
+			created_at: NOW + DAY_MS,
+			changes: { name: "Luz" },
+		});
+		setNow(NOW + 2 * DAY_MS);
+		server.dropNextPushResponse();
+		expect(await store.readOutbox()).toHaveLength(1);
+		// Reconnection starts the first push, manual sync queues the retry.
+		engine.setOnline(true);
+		expect(await engine.sync("manual")).toBe("synced");
+		const sends = server.calls.push
+			.flat()
+			.filter((m) => m.type === "reschedule.create");
+		expect(sends).toHaveLength(2);
+		expect(sends[1]?.mutation_id).toBe(sends[0]?.mutation_id);
+		expect(server.state.reschedules.size).toBe(1);
+		expect(await store.readOutbox()).toEqual([]);
+		expect(
+			(await repository.getDay("2026-10-16")).possible_habits.map((h) => h.name)
+		).toEqual(["Luz"]);
+		await repository.undoReschedule(habitId, id);
+		await engine.sync("manual");
+		expect((await repository.getDay("2026-10-11")).overdue?.[0]?.since).toBe(
+			TODAY
+		);
+		expect(server.state.reschedules.get(id)?.deleted_at).not.toBeNull();
+	});
 	it("postpones offline at once, and syncs the next day judged by the day it was made", async () => {
 		const server = createFakeServer(NOW);
 		const habitId = monthlyOnServer(server);
