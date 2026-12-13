@@ -38,3 +38,7 @@ credentials.json
 # Claude Code local settings and session state
 .claude/settings.local.json
 .claude/*.local.*
+
+# Third-party skills are restored locally (docs/DEVELOPMENT.md).
+/.agents/skills/*
+!/.agents/skills/release-ops/
