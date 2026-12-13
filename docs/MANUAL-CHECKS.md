@@ -4,6 +4,13 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.22.0 Versão e atualizações
+
+- [ ] No Android de produção, abrir Ajustes → Sobre o aplicativo. Comparar o build com as informações do Android e a versão ativa com a entrega do EAS. O primeiro acesso à seção exige que a atualização que a introduziu já esteja em execução.
+- [ ] Conferir sem rede e tentar novamente com internet. Com uma atualização compatível, aguardar o download, conferir que o app continua utilizável e reiniciar pelo botão. Verificar que a versão ativa mudou e o build permaneceu igual.
+- [ ] Na web publicada, manter uma aba antiga aberta durante um deploy. Conferir o aviso automático e a ação em Ajustes. Aplicar uma vez, verificar a versão após recarregar e repetir a consulta. Conferir também navegador sem service worker e modo offline.
+- [ ] Em Ajustes, enviar uma notificação de teste e confirmar o recebimento no aparelho com a assinatura de produção.
+
 ## 2.21.1 Integração e confiabilidade
 
 - [ ] Em aparelho de teste, atualizar com operações pendentes e reiniciar sem rede. Conferir término, pausas e decisões. Reconectar após a meia-noite da conta. Verificar na web se o adiamento apareceu uma única vez e se uma renomeação em outro aparelho foi mantida.

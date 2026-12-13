@@ -55,6 +55,8 @@ Regras: só tokens (nada de hex nem classes de cor do Tailwind); alpha só por m
 
 ## Componentes e estados
 
+**Sobre o aplicativo.** Em Ajustes, após Conta, alinhar a versão em execução e, no Android, o build nativo em linhas distintas. Usar rótulos explícitos para datas e estados da atualização. Anunciar mudanças de estado, evitar verificações simultâneas e oferecer a ação de reiniciar ou recarregar somente quando a atualização estiver pronta.
+
 **Célula do heatmap**: quadrado `night-heat-N`; nível 0 com contorno interno `night-border-strong`; níveis 4-5 com brilho estático (`night-glow`). Hoje: anel `night-foreground` com afastamento. Hover: só `brightness` (a célula não se move). Hover e foco são marcados pela **lente** da grade. Ativo: abre o dia. Todo dia tem rótulo acessível com data e "N de M".
 
 **Prévia dos próximos dias** (2.14.0): no ano corrente, os 7 dias depois de hoje (`PREVIEW_DAYS`) são quadrados com **contorno tracejado** `night-subtle` (≥ 3:1 sobre o fundo e os painéis), sem preenchimento e sem nível. **Nenhum indicador de conteúdo** na grade (nada de ponto, contagem ou cor por tipo): o que está programado só aparece ao abrir o dia. A grade continua até 31/12: os dias depois da prévia seguem como marcadores inertes (nível 0 a 40%, sem abrir). Só quando os 7 dias passam de 31/12 a grade entra no ano seguinte, com o rótulo "jan", até o 7º dia; depois dele não se desenha nada. Rótulo "20 de outubro, dia futuro, toque para ver o que está programado"; tooltip (web) ou balão (celular) só com a data e "Dia futuro". Mesma varredura de entrada das outras células. A legenda termina com um quadrado tracejado e "Futuro".

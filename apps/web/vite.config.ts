@@ -21,6 +21,11 @@ export default defineConfig(({ command, mode }) => {
 
 	return {
 		...baseConfig,
+		define: {
+			"import.meta.env.BUILD_INSTANT": JSON.stringify(
+				command === "build" ? new Date().toISOString() : null
+			),
+		},
 		plugins: [
 			...baseConfig.plugins,
 			VitePWA({

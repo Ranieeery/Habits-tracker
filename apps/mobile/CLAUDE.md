@@ -26,6 +26,8 @@ Permission is asked only when reminders are turned on in Ajustes. Without Fireba
 
 ### Production builds and OTA updates
 
+- Settings shows the running JS version from the bundled package and the native APK version and build via `expo-application`. Keep manual OTA checks compatible with automatic launch checks. A downloaded update must never force a restart while the user is active.
+
 - `expo-updates` with `runtimeVersion: { policy: "fingerprint" }` and `updates.url` in `app.json`; the app checks on launch and applies a downloaded update on the next launch.
 - `eas.json` profiles: `development` (dev client), `preview` and `production` (internal APKs, channels `preview` and `production`, EAS environments of the same names, `EXPO_PUBLIC_API_URL` from the EAS environment; `production` auto-increments `versionCode`, `appVersionSource: remote`). All share the same Android package, so installing one replaces the other.
 - **New build vs OTA**: native dependencies, config plugins, native `app.json` fields (permissions, icons, splash, package, plugins), `google-services.json` or the Expo SDK change the fingerprint and need `eas build`; JS/TS and assets go out as `eas update`. The `deploy` workflow publishes the update on channel `production` after the API is deployed, only when `apps/mobile`, a package it uses or the lockfile changed. Every update must work with the production API and with older outboxes (additive contracts only).

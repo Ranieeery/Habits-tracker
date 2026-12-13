@@ -34,8 +34,8 @@ const router = createAppRouter({
 
 createRoot(root).render(
 	<StrictMode>
-		<App router={router}>
-			<UpdatePrompt />
-		</App>
+		<UpdatePrompt>
+			<App router={router} />
+		</UpdatePrompt>
 	</StrictMode>
 );

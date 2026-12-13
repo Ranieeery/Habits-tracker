@@ -19,6 +19,7 @@ import { useHideSplashWhen } from "@/ui/splash.ts";
 import { TextField } from "@/ui/text-field.tsx";
 import { useToast } from "@/ui/toast.tsx";
 import { SyncIndicator } from "@/features/sync/sync-indicator.tsx";
+import { AboutSection } from "./about-section.tsx";
 import { RemindersSection } from "./reminders-section.tsx";
 import { TimezoneBanner } from "./timezone-banner.tsx";
 
@@ -127,6 +128,7 @@ export function SettingsScreen() {
 					onPress={confirmSignOut}
 				/>
 			</View>
+			<AboutSection />
 		</Screen>
 	);
 }

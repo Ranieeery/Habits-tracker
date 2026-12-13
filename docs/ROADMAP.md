@@ -4,9 +4,8 @@ As prioridades orientam o desenvolvimento ocasional do projeto, sem prazos defin
 
 ## P0 · Publicação e verificações em produção
 
-- [ ] Publicar a 2.21.2 pelo fluxo normal. Conferir a auditoria de dependências no PR, os [testes pós-deploy](DEPLOYMENT.md#checklist-pós-deploy) e a entrega da atualização Android.
-- [ ] Confirmar no Google Cloud Console se a chave do Firebase de `google-services.json` está restrita ao pacote Android e ao SHA-1 do certificado de assinatura. Ajustar se necessário.
-- [ ] Conferir a versão instalada em Ajustes e executar as [verificações manuais por versão](MANUAL-CHECKS.md). Priorizar reconexão com ações pendentes, virada do dia, término de rotinas e contagem de atrasados no resumo da manhã.
+- [ ] Validar no aparelho de produção o recebimento da notificação de teste após a restrição da chave do Firebase.
+- [ ] Após publicar a 2.22.0, conferir a versão ativa e a atualização manual em Ajustes. Seguir as [verificações em aparelho](MANUAL-CHECKS.md), incluindo reconexão com ações pendentes, virada do dia, término de rotinas e contagem de atrasados no resumo da manhã.
 
 ## P1 · Redesign e modo claro
 

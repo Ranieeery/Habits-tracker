@@ -1,6 +1,6 @@
 {
 	"name": "mobile",
-	"version": "2.21.2",
+	"version": "2.22.0",
 	"private": true,
 	"main": "expo-router/entry",
 	"scripts": {
@@ -24,6 +24,7 @@
 		"better-auth": "1.7.30",
 		"dayjs": "^1.11.23",
 		"expo": "~57.0.33",
+		"expo-application": "~57.0.3",
 		"expo-background-task": "~57.0.23",
 		"expo-constants": "~57.0.24",
 		"expo-crypto": "~57.0.4",

@@ -13,7 +13,7 @@ For lifecycle changes, use the shared form helpers and preserve the original `ex
 
 ## Layout
 
-- `src/main.tsx`: builds the real services (API client, auth, clock, device time zone) and the router; renders `<App>` plus `UpdatePrompt`. `src/App.tsx`: providers shared with the tests.
+- `src/main.tsx`: builds the real services (API client, auth, clock, device time zone) and the router. `UpdatePrompt` wraps `App` so the toast and Settings share a single service worker registration. Keep the version tied to the running bundle, and label the build date separately. Never reload automatically while another tab is editing. `src/App.tsx` contains the providers shared with the tests.
 - `src/router.tsx`: code-based route tree. `/login` is public; the pathless `app` route guards the rest (`beforeLoad` checks the session, `loader` caches the settings that "today" needs). `createAppRouter(services, { history })` also creates the QueryClient, whose 401 handler sends the user to `/login?redirect=`.
 - `src/lib/`:
   - `services.ts`: `Services` (`api`, `auth`, `push`, `now`, `deviceTimeZone`, `newId`) through `ServicesContext`. `systemClock` is the only place that reads `Date.now()`; `systemNewId` makes UUID v7 ids (Web Crypto) for records the app creates.

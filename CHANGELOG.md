@@ -8,6 +8,10 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+### Added
+
+- Version 2.22.0 shows the running app version in Settings on Android and the web. Check for updates and choose when to restart or reload. Android also shows the installed APK version and build number.
+
 ### Security
 
 - Version 2.21.2 updates Android link decoding and fixes vulnerable dependencies in the build and development tools.

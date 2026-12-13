@@ -20,6 +20,7 @@ import { formatLongDate } from "@/lib/format.ts";
 import { queryKeys, sessionQuery } from "@/lib/queries.ts";
 import { useServices } from "@/lib/services.ts";
 import { useToday, useUserTimeZone } from "@/lib/use-today.ts";
+import { AboutSection } from "./about-section.tsx";
 import { RemindersSection } from "./reminders-section.tsx";
 import { unregisterThisBrowser } from "./use-reminders.ts";
 import { useUpdateTimeZone } from "./use-update-time-zone.ts";
@@ -57,6 +58,8 @@ export function SettingsPage() {
 			<RemindersSection />
 
 			<AccountSection />
+
+			<AboutSection />
 		</section>
 	);
 }
