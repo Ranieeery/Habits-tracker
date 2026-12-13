@@ -8,6 +8,10 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+### Security
+
+- Version 2.21.2 updates Android link decoding and fixes vulnerable dependencies in the build and development tools.
+
 ### Fixed
 
 - Version 2.21.1 keeps the morning digest aligned with Today after an overdue item is completed. The recovery stays on the map without increasing the planned goal.

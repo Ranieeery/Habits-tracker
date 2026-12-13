@@ -1,35 +1,61 @@
 {
-	"version": 1,
+	"version": 2,
 	"skills": {
+		"design-taste-frontend": {
+			"source": "Leonxlnx/taste-skill",
+			"commit": "f6b76575f949707b4e3c37cd86cb44b0b98643e8",
+			"sourceType": "github",
+			"skillPath": "skills/taste-skill/SKILL.md",
+			"computedHash": "b10eab0a9684cd09cf34c31ef04a3bf530a5f4404422f9c520d42372d670c7fc"
+		},
 		"expo-animation": {
 			"source": "expo/skills",
 			"sourceType": "github",
 			"skillPath": "plugins/expo/skills/expo-animation/SKILL.md",
-			"computedHash": "daf380553ca20b8c555f954e340b64dfa874d953a9e4e71891848562351e672f"
+			"computedHash": "7f8bb8fdcad59698886a3f206318222d6f50e4631133c5fa63364588f5721748",
+			"commit": "13ad8e05874195633b5c185f6947bb6400e228fc"
 		},
 		"expo-native-ui": {
-			"source": "expo/skills",
+			"source": "Ranieeery/Habits-tracker",
 			"sourceType": "github",
-			"skillPath": "plugins/expo/skills/expo-native-ui/SKILL.md",
-			"computedHash": "3e7374ba3679e4e57cbe6aa97c8bcc17c977b7c526b00e0e67b9e0ccd119ba68"
+			"skillPath": ".agents/skills/expo-native-ui/SKILL.md",
+			"computedHash": "cfea68e2bd6f898aa22c84807f93ba8e9da8f1e3f6e0a89c36f3e8dfb295bda1",
+			"commit": "ab4e9f67d7c056a8bc5f4d9994af0cabc93db8af"
 		},
 		"frontend-design": {
 			"source": "anthropics/claude-plugins-official",
 			"sourceType": "github",
 			"skillPath": "plugins/frontend-design/skills/frontend-design/SKILL.md",
-			"computedHash": "89496d5dd00f4810205f351759594fc2742bf8eea85a2f2b2d1de59f4bd91576"
+			"computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
+			"commit": "c976f697a0dd0ea98e9836908c6954f490674239"
+		},
+		"playwright-cli": {
+			"source": "microsoft/playwright-cli",
+			"commit": "b85c7a736bb473bf55b584e54a09ffa698d6d871",
+			"sourceType": "github",
+			"skillPath": "skills/playwright-cli/SKILL.md",
+			"computedHash": "07653b0a10112fcbf395c2226249876c8fa53dde17413d430a55b8705d30798e"
+		},
+		"revenue-centric-design": {
+			"source": "heliocosta-dev/revenue-centric-design",
+			"commit": "1942760c2242f609bf63ce2c97204f5a1791bd68",
+			"sourceType": "github",
+			"skillPath": "SKILL.md",
+			"computedHash": "38bc7c76b96b73c191ff7dadaf5ea1a3272153afa51715c0648e9c1a5757140b"
 		},
 		"vercel-react-native-skills": {
-			"source": "vercel-labs/agent-skills",
+			"source": "Ranieeery/Habits-tracker",
 			"sourceType": "github",
-			"skillPath": "skills/react-native-skills/SKILL.md",
-			"computedHash": "2e9088a7333666d8c2833b8ff58bd51b955501c42b4c7244f72b4cbf22dafcc4"
+			"skillPath": ".agents/skills/vercel-react-native-skills/SKILL.md",
+			"computedHash": "4c160f1f4e623b989cadb71f42a0813be574d172acf5e32a6411c87f3e28c05a",
+			"commit": "ab4e9f67d7c056a8bc5f4d9994af0cabc93db8af"
 		},
 		"web-design-guidelines": {
-			"source": "vercel-labs/agent-skills",
+			"source": "Ranieeery/Habits-tracker",
 			"sourceType": "github",
-			"skillPath": "skills/web-design-guidelines/SKILL.md",
-			"computedHash": "a6a44d5498f7e8f68289902f3dedfc6f38ae0cee1e96527c80724cf27f727c2a"
+			"skillPath": ".agents/skills/web-design-guidelines/SKILL.md",
+			"computedHash": "39f3576e2ada2f474980ad2e14068c8a1a85f4fd59642663c79ee57b4b6ab1d2",
+			"commit": "ab4e9f67d7c056a8bc5f4d9994af0cabc93db8af"
 		}
 	}
 }

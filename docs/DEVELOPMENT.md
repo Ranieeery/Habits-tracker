@@ -82,7 +82,7 @@ pnpm --filter api cpu-report <tail.json>   # CPU por rota a partir de `wrangler 
 pnpm --filter api exec wrangler deploy --dry-run --outdir <pasta>   # empacota sem publicar
 ```
 
-Rodar o cron uma vez sob o `wrangler dev` (`time` = o instante simulado, em ms):
+O aviso `Scheduled Workers are not automatically triggered during local development` é esperado. O Wrangler atende requisições locais, mas o cron de 15 minutos só dispara automaticamente no Worker publicado. Para executar uma vez em desenvolvimento, substitua `<ms>` pelo instante simulado em milissegundos. A execução pode processar lembretes da base local.
 
 ```bash
 curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"
@@ -122,6 +122,8 @@ Notas:
 - Pacotes com scripts de instalação permitidos ficam em `allowBuilds` no `pnpm-workspace.yaml`.
 
 ## Testes e qualidade
+
+Use `pnpm audit --prod` para as dependências de produção e `pnpm audit` para incluir as ferramentas. Os `overrides` em `pnpm-workspace.yaml` fixam versões corrigidas até que as dependências diretas as aceitem. O Expo Router 57 usa `query-string` 7 (CommonJS), que precisa do [patch de interoperabilidade](../patches/query-string@7.1.3.patch) para chamar o decodificador ESM. Ao atualizar o roteador, reavalie o patch, o override e o [teste de parâmetros de links](../apps/mobile/src/lib/router-query.test.ts) juntos. Confira também a exportação Android.
 
 | Pacote                   | Como roda                                                                                                                                           |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -177,18 +179,28 @@ Push no Android precisa de Firebase: um projeto com um app Android do mesmo pack
 
 As regras compartilhadas ficam em [AGENTS.md](../AGENTS.md). O [CLAUDE.md](../CLAUDE.md) da raiz importa esse arquivo. As orientações específicas de cada aplicativo continuam nas respectivas pastas.
 
-As instruções e os recursos das skills ficam em `.agents/skills/`. Cada entrada em `.claude/skills/` mantém os metadados de descoberta e aponta para o `SKILL.md` correspondente. Os caminhos relativos dentro da skill partem da pasta em `.agents/skills/`. A tabela lista as skills compartilhadas.
+Só `release-ops` é mantida no projeto. O Git ignora as demais pastas de `.agents/skills/`. O [skills-lock.json](../skills-lock.json) fixa as oito skills externas por commit e hash. Os apontamentos em `.claude/skills/` continuam versionados. Instale as skills antes de usá-los. Os caminhos relativos de cada skill partem da pasta correspondente em `.agents/skills/`.
 
-| Skill                        | Origem                                                 | Licença    | Uso                                               |
-| ---------------------------- | ------------------------------------------------------ | ---------- | ------------------------------------------------- |
-| `release-ops`                | própria                                                | do projeto | Decisões de CI/CD e operação                      |
-| `expo-animation`             | `expo/skills`                                          | MIT        | Animações e gestos no mobile                      |
-| `expo-native-ui`             | `expo/skills`                                          | MIT        | Telas com aparência nativa                        |
-| `vercel-react-native-skills` | `vercel-labs/agent-skills`                             | MIT        | Boas práticas de React Native                     |
-| `web-design-guidelines`      | `vercel-labs/agent-skills` (com `guidelines.md` local) | MIT        | Revisão de UI da web                              |
-| `frontend-design`            | `anthropics/claude-plugins-official`                   | Apache-2.0 | Direção visual                                    |
-| `playwright-cli`             | `@playwright/cli` 0.1.22 (Microsoft)                   | Apache-2.0 | Automação do navegador (checagens visuais da web) |
+Em um clone novo, na raiz, recupere as cópias revisadas do histórico sem alterar o índice nem a skill própria. O comando substitui as cópias locais das oito skills, portanto preserve eventuais edições antes de repeti-lo. Em clone raso, busque primeiro o commit com `git fetch origin ab4e9f67d7c056a8bc5f4d9994af0cabc93db8af`.
 
-Atualize o conteúdo em `.agents/skills/` e confira se os metadados e o link em `.claude/skills/` continuam válidos. Instalar diretamente em `.claude/skills/` pode sobrescrever os apontamentos.
+```bash
+git restore --source=ab4e9f67d7c056a8bc5f4d9994af0cabc93db8af --worktree -- .agents/skills ':(exclude).agents/skills/release-ops'
+```
+
+O lock aponta para esse commit em `expo-native-ui`, `vercel-react-native-skills` e `web-design-guidelines` para preservar o conteúdo local, inclusive o arquivo de diretrizes. A tabela identifica os fornecedores originais.
+
+| Skill                        | Origem                                                 | Licença     | Uso                                               |
+| ---------------------------- | ------------------------------------------------------ | ----------- | ------------------------------------------------- |
+| `release-ops`                | própria                                                | do projeto  | Decisões de CI/CD e operação                      |
+| `expo-animation`             | `expo/skills`                                          | MIT         | Animações e gestos no mobile                      |
+| `expo-native-ui`             | `expo/skills`                                          | MIT         | Telas com aparência nativa                        |
+| `vercel-react-native-skills` | `vercel-labs/agent-skills`                             | MIT         | Boas práticas de React Native                     |
+| `web-design-guidelines`      | `vercel-labs/agent-skills` (com `guidelines.md` local) | MIT         | Revisão de UI da web                              |
+| `frontend-design`            | `anthropics/claude-plugins-official`                   | Apache-2.0  | Direção visual                                    |
+| `design-taste-frontend`      | `Leonxlnx/taste-skill`                                 | Ver origem  | Design de páginas e interfaces                    |
+| `revenue-centric-design`     | `heliocosta-dev/revenue-centric-design`                | Ver LICENSE | Conversão e retenção                              |
+| `playwright-cli`             | `@playwright/cli` 0.1.22 (Microsoft)                   | Apache-2.0  | Automação do navegador (checagens visuais da web) |
+
+Ao atualizar uma skill, revise a origem, os scripts e a licença. Atualize o lock, o procedimento de instalação e os apontamentos afetados. Instalar diretamente em `.claude/skills/` pode sobrescrever os apontamentos.
 
 A saída do `playwright-cli` (capturas e estado de sessão) vai para `.playwright-cli/`, que é ignorado pelo git. As permissões do projeto para ele estão em `.claude/settings.json`.
