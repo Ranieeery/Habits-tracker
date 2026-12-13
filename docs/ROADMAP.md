@@ -1,92 +1,48 @@
 # Roadmap
 
-Projeto pessoal em uso, com desenvolvimento ocasional. Nada aqui tem prazo nem compromisso: são ideias e pendências registradas para não se perderem. O que já saiu está no [CHANGELOG](../CHANGELOG.md).
+As prioridades orientam o desenvolvimento ocasional do projeto, sem prazos definidos. O [changelog](../CHANGELOG.md) registra as entregas e a [arquitetura](ARCHITECTURE.md) descreve as regras em vigor.
 
-## Ciclo de vida de rotinas e tarefas
+## P0 · Publicação e verificações em produção
 
-Planejamento em seis frentes para web e Android. As [regras atuais](ARCHITECTURE.md#regras-dos-hábitos) continuam valendo até a entrega de cada mudança. Os números identificam as frentes. A preservação do histórico e os testes acompanham cada entrega.
+- [ ] Publicar a 2.21.2 pelo fluxo normal. Conferir a auditoria de dependências no PR, os [testes pós-deploy](DEPLOYMENT.md#checklist-pós-deploy) e a entrega da atualização Android.
+- [ ] Confirmar no Google Cloud Console se a chave do Firebase de `google-services.json` está restrita ao pacote Android e ao SHA-1 do certificado de assinatura. Ajustar se necessário.
+- [ ] Conferir a versão instalada em Ajustes e executar as [verificações manuais por versão](MANUAL-CHECKS.md). Priorizar reconexão com ações pendentes, virada do dia, término de rotinas e contagem de atrasados no resumo da manhã.
 
-### 1. Ciclo de vida
+## P1 · Redesign e modo claro
 
-Implementado na versão 2.17.0, ainda sem publicação. Consulte as [regras](ARCHITECTURE.md#ciclo-de-vida) e as [verificações em aparelho](MANUAL-CHECKS.md#2170-routine-lifecycle).
+Seguir a [auditoria de interface](AUDITORIA-UX.md) e o [guia de design](../DESIGN.md). Preservar o tema escuro, o roxo, a tipografia e o mapa como parte central da identidade. Validar cada etapa na web e no Android.
 
-- [x] Permitir rotinas sem término (padrão), com data final ou com duração. O primeiro e o último dia fazem parte do período. Uma rotina de sete dias iniciada em 10/12 termina em 16/12. Só há obrigação nos dias previstos pela recorrência.
-- [x] Validar que o término não antecede o início. Manter a data única e o prazo das tarefas sem criar uma segunda data final.
-- [x] Encerrar, prorrogar e retomar rotinas. Ao retomar, preservar o intervalo sem atividade. Depois do último dia, não gerar novas ocorrências ou lembretes da rotina.
-- [x] Cancelar e reabrir uma tarefa ou fazê-la novamente. Reabrir recupera a mesma pendência. Fazer novamente cria outra ocorrência vinculada ao histórico anterior.
-- [x] Pausar uma rotina temporariamente e oferecer modo férias para várias rotinas, com retomada na data escolhida e sem faltas durante a pausa.
+1. **Temas e acessibilidade.** Definir tokens compartilhados para os modos claro e escuro. Corrigir contraste de controles vazios, texto no hover, foco e uso do verde. Validar a escala do mapa nos dois fundos antes de aplicar os temas às demais telas.
+2. **Hoje e pendências.** Mostrar a primeira ação sem rolagem em telas estreitas. Oferecer ordem personalizada ou pendentes primeiro, preservando a ordem manual dentro dos grupos. Permitir recolher concluídos e dar retorno antes de mover a linha. Avaliar agrupamento por período do dia quando houver horário por hábito.
+3. **Desktop.** Dar mais largura ao painel do dia, alinhar indicadores ao mapa e testar uma faixa semanal e Próximos abaixo da grade. Manter os prazos acionáveis e as recuperações separadas da meta.
+4. **Criação e edição.** Simplificar os caminhos de Rotina e Tarefa, recolher opções avançadas e manter visíveis a prévia, os erros e a ação de salvar. Preservar o reaproveitamento de tarefas anteriores.
+5. **Mapa.** Distinguir dias sem obrigação, zero conclusões, pausas confirmadas e dias perfeitos. Preservar a regra de 80% da sequência. Manter a data visível ao redimensionar e ao voltar para hoje. Avaliar brilho reduzido, mês, trimestre e resumo do período.
+6. **Demais telas e acabamento.** Revisar Hábitos, Histórico, Insights e Ajustes nos dois temas. Validar teclado, TalkBack, fonte ampliada e movimento reduzido. Ampliar o suporte a Markdown nas descrições com listas numeradas e aninhadas, citações, código, títulos e itálico com sublinhados.
 
-### 2. Histórico e organização
+## P2 · Insights
 
-Implementado na versão 2.18.0, ainda sem publicação. Consulte as [regras](ARCHITECTURE.md#histórico-e-organização) e as [verificações em aparelho](MANUAL-CHECKS.md#2180-histórico-e-organização).
+- [ ] Criar uma página por hábito com gráficos de evolução e detalhes das ocorrências.
+- [ ] Oferecer uma revisão semanal que permita comparar o planejado, o concluído e as recuperações.
+- [ ] Comparar períodos equivalentes de anos diferentes, respeitando o filtro do mapa.
 
-- [x] Substituir Passados e Arquivados por uma única aba **Histórico** ao lado de **Ativos**. Incluir busca por nome e filtros por tipo e situação.
-- [x] Mostrar a situação de cada item. Em Ativos ficam os programados, em andamento, pausados e atrasados que ainda permitem ação. No Histórico ficam tarefas concluídas, canceladas ou expiradas, rotinas encerradas e itens arquivados anteriormente.
-- [x] Agrupar registros já vinculados, permitir consultar cada ocorrência e reaproveitar atividades anteriores. Nomes iguais por si só não autorizam uma união.
-- [x] Compartilhar a classificação em `packages/core`. Com os mesmos dados, dia e fuso, Hoje e o gerenciamento devem concordar sobre quais pendências ainda podem ser resolvidas.
+## P3 · Acesso rápido e portabilidade
 
-### 3. Preservação do histórico
+- [ ] Reordenar hábitos por arraste no Android, preservando as setas como alternativa acessível.
+- [ ] Criar widgets Android para consultar as pendências de hoje.
+- [ ] Exportar dados em CSV e JSON.
 
-Implementado na versão 2.19.0, ainda sem publicação. Consulte as [regras](ARCHITECTURE.md#versões-da-repetição) e as [verificações em aparelho](MANUAL-CHECKS.md#2190-versões-da-repetição).
+## P4 · Metas flexíveis
 
-- [x] Versionar a recorrência. Por padrão, aplicar edições a partir de hoje. Oferecer correção retroativa explícita com prévia do impacto.
-- [x] Preservar conclusões, intervalos de pausa e agendas anteriores ao encerrar ou retomar. Validar que uma mudança futura mantém o mapa, as sequências e os Insights dos dias anteriores.
+- [ ] Permitir hábitos quantitativos com unidade, meta e registro de progresso parcial.
+- [ ] Permitir metas semanais sem exigir dias fixos. Definir como pausas, dispensas e semanas incompletas afetam a taxa, as sequências e o mapa.
 
-### 4. Exceções e adiamentos
+## P5 · Notificações e uso offline
 
-Implementado na versão 2.20.0, ainda sem publicação. Consulte as [regras](ARCHITECTURE.md#exceções-por-ocorrência) e as [verificações em aparelho](MANUAL-CHECKS.md#2200-exceções-e-adiamentos).
+- [ ] Reduzir lembretes de ocorrências já concluídas offline e evitar que hábitos recém-criados fiquem de fora do resumo da manhã. Verificar o que o aparelho consegue reconciliar antes da sincronização com a API.
+- [ ] Permitir concluir hábitos pela notificação no Android. Decidir entre uma ação coletiva e ações por hábito. Testar com o app fechado e sem rede antes de definir se será necessária uma tarefa em segundo plano ou um novo build. Manter o toque padrão para clientes antigos.
 
-- [x] Dispensar uma ocorrência sem penalizar a taxa ou registrar uma falta com justificativa opcional. A falta permanece na contagem.
-- [x] Ampliar os tipos de recorrência que aceitam adiamento. Permitir desfazer dispensa, falta e adiamento, restaurando a contagem.
+## Monitoramento e atualizações condicionais
 
-### 5. Atrasados
-
-Implementado na versão 2.21.0, ainda sem publicação. Consulte as [regras](ARCHITECTURE.md#atrasados) e as [verificações em aparelho](MANUAL-CHECKS.md#2210-atrasados).
-
-- [x] Permitir concluir, adiar ou dispensar diretamente em Ativos as pendências acionáveis identificadas na etapa 2.
-- [x] Separar o progresso previsto para hoje das pendências recuperadas. Resolver um atraso deve mostrar o ganho separadamente, sem aumentar a meta prevista.
-- [x] Definir o destino de atrasos ainda abertos no fim da rotina e de adiamentos para além do término. Validar também o encontro com uma pausa ou com a próxima ocorrência.
-
-### 6. Integração e confiabilidade
-
-Validado localmente na versão 2.21.1, ainda sem publicação. O [ensaio de restauração](DEPLOYMENT.md#ensaio-local-do-ciclo-de-vida) usou dados fictícios. As [verificações em aparelho](MANUAL-CHECKS.md#2211-integração-e-confiabilidade) continuam pendentes.
-
-- [x] Preservar dados existentes e aceitar clientes antigos e alterações offline pendentes. A ausência de término mantém a recorrência atual. Uma edição de cliente antigo deve preservar um término já salvo.
-- [x] Sincronizar as mudanças entre SQLite, API e web. Testar reconexão, reenvio de operações e edições concorrentes sem duplicar ou perder registros.
-- [x] Atualizar resumos, notificações, prévias, mapa e Insights. Cobrir em testes de regressão o último dia, o dia seguinte, viradas de mês e ano, fusos, pausas, retomadas e conclusões anteriores.
-- [x] Antes de publicar mudanças de armazenamento, validar migrações aditivas e restauração em ambiente isolado conforme o [procedimento de implantação](DEPLOYMENT.md).
-
-## Entregas independentes e outras ideias
-
-Sem ordem nem versão definida; a versão só é escolhida quando algo for feito.
-
-- Reordenar por arrastar no Android, oferecer widgets e permitir exportar dados em CSV e JSON.
-- Adicionar hábitos quantitativos e metas semanais flexíveis.
-- Revisar a interface geral e evoluir Insights com páginas individuais, gráficos e revisão semanal.
-
-- **Marcar hábitos pela notificação:** ações na notificação do mobile (categorias do `expo-notifications`), com um `categoryId` aditivo e os ids dos hábitos pendentes no payload do Expo. Perguntas em aberto: "Marcar todos" ou uma notificação por hábito? Ações em segundo plano precisam de um build novo ou de uma tarefa headless?
-- **CPU da API no plano Free (10 ms):** criar o Better Auth uma vez por isolate em vez de por requisição (hoje `createAuth` é chamado em `apps/api/src/http/context.ts`), medir de novo com `wrangler tail habits-api --format json` e `pnpm --filter api cpu-report` ([procedimento](DEPLOYMENT.md#medir-o-tempo-de-login-cpu)). Se não bastar, migrar para o Workers Paid e subir o scrypt para o padrão ([D5](DECISIONS.md#d5-better-auth-dono-único-e-hash-de-senha-leve)).
-- **NativeWind 5:** migrar quando sair do RC ([D9](DECISIONS.md#d9-nativewind-4-com-tailwind-3)).
-- **TypeScript 7:** só quando o typescript-eslint suportar ([D8](DECISIONS.md#d8-versões-fixadas-de-ferramentas)).
-- **Hermes e `Intl`:** confirmar no aparelho que `Intl.DateTimeFormat` com `timeZone` e `formatToParts` funciona no Hermes (usado por `localDateAt` no core); se faltar, criar um fallback no core.
-
-## Pendências de operação
-
-Valem mesmo sem desenvolvimento novo: parte do que já foi feito ainda não está em produção. Comandos em [DEPLOYMENT.md](DEPLOYMENT.md).
-
-- Publicar as versões ainda não implantadas, na ordem do CHANGELOG. A 2.12.0 (`0007`) e a 2.16.0 (`0008`) têm migration: backup e `db:migrate:remote` antes da API. Atualizar o celular antes de criar a primeira tarefa com prazo (2.13.0) e antes de adiar (2.16.0).
-- Builds de produção: a 2.9.0 mudou o fingerprint (ícones nativos) e precisa de um build novo (`gh workflow run mobile-build -f profile=production`); as versões seguintes vão por OTA para esse build. A 2.16.3 muda o fingerprint de novo (patches nativos do Expo SDK 57): outro build de produção, e o OTA da 2.16.3 só chega a ele.
-- Dependabot para npm (2.16.3): ativar os security updates (`gh api -X PUT repos/$REPO/automated-security-fixes`, ou Settings → Code security → Dependabot security updates) e conferir os itens de [MANUAL-CHECKS.md](MANUAL-CHECKS.md#2163-dependency-updates-and-dependabot) depois do push.
-- Configuração inicial do CI/CD, se ainda faltar: ambientes e segredos do GitHub, tokens da Cloudflare, bucket R2, variável do EAS e o [checklist pós-deploy](DEPLOYMENT.md#checklist-pós-deploy).
-- Medir a CPU de login em produção de novo depois de mudanças na autenticação.
-- Restringir a chave de API do Firebase (`google-services.json`) no Google Cloud Console ao package Android e ao SHA-1 do app.
-
-Verificações manuais pendentes, por versão: [MANUAL-CHECKS.md](MANUAL-CHECKS.md).
-
-## Limitações conhecidas
-
-- Uma conclusão offline ainda não sincronizada pode gerar um lembrete desnecessário.
-- Um hábito criado offline e ainda não sincronizado não entra no resumo da manhã.
-- Parser de descrição sem listas numeradas e aninhadas, citações, código, títulos e `_itálico_`.
-- No mobile, reordenar hábitos é por setas (arrastar fica para depois); a folha "Editar este dia" (`edit-day-sheet.tsx`) ainda desliza com "remover animações".
-- Tema claro fora do escopo até ser pedido.
+- **CPU da API.** [Medir novamente](DEPLOYMENT.md#medir-o-tempo-de-login-cpu) após mudanças na autenticação, aumento de uso, lentidão recorrente ou erros `exceededCpu`. Se houver pressão persistente sobre o limite, avaliar o reaproveitamento do Better Auth por isolate com isolamento entre requisições. Antes de mudar de plano, revisar a [decisão sobre autenticação](DECISIONS.md#d5-better-auth-dono-único-e-hash-de-senha-leve).
+- **NativeWind 5.** Avaliar a migração após a versão estável, conforme a [D9](DECISIONS.md#d9-nativewind-4-com-tailwind-3).
+- **TypeScript 7.** Aguardar o suporte do typescript-eslint, conforme a [D8](DECISIONS.md#d8-versões-fixadas-de-ferramentas).

@@ -99,7 +99,7 @@ Testes com Vitest em todos os pacotes: regras de domínio no `core`, a API dentr
 - [Decisões](docs/DECISIONS.md): o que foi escolhido e por quê.
 - [Desenvolvimento](docs/DEVELOPMENT.md): setup, comandos, testes, convenções e versionamento.
 - [Deploy e operação](docs/DEPLOYMENT.md): como publicar a sua instância, rollback, backups e segredos.
-- [Roadmap de rotinas e tarefas](docs/ROADMAP.md#ciclo-de-vida-de-rotinas-e-tarefas) com o andamento das seis etapas.
+- [Roadmap](docs/ROADMAP.md) com as próximas prioridades, verificações em produção e atualizações condicionais.
 - [Verificações manuais](docs/MANUAL-CHECKS.md).
 - [Design](DESIGN.md): identidade visual e componentes.
 - [Changelog](CHANGELOG.md): histórico de versões. A 2.0.0 foi uma reescrita completa do app 1.x (no histórico do git, tag `legacy-1.x`).

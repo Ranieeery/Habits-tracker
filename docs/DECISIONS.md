@@ -76,7 +76,8 @@ Registro curto das decisões do dono e das escolhas técnicas, com o motivo e o 
 ### D10. Tokens em hex e um só conjunto de cores
 
 - **Decisão:** valores canônicos em hex em `packages/design-tokens`, gerando o tema do Tailwind v4 e o preset do Tailwind v3, idênticos (`presets-parity.test.ts`). No heatmap, mais feito = mais claro. Desde 2.6.0 só existe o conjunto `night` (a paleta antiga e seus nomes foram removidos); os nomes `night-*` ficam (renomear tocaria quase todo arquivo sem ganho para quem usa).
-- **Consequência:** só tokens no código dos apps (testes de guarda nos dois); contraste AA verificado em `contrast.test.ts`. Tema claro fora do escopo até ser pedido.
+- **Consequência:** só tokens no código dos apps (testes de guarda nos dois); contraste AA verificado em `contrast.test.ts`.
+- **Evolução planejada.** O [redesign](ROADMAP.md#p1--redesign-e-modo-claro) inclui modo claro na web e no Android. Até a implementação, `night` continua sendo o único conjunto disponível. A nova paleta deve preservar a paridade entre plataformas e ter testes de contraste próprios.
 
 ### D11. CI/CD e operação
 
