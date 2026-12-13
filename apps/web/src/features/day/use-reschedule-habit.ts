@@ -29,6 +29,7 @@ const UNDO_MS = 6000;
 
 /** The occurrence a row shows: its nominal and effective dates and count. */
 export interface OccurrenceTarget {
+	exceptionDate?: CalendarDate | null;
 	original: CalendarDate;
 	effective: CalendarDate;
 	count: number;
@@ -191,5 +192,10 @@ export function useRescheduleHabit() {
 			}),
 		[mutateAsync, now, newId]
 	);
-	return { reschedule, pending: create.isPending };
+	return {
+		reschedule,
+		pending: create.isPending,
+		undo: undo.mutate,
+		undoPending: undo.isPending,
+	};
 }

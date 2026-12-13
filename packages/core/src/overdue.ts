@@ -1,3 +1,5 @@
+import { exceptionAt } from "./exception.ts";
+import { deadlinePeriodKey, scheduleAt } from "./schedule-history.ts";
 // Overdue fixed-day habits (2.8.0). A habit on days of the month, a single
 // date or yearly that was not completed on its day shows as overdue on
 // today's list for up to OVERDUE_DAYS, until it is completed (with today's
@@ -31,12 +33,18 @@ import {
 	type ScheduleOptions,
 	type TimeZoneOptions,
 } from "./schedule.ts";
-import { hasMoves, moveTo, nextNominalAfter } from "./reschedule-index.ts";
+import {
+	hasMoves,
+	moveFrom,
+	moveTo,
+	nextNominalAfter,
+} from "./reschedule-index.ts";
 import { formatDayMonth } from "./schedule-text.ts";
 import { compareHabitOrder } from "./sort-key.ts";
 import { mergedSourceIds } from "./organization.ts";
 import { deadlineOn, firstCompletions } from "./deadline.ts";
 import { dayView } from "./views.ts";
+import { outsidePeriod } from "./lifecycle.ts";
 
 /** Days after a missed occurrence during which it shows as overdue. */
 export const OVERDUE_DAYS = 15;
@@ -121,7 +129,11 @@ export function overdueOccurrence(
 	options: OverdueOptions
 ): OverdueOccurrence | null {
 	if (habit.deleted_at !== null || habit.archived_at !== null) return null;
-	const schedule = habit.schedule;
+	if (outsidePeriod(habit, today) || exceptionAt(habit, today)) return null;
+	const schedule = scheduleAt(habit, today);
+	const boundaryFrom = habit.schedule_history
+		?.filter((row) => row.before <= today)
+		.at(-1)?.before;
 	if (!isSupportedSchedule(schedule)) return null;
 	const from = options.recurringOverdueFrom;
 	const weekly = schedule.type === "weekdays" && schedule.days.length < 7;
@@ -134,8 +146,15 @@ export function overdueOccurrence(
 		const { year } = parseCalendarDate(today);
 		const on = (y: number) => annualDate(y, schedule.month, schedule.day);
 		const previous = on(year) < today ? year : year - 1;
-		const candidate = on(previous);
-		if (candidate >= from && isHabitPossibleOn(habit, candidate, options)) {
+		const original = on(previous);
+		const candidate =
+			moveFrom(habit, original, options.reschedules)?.effective ?? original;
+		if (
+			candidate < today &&
+			(!boundaryFrom || candidate >= boundaryFrom) &&
+			candidate >= from &&
+			isHabitPossibleOn(habit, candidate, options)
+		) {
 			since = candidate;
 			nextAnnual = on(previous + 1);
 		}
@@ -147,6 +166,8 @@ export function overdueOccurrence(
 			: OVERDUE_DAYS;
 	for (let back = 1; since === null && back <= limit; back++) {
 		const date = addDays(today, -back);
+		if (boundaryFrom && date < boundaryFrom) break;
+		if (exceptionAt(habit, date)) return null;
 		if (from && date < from && (weekly || back > OVERDUE_DAYS)) break;
 		if (isHabitPossibleOn(habit, date, options)) {
 			since = date;
@@ -156,14 +177,29 @@ export function overdueOccurrence(
 	if (since === null || createdAfter(habit.created_at, since, options)) {
 		return null;
 	}
+	// Resuming never brings back an old debt from before the break.
+	const missed = since;
+	if (
+		habit.lifecycle?.pauses.some(
+			(p) => p.start_date > missed && p.resume_date <= today
+		)
+	)
+		return null;
 	// A deadline task (2.13.0) is fulfilled by any completion before today,
 	// also one before its due date (done in time: it never failed).
-	if (
-		isSupportedSchedule(habit.schedule) &&
-		habit.schedule.type === "deadline"
-	) {
-		for (const date of completedDates) if (date < today) return null;
-		return { since, completedToday: completedDates.has(today) };
+	if (schedule.type === "deadline") {
+		for (const date of completedDates)
+			if (
+				date < today &&
+				deadlinePeriodKey(habit, date) === deadlinePeriodKey(habit, today)
+			)
+				return null;
+		const moved = moveTo(habit, since, options.reschedules);
+		return {
+			since,
+			completedToday: completedDates.has(today),
+			...(moved && { rescheduledFrom: moved.original }),
+		};
 	}
 
 	// 2.16.0: only habits with postponements take this path, so the others
@@ -292,13 +328,16 @@ export function todayView(
 			}),
 		})),
 		// 2.13.0: open deadline tasks ("Com prazo"), by due date.
-		deadline: deadlineOn(habits, firstCompletions(completions), today).map(
-			(item) => ({
-				habit: item.habit,
-				due_date: item.dueDate,
-				completed_today: item.completedToday,
-			})
-		),
+		deadline: deadlineOn(
+			habits,
+			firstCompletions(completions, habits),
+			today,
+			options.reschedules
+		).map((item) => ({
+			habit: item.habit,
+			due_date: item.dueDate,
+			completed_today: item.completedToday,
+		})),
 	};
 }
 
@@ -319,7 +358,7 @@ export function pendingTodayCount(
 		? habits.filter((habit) => !hidden.has(habit.id))
 		: habits;
 	const { possible, completed } = summarizeDay(
-		activeHabits,
+		activeHabits.filter((h) => !exceptionAt(h, today)),
 		completions,
 		today,
 		options
@@ -370,17 +409,30 @@ export interface MovedOutItem {
 	toDate: CalendarDate;
 }
 
+/** The map records work on the day it happened, including recovered items. */
+export function heatmapProgress({
+	progress,
+	recovered = 0,
+}: DayItems): DayProgress {
+	return {
+		possible: progress.possible + recovered,
+		completed: progress.completed + recovered,
+	};
+}
+export function recoveredText(count: number): string {
+	return count === 1
+		? "1 pendência recuperada"
+		: `${count} pendências recuperadas`;
+}
 export interface DayItems {
+	recovered?: number;
+	exceptions?: Habit[];
 	/**
 	 * Overdue habits first, then the day's habits, then the open deadline
 	 * tasks ("Com prazo", by due date), each habit once.
 	 */
 	items: DayItem[];
-	/**
-	 * The day's habits plus the overdue ones completed today: a pending
-	 * overdue habit is not counted (its failure stays on the missed day), the
-	 * same counting as `summarizeDay`.
-	 */
+	/** Today’s planned progress, independent of overdue recoveries. */
 	progress: DayProgress;
 	/**
 	 * 2.16.0: occurrences postponed away from this day (not in `items`);
@@ -440,21 +492,28 @@ export function dayItems(day: DayResponse): DayItems {
 			completedOn: null,
 		})),
 	];
-	// Pending overdue habits and deadline tasks not yet due do not count (the
-	// same counting as `summarizeDay`): done ones and tasks due today do.
+	const recovered = items.filter(
+		(item) => item.overdueSince !== null && item.done
+	).length;
 	const counted = items.filter((item) =>
 		item.overdueSince !== null
-			? item.done
+			? false
 			: item.dueDate !== null
 				? item.done || item.dueDate === day.date
 				: true
 	);
 	return {
 		items,
+		...(recovered > 0 && { recovered }),
 		progress: {
-			possible: counted.length,
+			possible:
+				counted.length +
+				(day.exceptions?.filter(
+					(h) => exceptionAt(h, day.date)?.kind === "missed"
+				).length ?? 0),
 			completed: counted.filter((item) => item.done).length,
 		},
+		...(day.exceptions?.length && { exceptions: day.exceptions }),
 		...(day.moved_out !== undefined &&
 			day.moved_out.length > 0 && {
 				movedOut: day.moved_out.map((item) => ({

@@ -1,3 +1,4 @@
+import { scheduleAt } from "./schedule-history.ts";
 // The postponed occurrences of fixed-day habits (2.16.0) in the shape the
 // schedule rules read them: built once per view from the live
 // `habit_reschedules` rows and the completions, and passed to every function
@@ -7,6 +8,7 @@ import {
 	type CalendarDate,
 	type Completion,
 	type HabitReschedule,
+	type ScheduleHistory,
 	isSupportedSchedule,
 	type StoredSchedule,
 } from "@habits/contracts";
@@ -121,28 +123,38 @@ export function rescheduleIndex(
 	return { byHabit };
 }
 
-/** Schedules whose occurrences can be postponed: single date, days of the month. */
+/** Daily schedules have no free date before the next occurrence. */
 export function isReschedulableSchedule(schedule: StoredSchedule): boolean {
 	return (
 		isSupportedSchedule(schedule) &&
-		(schedule.type === "once" || schedule.type === "monthly_days")
+		schedule.type !== "deadline" &&
+		(schedule.type !== "weekdays" || schedule.days.length < 7) &&
+		(schedule.type !== "interval" || schedule.every > 1)
 	);
 }
 
-/** Every `monthly_days` schedule occurs at least once in any 31 days. */
-const NEXT_NOMINAL_LOOKAHEAD = 62;
+/** Includes leap years and the longest supported interval. */
+const NEXT_NOMINAL_LOOKAHEAD = 366;
 
-/**
- * The first nominal occurrence after `date` (schedule and start only, no
- * postponements), within two months; null for a single date or when there is
- * none (an unsupported schedule).
- */
 export function nextNominalAfter(
 	habit: { schedule: StoredSchedule; start_date: CalendarDate },
 	date: CalendarDate
 ): CalendarDate | null {
 	if (!isSupportedSchedule(habit.schedule)) return null;
-	if (habit.schedule.type === "once") return null;
+	if (habit.schedule.type === "once" || habit.schedule.type === "deadline")
+		return null;
+	if (
+		habit.schedule.type === "interval" &&
+		matchesSchedule(habit.schedule, date)
+	)
+		return addDays(date, habit.schedule.every);
+	if (
+		habit.schedule.type === "yearly" &&
+		matchesSchedule(habit.schedule, date)
+	) {
+		const next = addDays(date, 365);
+		return matchesSchedule(habit.schedule, next) ? next : addDays(next, 1);
+	}
 	for (let offset = 1; offset <= NEXT_NOMINAL_LOOKAHEAD; offset++) {
 		const candidate = addDays(date, offset);
 		if (
@@ -161,10 +173,8 @@ const validity = new WeakMap<object, Map<string, boolean>>();
 
 /**
  * Whether a postponement applies to the habit as it is now. It is an orphan
- * (ignored everywhere, never deleted) when the habit is no longer a single
- * date or days of the month, when its nominal date stopped being an
- * occurrence (the schedule or the single date was edited), or, for days of
- * the month, when its effective date reaches the next nominal occurrence.
+ * (ignored everywhere, never deleted) when the schedule disallows moves, the original date no longer
+ * matches, or the effective date reaches the next nominal occurrence.
  */
 export function isMoveValid(
 	habit: { schedule: StoredSchedule; start_date: CalendarDate },
@@ -176,7 +186,7 @@ export function isMoveValid(
 	const cached = cache?.get(key);
 	if (cached !== undefined) return cached;
 	let valid =
-		isReschedulableSchedule(schedule) &&
+		(isReschedulableSchedule(schedule) || schedule.type === "deadline") &&
 		move.original >= habit.start_date &&
 		matchesSchedule(schedule, move.original);
 	if (valid) {
@@ -196,13 +206,20 @@ export function moveFrom(
 	habit: {
 		id: string;
 		schedule: StoredSchedule;
+		schedule_history?: ScheduleHistory;
 		start_date: CalendarDate;
 	},
 	date: CalendarDate,
 	index: RescheduleIndex
 ): OccurrenceMove | null {
 	const move = index.byHabit.get(habit.id)?.byOriginal.get(date);
-	return move && isMoveValid(habit, move) ? move : null;
+	return move &&
+		isMoveValid(
+			{ schedule: scheduleAt(habit, date), start_date: habit.start_date },
+			move
+		)
+		? move
+		: null;
 }
 
 /** The habit's valid postponed occurrence that lives on `date`. */
@@ -210,13 +227,20 @@ export function moveTo(
 	habit: {
 		id: string;
 		schedule: StoredSchedule;
+		schedule_history?: ScheduleHistory;
 		start_date: CalendarDate;
 	},
 	date: CalendarDate,
 	index: RescheduleIndex
 ): OccurrenceMove | null {
 	const move = index.byHabit.get(habit.id)?.byEffective.get(date);
-	return move && isMoveValid(habit, move) ? move : null;
+	return move &&
+		isMoveValid(
+			{ schedule: scheduleAt(habit, date), start_date: habit.start_date },
+			move
+		)
+		? move
+		: null;
 }
 
 /** Whether the habit has any postponement row in the index (valid or not). */
@@ -229,6 +253,7 @@ export function movesOf(
 	habit: {
 		id: string;
 		schedule: StoredSchedule;
+		schedule_history?: ScheduleHistory;
 		start_date: CalendarDate;
 	},
 	index: RescheduleIndex
@@ -236,6 +261,12 @@ export function movesOf(
 	const moves = index.byHabit.get(habit.id);
 	if (!moves) return [];
 	return [...moves.byOriginal.values()].filter((move) =>
-		isMoveValid(habit, move)
+		isMoveValid(
+			{
+				schedule: scheduleAt(habit, move.effective),
+				start_date: habit.start_date,
+			},
+			move
+		)
 	);
 }

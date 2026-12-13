@@ -7,6 +7,7 @@ import tseslint from "typescript-eslint";
 export default defineConfig(
 	{
 		ignores: [
+			".agents/**",
 			"**/node_modules/**",
 			"**/dist/**",
 			"**/.expo/**",

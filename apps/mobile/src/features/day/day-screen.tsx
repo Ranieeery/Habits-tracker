@@ -9,6 +9,7 @@ import {
 	type DayItem,
 	type DayItems,
 	extrasOnlyText,
+	recoveredText,
 	firstDayOfYear,
 	getDayEditState,
 	heatmapYearRange,
@@ -74,6 +75,7 @@ import { useToastAnchor } from "@/ui/toast.tsx";
 import { useReducedMotion } from "@/ui/use-reduced-motion.ts";
 import { useDayItemsRenderer } from "./day-items-list.tsx";
 import { EditDayFooter } from "./edit-day-sheet.tsx";
+import { ExceptionNotes } from "./exception-notes.tsx";
 import { MovedOutNotes } from "./moved-out-notes.tsx";
 import { NewHabitSheet } from "./new-habit-sheet.tsx";
 import { PreviewList } from "./preview-list.tsx";
@@ -190,7 +192,8 @@ export function DayView({
 	const unlocked = unlockedFor === date;
 	const isToday = editState === "today";
 	const editable = isDayEditable(editState, unlocked);
-	const hasHabits = (view?.items.length ?? 0) > 0;
+	const exceptions = view?.exceptions ?? [];
+	const hasHabits = (view?.items.length ?? 0) > 0 || exceptions.length > 0;
 	const confirmedEmpty =
 		!allHabits.isPending &&
 		!allHabits.isError &&
@@ -347,7 +350,7 @@ export function DayView({
 					)
 				) : planned !== null ? (
 					<PreviewContent items={planned} date={date} today={today} />
-				) : view === null ? null : view.items.length === 0 && isToday ? (
+				) : view === null ? null : !hasHabits && isToday ? (
 					<TodayEmptyState
 						confirmedEmpty={confirmedEmpty}
 						habitsLoading={allHabits.isPending && allHabits.data === undefined}
@@ -356,7 +359,7 @@ export function DayView({
 						}
 						onRetryHabits={() => void allHabits.refetch()}
 					/>
-				) : view.items.length === 0 ? (
+				) : !hasHabits ? (
 					<EmptyState
 						title="Nenhum hábito para este dia"
 						description="Hábitos aparecem nos dias em que se repetem."
@@ -383,8 +386,11 @@ export function DayView({
 	const showMovedOut =
 		(isToday || preview) && (view?.movedOut?.length ?? 0) > 0;
 	const listFooter =
-		showMovedOut || isToday ? (
+		showMovedOut || isToday || exceptions.length > 0 ? (
 			<View className="gap-6 pt-6">
+				{exceptions.length > 0 ? (
+					<ExceptionNotes habits={exceptions} date={date} editable={editable} />
+				) : null}
 				{isToday || preview ? (
 					<MovedOutNotes items={view?.movedOut} today={today} />
 				) : null}
@@ -567,7 +573,9 @@ function DaySummaryHeader({
 			{possible === 0 ? (
 				// Only overdue habits or deadline tasks not due: no "0 de 0" bar.
 				<Text className="text-sm text-night-muted">
-					{extrasOnlyText(view.items)}
+					{view.items.length === 0
+						? "Nenhuma ocorrência para concluir."
+						: extrasOnlyText(view.items)}
 				</Text>
 			) : (
 				<View className="gap-2">
@@ -580,6 +588,14 @@ function DaySummaryHeader({
 				</View>
 			)}
 
+			{view.recovered ? (
+				<Text
+					accessibilityLiveRegion="polite"
+					className="text-sm font-semibold text-night-accent-text"
+				>
+					{recoveredText(view.recovered)}
+				</Text>
+			) : null}
 			{editState === "past_editable" && unlocked ? (
 				<View
 					accessibilityLiveRegion="polite"

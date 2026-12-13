@@ -81,9 +81,9 @@ describe("desktop historical integrity", () => {
 			dayItems(todayView([h], cs, date, options));
 		expect(view(today).items[0]?.overdueSince).toBe("2026-12-01");
 		expect(view(today).progress.possible).toBe(0);
-		expect(view(today, [done(h.id, today)]).progress).toEqual({
-			possible: 1,
-			completed: 1,
+		expect(view(today, [done(h.id, today)])).toMatchObject({
+			progress: { possible: 0, completed: 0 },
+			recovered: 1,
 		});
 		expect(view(today, [done(h.id, "2026-12-02")]).items).toEqual([]);
 		expect(view("2026-12-05").items.map((i) => i.overdueSince)).toEqual([null]);
@@ -476,7 +476,7 @@ describe("dayItems", () => {
 		expect(progress).toEqual({ possible: 2, completed: 1 });
 	});
 
-	it("counts an overdue habit once it is completed, without listing it twice", () => {
+	it("reports a recovery separately without changing the planned target", () => {
 		// The server lists a habit completed today among the possible ones.
 		const { items, progress } = dayItems(
 			day(["a", "conta"], [a, b, monthly15])
@@ -488,7 +488,8 @@ describe("dayItems", () => {
 			dueDate: null,
 			completedOn: null,
 		});
-		expect(progress).toEqual({ possible: 3, completed: 2 });
+		expect(progress).toEqual({ possible: 2, completed: 1 });
+		expect(dayItems(day(["a", "conta"])).recovered).toBe(1);
 		// The optimistic cache only changed the completed ids: same result.
 		expect(dayItems(day(["a", "conta"])).progress).toEqual(progress);
 	});

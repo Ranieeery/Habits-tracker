@@ -25,6 +25,7 @@ export interface HabitRowProps {
 	date: CalendarDate;
 	today: CalendarDate;
 	checked: boolean;
+	exceptionDate?: CalendarDate | null;
 	disabled: boolean;
 	divider: boolean;
 	overdueSince: CalendarDate | null;
@@ -64,6 +65,7 @@ export const HabitRow = memo(function HabitRow({
 	date,
 	today,
 	checked,
+	exceptionDate,
 	disabled,
 	divider,
 	overdueSince,
@@ -121,8 +123,9 @@ export const HabitRow = memo(function HabitRow({
 
 	const rescheduleContext = useMemo<RescheduleContext>(
 		() => ({
+			exceptionDate,
 			availability: rescheduleAvailability(habit, {
-				date,
+				date: overdueSince ?? date,
 				today,
 				overdue: overdueSince !== null,
 				done: checked,
@@ -130,13 +133,14 @@ export const HabitRow = memo(function HabitRow({
 				count: rescheduleCount,
 			}),
 			occurrence: {
-				original: rescheduledFrom ?? date,
-				effective: date,
+				original: rescheduledFrom ?? overdueSince ?? date,
+				effective: overdueSince ?? date,
 				count: rescheduleCount,
 			},
 		}),
 		[
 			habit,
+			exceptionDate,
 			date,
 			today,
 			overdueSince,
@@ -177,7 +181,8 @@ export const HabitRow = memo(function HabitRow({
 						due?.spoken,
 						moved?.spoken,
 						doneOn?.spoken,
-						archived && "arquivado",
+						archived &&
+							(habit.lifecycle?.cancelled ? "cancelada" : "arquivado"),
 						mergedHistory && "histórico unificado, desfaça a união para editar",
 						syncState === "pending" && "pendente de sincronização",
 						syncState === "failed" && "falha ao sincronizar",
@@ -288,7 +293,7 @@ export const HabitRow = memo(function HabitRow({
 									color={nightColors.muted}
 								/>
 								<Text className="text-xs font-medium text-night-muted">
-									{ARCHIVED_BADGE}
+									{habit.lifecycle?.cancelled ? "Cancelada" : ARCHIVED_BADGE}
 								</Text>
 							</View>
 						) : null}

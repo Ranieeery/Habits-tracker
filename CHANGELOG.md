@@ -8,6 +8,28 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+### Fixed
+
+- Version 2.21.1 keeps the morning digest aligned with Today after an overdue item is completed. The recovery stays on the map without increasing the planned goal.
+
+### Added
+
+- Version 2.21.0 lets you complete, postpone or excuse overdue items from Active. Today shows recovered items separately from the planned goal. Postponements respect breaks, the last day and the next occurrence. Deploy the API first to accept overdue postponements.
+
+- Version 2.20.0 lets you excuse a single occurrence without lowering your rate, record a miss with an optional reason, and undo either decision. Weekday, interval and yearly schedules now support postponement before the next occurrence. Apply D1 migration 0014 and deploy the API before web and Android.
+
+- Version 2.19.0 keeps past days intact when you change a schedule on web or Android. You can also preview and confirm a correction from the beginning. Offline edits keep their effective date. Apply D1 migration 0013 and deploy the API before updating either client.
+
+- Version 2.18.0 brings Active and History tabs to habit management on web and Android. Search by name, filter by type and status, and inspect linked occurrences. Actionable overdue tasks stay active. Deploy the API before the web client for single-date completion history. No additional migration is required.
+
+- Set a routine's last day or duration, pause one or several routines for vacation, and resume without creating missed days. Cancelling and reopening a task keeps its identity. Doing it again links a new task to the previous history.
+- Version 2.17.0 uses additive D1 migration `0012` and mobile SQLite migration 6. Back up D1 and apply pending migrations before deploying the API, then update the web and Android clients. Older apps cannot display routine periods. Update them before setting the first period.
+
+### Changed
+
+- On the web, hover over or focus the archive icon to see whether it cancels a task or archives an item and how to undo it.
+- Classification menus show whether the category is automatic or manual. Pin the current category, switch to the other one or restore automatic classification.
+
 ### Security
 
 - Dependencies updated within their current minor and patch ranges (Hono, Expo SDK 57 patches, TanStack, Vitest, Workbox and others), closing 54 of the 60 advisories reported by `pnpm audit`. The 6 left (`decode-uri-component`, `minimatch`, `glob`, `esbuild`, `deepmerge`) are only fixed in new majors of transitive dependencies of Expo, Workbox and drizzle-kit.

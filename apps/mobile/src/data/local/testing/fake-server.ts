@@ -88,6 +88,8 @@ export function createFakeServer(nowMs: number): FakeServer {
 		const outcome = applyMutation(state, mutation, {
 			now,
 			today: todayIn(TIME_ZONE, now),
+			timeZone: TIME_ZONE,
+			recurringOverdueFrom: server.recurringOverdueFrom ?? undefined,
 			newId: ids,
 			merges: server.organization.merges,
 			liveHabitIds,

@@ -1,6 +1,6 @@
 // Deadline tasks (2.13.0) on the web: the form's "Até uma data", today's
 // "Com prazo" group (order, badges, marking and undo), nothing on other days,
-// "Já concluída em" on a missed due date done later, and "Passados".
+// "Já concluída em" on a missed due date done later, and "Histórico".
 // TODAY = Friday 2026-10-09.
 import type { DayResponse, Habit } from "@habits/contracts";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -219,7 +219,7 @@ describe("a missed due date done later", () => {
 });
 
 describe("habits screen", () => {
-	it("moves a done task to 'Passados' and badges the open one", async () => {
+	it("moves a done task to 'Histórico' and badges the open one", async () => {
 		const done: Habit = habit({
 			id: "0199c9a0-8888-7000-8000-000000000004",
 			name: "Pagar boleto",
@@ -244,7 +244,7 @@ describe("habits screen", () => {
 		expect(
 			within(active).getByText("Até 16/10 · faltam 7 dias")
 		).toBeInTheDocument();
-		await user.click(screen.getByText(/Passados/));
+		await user.click(screen.getByText(/Histórico \(/));
 		expect(screen.getByText("Pagar boleto")).toBeInTheDocument();
 	});
 });

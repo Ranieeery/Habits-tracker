@@ -13,6 +13,7 @@ import type {
 	DesktopOrganization,
 	DesktopTaskMergePreview,
 	DesktopTaskMergePreviewRequest,
+	ExceptionChange,
 	Habit,
 	HabitReschedule,
 	PushTestResponse,
@@ -66,9 +67,10 @@ export interface HabitsRepository {
 
 	/**
 	 * First completion date of each deadline task (2.13.0), by habit id:
-	 * done tasks go to "Passados".
+	 * used for deadline summaries.
 	 */
 	getDeadlineFirsts(): Promise<Record<string, CalendarDate>>;
+	getTaskFirsts(): Promise<Record<string, CalendarDate>>;
 
 	/**
 	 * The live postponed occurrences (2.16.0) and the completions of their
@@ -88,6 +90,7 @@ export interface HabitsRepository {
 	/** Undoes the last postponement of an occurrence. */
 	undoReschedule(habitId: string, rescheduleId: string): Promise<void>;
 
+	setException(habitId: string, change: ExceptionChange): Promise<void>;
 	/** Habits possible on a local date and which of them were completed. */
 	getDay(date: CalendarDate): Promise<DayData>;
 	/**

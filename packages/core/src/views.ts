@@ -1,3 +1,4 @@
+import { exceptionAt } from "./exception.ts";
 // The day and year views both the API (`GET /v1/day`, `GET /v1/summary`) and
 // the mobile app (from its local database) build from habits and completions.
 import type {
@@ -10,7 +11,11 @@ import type {
 	SummaryDay,
 } from "@habits/contracts";
 import { eachDay, firstDayOfYear, lastDayOfYear } from "./dates.ts";
-import { deadlineDoneElsewhere, firstCompletions } from "./deadline.ts";
+import {
+	deadlineDoneElsewhere,
+	firstCompletions,
+	completionPeriod,
+} from "./deadline.ts";
 import { summarizeDay } from "./progress.ts";
 import { hasMoves, moveFrom, moveTo } from "./reschedule-index.ts";
 import { countOn, type ScheduleOptions } from "./schedule.ts";
@@ -27,7 +32,7 @@ export function dayView(
 	date: CalendarDate,
 	options: ScheduleOptions
 ): DayResponse {
-	const first = firstCompletions(completions);
+	const first = firstCompletions(completions, habits);
 	const done = new Set(
 		completions
 			.filter(
@@ -45,12 +50,15 @@ export function dayView(
 					date,
 					done.has(habit.id),
 					options,
-					first.get(habit.id) ?? null
+					first.get(completionPeriod(habit, date)) ?? null
 				),
 			] as const
 	);
+	const exceptions = habits.filter(
+		(h) => h.deleted_at === null && exceptionAt(h, date) && !done.has(h.id)
+	);
 	const possible = counts
-		.filter(([, count]) => count.counted)
+		.filter(([habit, count]) => count.counted && !exceptions.includes(habit))
 		.map(([habit]) => habit);
 	const elsewhere = deadlineDoneElsewhere(possible, first, date);
 	// 2.16.0: postponed occurrences that live on this day ("Adiado de") and
@@ -74,6 +82,7 @@ export function dayView(
 	return {
 		date,
 		possible_habits: possible,
+		...(exceptions.length && { exceptions }),
 		completed_habit_ids: counts
 			.filter(([, count]) => count.done)
 			.map(([habit]) => habit.id),
@@ -106,7 +115,7 @@ export function summarizeYear(
 
 	// Deadline tasks count through their first completion, which may be
 	// outside the year (callers pass all of their completions).
-	const first = firstCompletions(completions);
+	const first = firstCompletions(completions, habits);
 	const byDate = new Map<CalendarDate, CompletionFacts[]>();
 	for (const completion of completions) {
 		if (completion.date < from || completion.date > to) continue;

@@ -1,3 +1,4 @@
+import { ScheduleHistoryUnavailable } from "./errors.ts";
 // TanStack Query keys and options for every server resource. Components use
 // these instead of calling the API client directly.
 import { type ApiClient, unwrap } from "@habits/api-client";
@@ -7,6 +8,8 @@ import type {
 	CreateHabitRequest,
 	CreateRescheduleRequest,
 	DayResponse,
+	ExceptionChange,
+	Habit,
 	DesktopOrganization,
 	DesktopTaskMergePreviewRequest,
 	ReuseArchivedTaskRequest,
@@ -23,12 +26,13 @@ export const queryKeys = {
 	session: ["session"] as const,
 	settings: ["settings"] as const,
 	habits: ["habits"] as const,
+	management: ["habits", "management"] as const,
 	organization: ["desktop-organization"] as const,
 	archivedTasks: ["habits", "archived-tasks"] as const,
 	days: ["day"] as const,
 	day: (date: CalendarDate) => ["day", date] as const,
 	summaries: ["summary"] as const,
-	/** First completion of each deadline task (2.13.0, "Passados"). */
+	/** First completion of each deadline task (2.13.0). */
 	deadlineFirsts: ["habits", "deadline-firsts"] as const,
 	summary: (year: number) => ["summary", year] as const,
 	habitSummary: (year: number, habitId: string) =>
@@ -49,6 +53,32 @@ export function settingsQuery(api: ApiClient) {
 	return queryOptions({
 		queryKey: queryKeys.settings,
 		queryFn: async () => (await unwrap(api.v1.settings.$get())).settings,
+	});
+}
+
+export interface ManagementData {
+	habits: Habit[];
+	firsts: Record<string, CalendarDate>;
+}
+
+export function managementHabitsQuery(api: ApiClient) {
+	return queryOptions({
+		queryKey: queryKeys.management,
+		queryFn: async (): Promise<ManagementData> => {
+			const {
+				habits,
+				deadline_completions = [],
+				once_completions = [],
+			} = await unwrap(api.v1.habits.$get());
+			return {
+				habits,
+				firsts: Object.fromEntries(
+					[...deadline_completions, ...once_completions].map(
+						({ habit_id, date }) => [habit_id, date]
+					)
+				),
+			};
+		},
 	});
 }
 
@@ -199,6 +229,19 @@ export function insightsFactsQuery(api: ApiClient, today: CalendarDate) {
 	});
 }
 
+export function setException(
+	api: ApiClient,
+	habitId: string,
+	change: ExceptionChange
+) {
+	return unwrap(
+		api.v1.habits[":habit_id"].exceptions.$post({
+			param: { habit_id: habitId },
+			json: change,
+		})
+	);
+}
+
 export function setCompletion(
 	api: ApiClient,
 	habitId: string,
@@ -222,6 +265,12 @@ export async function updateHabit(
 	habitId: string,
 	body: UpdateHabitRequest
 ) {
+	// Older APIs silently strip unknown PATCH fields and would rewrite the past.
+	if (
+		body.schedule_edit &&
+		!(await unwrap(api.v1.habits.$get())).schedule_history_supported
+	)
+		throw new ScheduleHistoryUnavailable();
 	return (
 		await unwrap(
 			api.v1.habits[":habit_id"].$patch({

@@ -1,6 +1,15 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { type Habit, isSupportedSchedule } from "@habits/contracts";
-import { habitClassification, isDeadlineSettled } from "@habits/core";
+import {
+	HistorySearch,
+	NO_FILTERS,
+	OccurrencesSheet,
+} from "./management-history.tsx";
+import { type Habit } from "@habits/contracts";
+import {
+	managementLists,
+	filterManagementHistory,
+	type ManagementItem,
+	routineStatus,
+} from "@habits/core";
 import { nightColors } from "@habits/design-tokens";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -9,9 +18,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { errorMessage, isUnauthorized } from "@/data/errors.ts";
 import {
 	isSettled,
-	useDeadlineFirsts,
+	useTaskFirsts,
+	useDay,
+	useScheduleOptions,
 	useDesktopOrganization,
-	useHabits,
+	useAllHabits,
 	useReorderHabit,
 } from "@/data/hooks.ts";
 import { useToday } from "@/data/today.ts";
@@ -21,31 +32,12 @@ import { DisplayText } from "@/ui/display-text.tsx";
 import { useHideSplashWhen } from "@/ui/splash.ts";
 import { EmptyState, QueryState } from "@/ui/states.tsx";
 import { useToast, useToastAnchor } from "@/ui/toast.tsx";
+import { useCompletionChange } from "@/features/day/use-completion-change.ts";
+import { useHabitActionsSheet } from "@/features/day/habit-actions-sheet.tsx";
+import { OverdueActions } from "./overdue-actions.tsx";
 import { HabitCard } from "./habit-card.tsx";
+import { PauseSheet } from "./pause-sheet.tsx";
 import { TaskMergeSheet } from "./task-merge-sheet.tsx";
-
-/** A single-date habit whose date has passed (kept, not archived). */
-function isPastOnce(habit: Habit, today: string): boolean {
-	return (
-		isSupportedSchedule(habit.schedule) &&
-		habit.schedule.type === "once" &&
-		habit.schedule.date < today
-	);
-}
-
-type ListRow =
-	| { type: "note"; key: string; text: string }
-	| {
-			type: "habit";
-			key: string;
-			habit: Habit;
-			section: "active" | "past" | "archived";
-			index?: number;
-			total?: number;
-			muted: boolean;
-	  }
-	| { type: "past-toggle"; key: string; count: number }
-	| { type: "archived-toggle"; key: string; count: number };
 
 /**
  * The Hábitos tab (2.6.0 identity): virtualized `FlatList` with memoized
@@ -56,18 +48,33 @@ type ListRow =
  */
 export function HabitsScreen() {
 	const router = useRouter();
-	const habits = useHabits();
-	const firsts = useDeadlineFirsts();
+	const habits = useAllHabits();
+	const firsts = useTaskFirsts();
 	const orgQuery = useDesktopOrganization();
 	const today = useToday();
+	const day = useDay(today);
+	const { change, rowStates } = useCompletionChange(today);
+	const actions = useHabitActionsSheet();
+	const pending = useMemo(
+		() =>
+			new Map(
+				day.data?.overdue
+					?.filter((row) => !row.completed_today)
+					.map((row) => [row.habit.id, row])
+			),
+		[day.data]
+	);
+	const options = useScheduleOptions();
 	const toast = useToast();
 	const reportFooter = useToastAnchor();
 	const footerRef = useRef<View>(null);
 	const focused = useRef(false);
-	const [showPast, setShowPast] = useState(false);
-	const [showArchived, setShowArchived] = useState(false);
+	const [historyOpen, setHistoryOpen] = useState(false);
+	const [filters, setFilters] = useState(NO_FILTERS);
+	const [detail, setDetail] = useState<string | null>(null);
 	const [reordering, setReordering] = useState(false);
 	const [merging, setMerging] = useState(false);
+	const [vacation, setVacation] = useState<Habit[] | null>(null);
 
 	const { move } = useReorderHabit((error) => {
 		if (!isUnauthorized(error)) {
@@ -100,190 +107,105 @@ export function HabitsScreen() {
 	);
 
 	const organization = orgQuery.data;
-	const primaryIds = useMemo(
-		() => new Set((organization?.merges ?? []).map((m) => m.primaryId)),
-		[organization]
+	const missing = [habits, firsts, day, orgQuery].find(
+		(q) => q.data === undefined
 	);
 
-	const { list, active, rows } = useMemo(() => {
-		const all = habits.data ?? [];
-		if (all.length === 0) {
-			return { list: all, active: [] as Habit[], rows: [] as ListRow[] };
-		}
-		const live = all.filter((habit) => habit.archived_at === null);
-		const firstsMap = firsts.data ?? {};
-		const isPast = (habit: Habit) =>
-			isPastOnce(habit, today) ||
-			isDeadlineSettled(habit, firstsMap[habit.id], today);
-		const activeItems = live.filter((habit) => !isPast(habit));
-		const pastItems = live.filter(isPast);
-		const archivedItems = all.filter((habit) => habit.archived_at !== null);
-
-		const built: ListRow[] = [];
-		if (activeItems.length === 0) {
-			built.push({
-				type: "note",
-				key: "all-archived",
-				text:
-					pastItems.length === 0
-						? "Todos os hábitos estão arquivados."
-						: "Nenhum hábito ativo no momento.",
-			});
-		} else {
-			activeItems.forEach((habit, index) => {
-				built.push({
-					type: "habit",
-					key: `active:${habit.id}`,
-					habit,
-					section: "active",
-					index,
-					total: activeItems.length,
-					muted: false,
-				});
-			});
-		}
-
-		if (pastItems.length > 0) {
-			built.push({
-				type: "past-toggle",
-				key: "past-toggle",
-				count: pastItems.length,
-			});
-			if (showPast) {
-				for (const habit of pastItems) {
-					built.push({
-						type: "habit",
-						key: `past:${habit.id}`,
-						habit,
-						section: "past",
-						muted: true,
-					});
-				}
-			}
-		}
-
-		if (archivedItems.length > 0) {
-			built.push({
-				type: "archived-toggle",
-				key: "archived-toggle",
-				count: archivedItems.length,
-			});
-			if (showArchived) {
-				for (const habit of archivedItems) {
-					built.push({
-						type: "habit",
-						key: `archived:${habit.id}`,
-						habit,
-						section: "archived",
-						muted: true,
-					});
-				}
-			}
-		}
-
-		return { list: all, active: activeItems, rows: built };
-	}, [habits.data, firsts.data, today, showPast, showArchived]);
-
-	const renderRow = useCallback(
-		({ item }: { item: ListRow }) => {
-			switch (item.type) {
-				case "note":
-					return <Text className="pb-4 text-night-muted">{item.text}</Text>;
-				case "past-toggle":
-					return (
-						<View className="pt-5 pb-2">
-							<Pressable
-								accessibilityRole="button"
-								accessibilityState={{ expanded: showPast }}
-								accessibilityHint="Mostra ou esconde as datas únicas que já passaram"
-								onPress={() => setShowPast((isOpen) => !isOpen)}
-								className="min-h-touch flex-row items-center justify-between rounded-xl border border-night-border px-4 active:bg-night-surface-raised"
-							>
-								<Text className="text-sm font-semibold text-night-muted">
-									Passados ({item.count})
-								</Text>
-								<MaterialCommunityIcons
-									name={showPast ? "chevron-up" : "chevron-down"}
-									size={24}
-									color={nightColors.muted}
-								/>
-							</Pressable>
-						</View>
-					);
-				case "archived-toggle":
-					return (
-						<View className="pt-5 pb-2">
-							<Pressable
-								accessibilityRole="button"
-								accessibilityState={{ expanded: showArchived }}
-								accessibilityHint="Mostra ou esconde os hábitos arquivados"
-								onPress={() => setShowArchived((isOpen) => !isOpen)}
-								className="min-h-touch flex-row items-center justify-between rounded-xl border border-night-border px-4 active:bg-night-surface-raised"
-							>
-								<Text className="text-sm font-semibold text-night-muted">
-									Arquivados ({item.count})
-								</Text>
-								<MaterialCommunityIcons
-									name={showArchived ? "chevron-up" : "chevron-down"}
-									size={24}
-									color={nightColors.muted}
-								/>
-							</Pressable>
-						</View>
-					);
-				case "habit": {
-					const { habit, section, index = 0, total = 0, muted } = item;
-					const classification = organization
-						? habitClassification(habit, organization)
-						: null;
-					const merged = primaryIds.has(habit.id);
-					const canReorder = reordering && section === "active";
-					return (
-						<View className="mb-2">
-							<HabitCard
-								habit={habit}
-								today={today}
-								muted={muted}
-								classification={classification}
-								merged={merged}
-								onPress={canReorder ? undefined : () => open(habit)}
-								actions={
-									canReorder ? (
-										<View className="flex-row pr-1">
-											<IconButton
-												icon="arrow-up"
-												label={`Subir ${habit.name}`}
-												disabled={index === 0}
-												onPress={() => move(active, habit.id, index - 1)}
-											/>
-											<IconButton
-												icon="arrow-down"
-												label={`Descer ${habit.name}`}
-												disabled={index === total - 1}
-												onPress={() => move(active, habit.id, index + 1)}
-											/>
-										</View>
-									) : undefined
-								}
-							/>
-						</View>
-					);
-				}
-			}
-		},
-		[
-			organization,
-			primaryIds,
-			reordering,
-			today,
-			showPast,
-			showArchived,
-			open,
-			move,
-			active,
-		]
+	const lists = useMemo(
+		() =>
+			managementLists({
+				habits: missing ? [] : (habits.data ?? []),
+				firsts: firsts.data ?? {},
+				today,
+				options,
+				organization,
+				day: day.data,
+			}),
+		[missing, habits.data, firsts.data, today, options, organization, day.data]
 	);
-
+	const active = useMemo(
+		() => lists.active.map((i) => i.habit),
+		[lists.active]
+	);
+	const rows = historyOpen
+		? filterManagementHistory(lists.history, filters)
+		: lists.active;
+	const selected = rows.find((row) => row.habit.id === detail);
+	const renderRow = ({
+		item,
+		index,
+	}: {
+		item: ManagementItem;
+		index: number;
+	}) => {
+		const { habit } = item;
+		const source = item.primaryId !== habit.id;
+		const canReorder = reordering && !historyOpen;
+		const overdue =
+			!historyOpen && !canReorder && !source && item.status === "overdue"
+				? pending.get(habit.id)
+				: undefined;
+		return (
+			<View className="mb-2">
+				<HabitCard
+					habit={habit}
+					today={today}
+					muted={historyOpen}
+					classification={item.kind}
+					management={item}
+					merged={!!item.occurrences.length}
+					onPress={
+						canReorder
+							? undefined
+							: source
+								? () => setDetail(habit.id)
+								: () => open(habit)
+					}
+					actions={
+						canReorder ? (
+							<View className="flex-row pr-1">
+								<IconButton
+									icon="arrow-up"
+									label={`Subir ${habit.name}`}
+									disabled={index === 0}
+									onPress={() => move(active, habit.id, index - 1)}
+								/>
+								<IconButton
+									icon="arrow-down"
+									label={`Descer ${habit.name}`}
+									disabled={index === active.length - 1}
+									onPress={() => move(active, habit.id, index + 1)}
+								/>
+							</View>
+						) : undefined
+					}
+				/>
+				{overdue ? (
+					<OverdueActions
+						habit={habit}
+						since={overdue.since}
+						today={today}
+						options={options}
+						write={rowStates[habit.id]}
+						onComplete={() => change(habit, true)}
+						onAction={actions.show}
+					/>
+				) : null}
+				{!canReorder && item.occurrences.length > 0 ? (
+					<Button
+						variant="ghost"
+						icon="history"
+						label={`Ocorrências vinculadas (${item.occurrences.length})`}
+						onPress={() => setDetail(habit.id)}
+					/>
+				) : null}
+			</View>
+		);
+	};
+	const pausable = useMemo(
+		() => active.filter((h) => routineStatus(h, today) === "active"),
+		[active, today]
+	);
 	const header = (
 		<View className="gap-5 pb-3">
 			<TabHeader
@@ -310,9 +232,50 @@ export function HabitsScreen() {
 				</View>
 			) : null}
 
-			{habits.data !== undefined && list.length > 0 ? (
+			<View
+				accessibilityRole="tablist"
+				className="flex-row gap-1 rounded-xl border border-night-border bg-night-surface p-1"
+			>
+				{[false, true].map((history) => (
+					<Pressable
+						key={String(history)}
+						accessibilityRole="tab"
+						accessibilityState={{ selected: historyOpen === history }}
+						onPress={() => {
+							setHistoryOpen(history);
+							setReordering(false);
+						}}
+						className={`min-h-touch flex-1 items-center justify-center rounded-lg px-1 ${historyOpen === history ? "bg-night-surface-raised" : ""}`}
+					>
+						<Text
+							className={`text-sm font-semibold ${historyOpen === history ? "text-night-accent-text" : "text-night-muted"}`}
+						>
+							{history
+								? `Histórico (${lists.history.length})`
+								: `Ativos (${lists.active.length})`}
+						</Text>
+					</Pressable>
+				))}
+			</View>
+			{historyOpen ? (
+				<HistorySearch
+					filters={filters}
+					onChange={setFilters}
+					count={rows.length}
+				/>
+			) : null}
+			{!missing && !historyOpen && habits.data?.length ? (
 				<View className="gap-2">
 					<View className="flex-row flex-wrap items-center justify-between gap-2">
+						{pausable.length > 0 && !reordering ? (
+							<Button
+								variant="secondary"
+								icon="palm-tree"
+								label="Modo férias"
+								accessibilityHint="Pausa uma ou mais rotinas a partir de hoje"
+								onPress={() => setVacation(pausable)}
+							/>
+						) : null}
 						{organization ? (
 							<Button
 								variant="outline"
@@ -351,16 +314,34 @@ export function HabitsScreen() {
 			style={{ flex: 1, backgroundColor: nightColors.bg }}
 		>
 			<FlatList
-				data={habits.data !== undefined && list.length > 0 ? rows : []}
-				keyExtractor={(item) => item.key}
+				data={rows}
+				keyboardShouldPersistTaps="handled"
+				keyExtractor={(item) => item.habit.id}
 				renderItem={renderRow}
 				ListHeaderComponent={header}
 				ListEmptyComponent={
-					<QueryState query={habits} loadingLabel="Carregando hábitos…">
+					<QueryState<unknown>
+						query={missing ?? habits}
+						loadingLabel="Carregando hábitos…"
+					>
 						{() => (
 							<EmptyState
-								title="Nenhum hábito ainda"
-								description="Escolha um nome e como ele se repete: dias da semana, a cada N dias, dias do mês, uma data ou todo ano. Toque em Novo hábito, aqui embaixo."
+								title={
+									historyOpen
+										? lists.history.length
+											? "Nenhum resultado"
+											: "Histórico vazio"
+										: lists.history.length
+											? "Nenhum hábito ativo"
+											: "Nenhum hábito ainda"
+								}
+								description={
+									historyOpen
+										? lists.history.length
+											? "Tente outro nome ou altere os filtros."
+											: "Aqui ficam tarefas concluídas, canceladas ou expiradas, rotinas encerradas e itens arquivados."
+										: "Toque em Novo hábito para começar."
+								}
 							/>
 						)}
 					</QueryState>
@@ -378,6 +359,8 @@ export function HabitsScreen() {
 						refreshing={habits.isRefetching}
 						onRefresh={() => {
 							void habits.refetch();
+							void day.refetch();
+							void firsts.refetch();
 							void orgQuery.refetch();
 						}}
 						colors={[nightColors.accent.DEFAULT]}
@@ -401,7 +384,26 @@ export function HabitsScreen() {
 				/>
 			</View>
 
+			{actions.sheet}
+			{selected ? (
+				<OccurrencesSheet
+					item={selected}
+					onClose={() => setDetail(null)}
+					onOpen={(id) => {
+						setDetail(null);
+						router.push({ pathname: "/habit/[id]", params: { id } });
+					}}
+				/>
+			) : null}
 			<TaskMergeSheet visible={merging} onClose={() => setMerging(false)} />
+			{vacation ? (
+				<PauseSheet
+					vacation
+					habits={vacation}
+					onClose={() => setVacation(null)}
+					onSaved={() => setVacation(null)}
+				/>
+			) : null}
 		</SafeAreaView>
 	);
 }

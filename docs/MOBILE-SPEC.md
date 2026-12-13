@@ -4,6 +4,8 @@ Especificação para Android e iOS, baseada no desktop até `f4dda2d`. A impleme
 
 ## Resultado esperado
 
+O [roadmap de ciclo de vida](ROADMAP.md#ciclo-de-vida-de-rotinas-e-tarefas) descreve a evolução planejada para Android e web, incluindo término de rotinas, pausas e a aba Histórico. Os critérios abaixo cobrem o escopo anterior a essa evolução.
+
 Uma pessoa deve conseguir marcar o dia, consultar o passado, reaproveitar uma tarefa e corrigir duplicatas no celular. Com os mesmos dados, fuso e data de referência, desktop e mobile devem apresentar os mesmos itens contados, conclusões, níveis do mapa e sequências.
 
 **Classificar e reaproveitar preservam o histórico. Unir pode corrigir a contagem passada.** A prévia identifica o efeito da união e a pessoa escolhe qual tarefa permanece. Os registros originais permitem desfazer a operação.

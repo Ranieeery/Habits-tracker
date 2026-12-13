@@ -278,7 +278,7 @@ describe("overdue habits in the digest (2.8.0)", () => {
 		const lateDone = [{ habit_id: conta.id, date: TODAY, deleted_at: null }];
 		expect(
 			selectDigestContent([ler, conta], lateDone, TODAY, sp)
-		).toMatchObject({ todayTotal: 2, todayPending: 1, overdue: [] });
+		).toMatchObject({ todayTotal: 1, todayPending: 1, overdue: [] });
 	});
 
 	it("sends for an overdue habit alone", () => {

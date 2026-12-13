@@ -12,6 +12,8 @@ import {
 	DEFAULT_TIME_ZONE,
 	type DesktopOrganization,
 	type DesktopTaskMerge,
+	type Habit,
+	type RoutineLifecycle,
 	type StoredSchedule,
 } from "@habits/contracts";
 import { type SQL, sql } from "drizzle-orm";
@@ -76,7 +78,17 @@ export const habits = sqliteTable(
 		 * schedule types need no migration.
 		 */
 		schedule: text({ mode: "json" }).$type<StoredSchedule>().notNull(),
+		/** Per-day decisions. NULL means no occurrence has an exception. */
+		exceptions: text({ mode: "json" }).$type<
+			NonNullable<Habit["exceptions"]>
+		>(),
+		/** NULL until an edit preserves a past schedule. */
+		schedule_history: text({ mode: "json" }).$type<
+			NonNullable<Habit["schedule_history"]>
+		>(),
 		start_date: text().notNull(),
+		/** NULL for routines created before lifecycle support or with no policy. */
+		lifecycle: text({ mode: "json" }).$type<RoutineLifecycle>(),
 		archived_at: timestampMs(),
 		/**
 		 * Position in the user's list (2.4.0): a fractional index compared as

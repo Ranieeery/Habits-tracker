@@ -31,7 +31,7 @@ function habitMetaText(habit: Habit, hasHomonym: boolean): string | null {
 		parts.push(`Início ${formatDayMonthYear(habit.start_date)}`);
 	}
 	if (habit.archived_at !== null) {
-		parts.push("Arquivado");
+		parts.push(habit.lifecycle?.cancelled ? "Cancelada" : "Arquivado");
 	}
 	return parts.length > 0 ? parts.join(" · ") : null;
 }

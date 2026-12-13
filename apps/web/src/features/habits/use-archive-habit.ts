@@ -1,5 +1,10 @@
 import type { Habit } from "@habits/contracts";
-import { ARCHIVE_NOTICE, ARCHIVED_TOAST, UNARCHIVED_TOAST } from "@habits/core";
+import {
+	ARCHIVE_NOTICE,
+	ARCHIVED_TOAST,
+	UNARCHIVED_TOAST,
+	habitClassification,
+} from "@habits/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { toast } from "sonner";
@@ -45,9 +50,10 @@ export function useArchiveHabit() {
 			return snapshot;
 		},
 		onSuccess: (_saved, { habit, archived }) => {
+			const task = habitClassification(habit) === "task";
 			if (archived) {
-				toast(ARCHIVED_TOAST, {
-					description: `${habit.name}. ${ARCHIVE_NOTICE}`,
+				toast(task ? "Tarefa cancelada" : ARCHIVED_TOAST, {
+					description: task ? habit.name : `${habit.name}. ${ARCHIVE_NOTICE}`,
 					duration: UNDO_MS,
 					action: {
 						label: "Desfazer",
@@ -55,7 +61,9 @@ export function useArchiveHabit() {
 					},
 				});
 			} else {
-				toast.success(UNARCHIVED_TOAST, { description: habit.name });
+				toast.success(task ? "Tarefa reaberta" : UNARCHIVED_TOAST, {
+					description: habit.name,
+				});
 			}
 		},
 		onError: (error, { archived }, snapshot) => {

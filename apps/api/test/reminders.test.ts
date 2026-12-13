@@ -126,6 +126,31 @@ const deviceCount = async (userId: string) =>
 	).length;
 
 describe("reminder cron", () => {
+	it("skips a paused routine, reminds on the inclusive last day and stops afterwards", async () => {
+		const { api, user, habitId, fake } = await setup();
+		await addWebDevice(api, user, "chrome");
+		const patch = await api.request(
+			`/v1/habits/${habitId}`,
+			json(
+				{
+					lifecycle: {
+						end_date: "2026-10-11",
+						pauses: [{ start_date: TODAY, resume_date: "2026-10-11" }],
+					},
+				},
+				{ method: "PATCH", headers: user.auth() }
+			)
+		);
+		expect(patch.status).toBe(200);
+		await runCron(AT_2015, fake);
+		expect(fake.requests).toHaveLength(0);
+		await runCron("2026-10-11T23:15:00Z", fake);
+		expect(fake.web()).toHaveLength(1);
+		fake.clear();
+		await runCron("2026-10-12T23:15:00Z", fake);
+		expect(fake.requests).toHaveLength(0);
+	});
+
 	it("sends one reminder after the reminder time, then nothing more that day", async () => {
 		const { api, user, fake } = await setup();
 		await addWebDevice(api, user, "chrome");

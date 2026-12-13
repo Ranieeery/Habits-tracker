@@ -1,3 +1,10 @@
+import {
+	NO_RESCHEDULES,
+	moveFrom,
+	type RescheduleIndex,
+} from "./reschedule-index.ts";
+import { exceptionAt } from "./exception.ts";
+import { deadlinePeriodKey, scheduleAt } from "./schedule-history.ts";
 // Deadline tasks (2.13.0): a habit with a `deadline` schedule can be done any
 // day from its start until `due_date`. Only its first live completion counts
 // (`countOn` in schedule.ts): done on that day, a failure on the due date
@@ -28,25 +35,53 @@ export function deadlineOf(schedule: StoredSchedule): DeadlineSchedule | null {
 		: null;
 }
 
+type DatedHabit = Pick<Habit, "id" | "schedule" | "schedule_history">;
+
+/** Keep normal ID keys on unversioned rows. Separate historical deadline periods. */
+export function completionPeriod(habit: DatedHabit, date: CalendarDate) {
+	if (!habit.schedule_history?.length) return habit.id;
+	const period = deadlinePeriodKey(habit, date);
+	return period === null ? habit.id : habit.id + "@" + period;
+}
+
 /**
  * Each habit's earliest live completion date. Un-checking it (a tombstone)
  * promotes the next live one. Callers pass every completion of the deadline
  * tasks, whatever range they show.
  */
 export function firstCompletions(
-	completions: Iterable<CompletionFacts>
+	completions: Iterable<CompletionFacts>,
+	habits: readonly DatedHabit[] = []
 ): Map<string, CalendarDate> {
 	const first = new Map<string, CalendarDate>();
+	const versions = new Map(
+		habits.filter((h) => h.schedule_history?.length).map((h) => [h.id, h])
+	);
 	for (const completion of completions) {
 		if (completion.deleted_at !== null) continue;
-		const current = first.get(completion.habit_id);
+		const habit = versions.get(completion.habit_id);
+		const key = habit
+			? completionPeriod(habit, completion.date)
+			: completion.habit_id;
+		const current = first.get(key);
 		if (current === undefined || completion.date < current) {
-			first.set(completion.habit_id, completion.date);
+			first.set(key, completion.date);
 		}
 	}
 	return first;
 }
 
+export function effectiveDueDate(
+	habit: SchedulableHabit,
+	reschedules: RescheduleIndex
+): CalendarDate | null {
+	const deadline = deadlineOf(habit.schedule);
+	if (!deadline) return null;
+	return (
+		moveFrom(habit, deadline.due_date, reschedules)?.effective ??
+		deadline.due_date
+	);
+}
 export interface DeadlineItem<H> {
 	habit: H;
 	dueDate: CalendarDate;
@@ -63,20 +98,25 @@ export function deadlineOn<
 >(
 	habits: readonly H[],
 	first: ReadonlyMap<string, CalendarDate>,
-	today: CalendarDate
+	today: CalendarDate,
+	reschedules: RescheduleIndex = NO_RESCHEDULES
 ): DeadlineItem<H>[] {
 	const items: DeadlineItem<H>[] = [];
 	for (const habit of habits) {
-		const deadline = deadlineOf(habit.schedule);
+		const deadline = deadlineOf(scheduleAt(habit, today));
 		if (!deadline || habit.deleted_at !== null || habit.archived_at !== null) {
 			continue;
 		}
-		if (habit.start_date > today || deadline.due_date < today) continue;
-		const done = first.get(habit.id);
+		const due =
+			moveFrom(habit, deadline.due_date, reschedules)?.effective ??
+			deadline.due_date;
+		if (habit.start_date > today || due < today || exceptionAt(habit, due))
+			continue;
+		const done = first.get(completionPeriod(habit, today));
 		if (done !== undefined && done < today) continue;
 		items.push({
 			habit,
-			dueDate: deadline.due_date,
+			dueDate: due,
 			completedToday: done === today,
 		});
 	}
@@ -134,12 +174,13 @@ export function deadlineDoneLabel(
  * past its due date and its overdue window. Other habits: false.
  */
 export function isDeadlineSettled(
-	habit: Pick<Habit, "schedule">,
+	habit: Pick<Habit, "schedule" | "exceptions">,
 	first: CalendarDate | undefined,
 	today: CalendarDate
 ): boolean {
 	const deadline = deadlineOf(habit.schedule);
 	if (!deadline) return false;
+	if (exceptionAt(habit, deadline.due_date)) return true;
 	if (first !== undefined && first <= today) return true;
 	return today > addDays(deadline.due_date, OVERDUE_WINDOW_DAYS);
 }
@@ -149,14 +190,14 @@ export function isDeadlineSettled(
  * date missed and done late): "Já concluída em DD/MM", no second completion.
  */
 export function deadlineDoneElsewhere(
-	listed: readonly Pick<Habit, "id" | "schedule">[],
+	listed: readonly DatedHabit[],
 	first: ReadonlyMap<string, CalendarDate>,
 	date: CalendarDate
 ): { habit_id: string; date: CalendarDate }[] {
 	const out: { habit_id: string; date: CalendarDate }[] = [];
 	for (const habit of listed) {
-		if (!deadlineOf(habit.schedule)) continue;
-		const done = first.get(habit.id);
+		if (!deadlineOf(scheduleAt(habit, date))) continue;
+		const done = first.get(completionPeriod(habit, date));
 		if (done !== undefined && done !== date) {
 			out.push({ habit_id: habit.id, date: done });
 		}

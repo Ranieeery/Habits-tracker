@@ -46,8 +46,7 @@ export function EditHabitDialog({
 				<DialogHeader>
 					<DialogTitle>Editar hábito</DialogTitle>
 					<DialogDescription>
-						Vale para todos os dias. Mudar a repetição altera também a contagem
-						dos dias passados.
+						Por padrão, a nova repetição vale a partir de hoje.
 					</DialogDescription>
 				</DialogHeader>
 				{open && (

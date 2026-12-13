@@ -1,3 +1,4 @@
+import type { CalendarDate, OccurrenceException } from "@habits/contracts";
 import type { HabitActionId } from "@habits/core";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
@@ -24,6 +25,11 @@ export function useHabitActions() {
 		habit: MenuHabit;
 		occurrence: OccurrenceTarget;
 	} | null>(null);
+	const [exception, setException] = useState<{
+		habit: MenuHabit;
+		date: CalendarDate;
+		kind: OccurrenceException["kind"];
+	} | null>(null);
 	const [postponeOpen, setPostponeOpen] = useState(false);
 
 	const onAction = useCallback(
@@ -41,6 +47,15 @@ export function useHabitActions() {
 					if (!occurrence) return;
 					setPostponing({ habit, occurrence });
 					setPostponeOpen(true);
+					return;
+				case "missed":
+				case "excused":
+					if (occurrence?.exceptionDate)
+						setException({
+							habit,
+							date: occurrence.exceptionDate,
+							kind: action,
+						});
 					return;
 				case "description":
 					void navigate({
@@ -64,6 +79,8 @@ export function useHabitActions() {
 		editing,
 		open,
 		setOpen,
+		exception,
+		setException,
 		postponing,
 		postponeOpen,
 		setPostponeOpen,

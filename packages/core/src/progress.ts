@@ -1,6 +1,6 @@
 import type { Completion, Habit } from "@habits/contracts";
 import type { CalendarDate } from "./dates.ts";
-import { firstCompletions } from "./deadline.ts";
+import { firstCompletions, completionPeriod } from "./deadline.ts";
 import {
 	countOn,
 	type SchedulableHabit,
@@ -46,7 +46,10 @@ export function summarizeDay(
 	completions: readonly Pick<Completion, "habit_id" | "date" | "deleted_at">[],
 	date: CalendarDate,
 	options: ScheduleOptions,
-	first: ReadonlyMap<string, CalendarDate> = firstCompletions(completions)
+	first: ReadonlyMap<string, CalendarDate> = firstCompletions(
+		completions,
+		habits
+	)
 ): DayProgress {
 	const done = new Set(
 		completions
@@ -64,7 +67,7 @@ export function summarizeDay(
 			date,
 			done.has(habit.id),
 			options,
-			first.get(habit.id) ?? null
+			first.get(completionPeriod(habit, date)) ?? null
 		);
 		if (!count.counted) continue;
 		possible += 1;

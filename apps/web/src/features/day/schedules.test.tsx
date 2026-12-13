@@ -1,5 +1,5 @@
 // 2.2.0 schedule types on the web: today's view with mixed types and the
-// "Próximos" section, and the habits list (summaries, "Passados",
+// "Próximos" section, and the habits list (summaries, "Histórico",
 // incompatible habits). TODAY = 2026-10-09 (Friday).
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
@@ -32,8 +32,8 @@ const consulta = habit({
 const passada = habit({
 	id: "0199c9a0-1111-7000-8000-000000000005",
 	name: "Vacina",
-	schedule: { type: "once", date: "2026-10-01" },
-	start_date: "2026-10-01",
+	schedule: { type: "once", date: "2026-09-01" },
+	start_date: "2026-09-01",
 });
 const lunar = habit({
 	id: "0199c9a0-1111-7000-8000-000000000006",
@@ -49,6 +49,7 @@ function routes() {
 		"GET /v1/day": (request) =>
 			json({
 				date: new URL(request.url).searchParams.get("date"),
+				overdue: [],
 				possible_habits: [ler, filtro],
 				completed_habit_ids: [],
 			}),
@@ -115,14 +116,11 @@ describe("habits list", () => {
 		expect(screen.getByText("Repete: Todos os dias")).toBeInTheDocument();
 	});
 
-	it("groups past single dates in a collapsed Passados block", async () => {
-		renderApp("/habits", { routes: routes() });
-		const summary = await screen.findByText("Passados (1)");
-		const details = summary.closest("details")!;
-		expect(details).not.toHaveAttribute("open");
-		expect(within(details).getByText("Vacina")).toBeInTheDocument();
+	it("shows expired single dates in history", async () => {
+		const { user } = renderApp("/habits", { routes: routes() });
+		await user.click(await screen.findByText("Histórico (1)"));
+		expect(screen.getByText("Vacina")).toBeVisible();
 	});
-
 	it("marks habits of a newer version as incompatible", async () => {
 		renderApp("/habits", { routes: routes() });
 		const row = (await screen.findByText("Lua cheia")).closest("li")!;

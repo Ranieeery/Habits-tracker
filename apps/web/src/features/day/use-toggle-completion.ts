@@ -78,6 +78,7 @@ export function useToggleCompletion(date: CalendarDate) {
 				client.invalidateQueries({ queryKey: queryKeys.days }),
 				client.invalidateQueries({ queryKey: queryKeys.summaries }),
 				client.invalidateQueries({ queryKey: queryKeys.deadlineFirsts }),
+				client.invalidateQueries({ queryKey: queryKeys.management }),
 				client.invalidateQueries({ queryKey: queryKeys.reschedules }),
 			]);
 		},

@@ -1,5 +1,6 @@
 import type {
 	ApiErrorBody,
+	CalendarDate,
 	Habit,
 	UpdateHabitRequest,
 } from "@habits/contracts";
@@ -8,6 +9,9 @@ import {
 	applyHabitDelete,
 	applyHabitRestore,
 	ARCHIVED_REQUIRED_ERROR,
+	isValidLifecycle,
+	lifecycleConflict,
+	scheduleEditConflict,
 } from "@habits/core";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
@@ -41,10 +45,14 @@ export async function getHabit(
 	userId: string,
 	habitId: string
 ): Promise<Habit | null> {
-	const row = await db.query.habits.findFirst({
+	const row = await getLiveRow(db, userId, habitId);
+	return row ? fromHabitRow(row) : null;
+}
+
+function getLiveRow(db: Db, userId: string, habitId: string) {
+	return db.query.habits.findFirst({
 		where: and(ownedBy(userId), eq(habits.id, habitId)),
 	});
-	return row ? fromHabitRow(row) : null;
 }
 
 /**
@@ -79,20 +87,43 @@ export async function updateHabit(
 	habitId: string,
 	changes: UpdateHabitRequest,
 	now: number,
+	today: CalendarDate | undefined,
 	check?: (current: Habit) => ApiErrorBody | null
 ): Promise<Habit | { error: ApiErrorBody } | null> {
-	const current = await getHabit(db, userId, habitId);
-	if (!current) return null;
+	const snapshot = await getLiveRow(db, userId, habitId);
+	if (!snapshot) return null;
+	const current = fromHabitRow(snapshot);
+	const conflict = {
+		error: {
+			code: "conflict",
+			message: "The habit changed. Refresh and retry.",
+		},
+	} as const;
+	if (lifecycleConflict(current, changes)) return conflict;
+	if (today && scheduleEditConflict(current, changes, today)) return conflict;
 	const error = check?.(current);
 	if (error) return { error };
-	const result = applyHabitChanges(current, changes, now);
+	const result = applyHabitChanges(current, changes, now, today);
 	if (!result.changed) return current;
+	const guarded = touchesLifecycle(changes);
+	if (guarded && !isValidLifecycle(result.habit)) {
+		return {
+			error: { code: "validation_error", message: "Invalid routine lifecycle" },
+		};
+	}
 	const [row] = await db
 		.update(habits)
 		.set(changedHabitFields(userId, result.habit, changes))
-		.where(and(ownedBy(userId), eq(habits.id, habitId)))
+		.where(
+			and(
+				ownedBy(userId),
+				eq(habits.id, habitId),
+				guarded ? eq(habits.server_seq, snapshot.server_seq) : undefined
+			)
+		)
 		.returning();
-	return row ? fromHabitRow(row) : null;
+	if (row) return fromHabitRow(row);
+	return guarded ? conflict : null;
 }
 
 /**
@@ -162,7 +193,20 @@ export async function restoreHabit(
  * What a write carries: the fields of an update, or `deleted` for a deletion
  * or a restore (2.11.0).
  */
-export type HabitFieldChanges = UpdateHabitRequest & { deleted?: boolean };
+export type HabitFieldChanges = UpdateHabitRequest & {
+	deleted?: boolean;
+	exceptions?: boolean;
+};
+
+/** Schedule, cancellation and lifecycle are validated against one snapshot. */
+export function touchesLifecycle(changes: HabitFieldChanges): boolean {
+	return (
+		changes.exceptions ||
+		changes.lifecycle !== undefined ||
+		changes.schedule !== undefined ||
+		changes.archived !== undefined
+	);
+}
 
 /** The columns an update writes: `updated_at` and the fields it carries. */
 export function changedHabitFields(
@@ -173,11 +217,19 @@ export function changedHabitFields(
 	const row = toHabitPatchRow(userId, next);
 	return {
 		updated_at: row.updated_at,
+		...(changes.exceptions && { exceptions: row.exceptions ?? null }),
 		...(changes.name !== undefined && { name: row.name }),
 		...(changes.description !== undefined && {
 			description: row.description,
 		}),
-		...(changes.schedule !== undefined && { schedule: row.schedule }),
+		...(changes.schedule !== undefined && {
+			schedule: row.schedule,
+			schedule_history: row.schedule_history ?? null,
+		}),
+		// Archiving a task records its cancellation, reopening clears it.
+		...((changes.lifecycle !== undefined || changes.archived !== undefined) && {
+			lifecycle: row.lifecycle ?? null,
+		}),
 		...(changes.archived !== undefined && { archived_at: row.archived_at }),
 		...(changes.sort_key !== undefined && { sort_key: row.sort_key }),
 		...(changes.deleted !== undefined && { deleted_at: row.deleted_at }),

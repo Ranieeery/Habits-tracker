@@ -6,10 +6,16 @@ import {
 } from "@habits/contracts";
 import {
 	deadlineLabel,
-	deadlineOf,
+	managementLabels,
+	type ManagementItem,
+	formatSchedule,
+	formatDayMonthYear,
+	effectiveDueDate,
 	formatRelativeDate,
 	nextOccurrence,
 	overdueLabel,
+	periodLabel,
+	routineStatus,
 } from "@habits/core";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { useScheduleOptions } from "@/lib/use-schedule-options.ts";
@@ -29,17 +35,18 @@ export function NextBadge({
 }) {
 	const { options } = useScheduleOptions();
 	if (habit.archived_at !== null) return null;
+	if (routineStatus(habit, today) === "paused") return null;
 	// A task with a deadline (2.13.0): how long is left, or overdue.
-	const deadline = deadlineOf(habit.schedule);
-	if (deadline) {
+	const due = effectiveDueDate(habit, options.reschedules);
+	if (due) {
 		const label =
-			deadline.due_date < today
+			due < today
 				? {
-						text: overdueLabel(deadline.due_date, today).text,
+						text: overdueLabel(due, today).text,
 						dueToday: false,
 						late: true,
 					}
-				: { ...deadlineLabel(deadline.due_date, today), late: false };
+				: { ...deadlineLabel(due, today), late: false };
 		return (
 			<span
 				className={cn(
@@ -70,6 +77,7 @@ export function NextBadge({
 }
 
 export interface HabitCardProps {
+	management?: ManagementItem;
 	habit: Habit;
 	today: CalendarDate;
 	/** Past single dates and archived habits. */
@@ -77,6 +85,7 @@ export interface HabitCardProps {
 	/** The drag handle (reorderable lists only). */
 	handle?: ReactNode;
 	actions: ReactNode;
+	overdueActions?: ReactNode;
 	classification?: DesktopHabitClassification | null;
 	merged?: boolean;
 	ref?: Ref<HTMLLIElement>;
@@ -86,11 +95,13 @@ export interface HabitCardProps {
 
 /** One habit in the habits screen: name, when it happens, and its actions. */
 export function HabitCard({
+	management,
 	habit,
 	today,
 	muted = false,
 	handle,
 	actions,
+	overdueActions,
 	classification,
 	merged = false,
 	ref,
@@ -98,19 +109,20 @@ export function HabitCard({
 	className,
 }: HabitCardProps) {
 	const supported = isSupportedSchedule(habit.schedule);
+	const period = periodLabel(habit, today);
 	return (
 		<li
 			ref={ref}
 			style={style}
 			data-habit-id={habit.id}
 			className={cn(
-				"flex items-center gap-2 rounded-xl border border-night-border bg-night-surface py-3 pr-2 transition-colors hover:border-night-border-strong",
+				"flex flex-wrap items-center gap-2 rounded-xl border border-night-border bg-night-surface py-3 pr-2 transition-colors hover:border-night-border-strong",
 				handle ? "pl-1" : "pl-4",
 				className
 			)}
 		>
 			{handle}
-			<div className="flex min-w-0 flex-1 flex-col gap-2">
+			<div className="flex min-w-0 flex-1 basis-32 flex-col gap-2">
 				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
 					<span
 						className={cn(
@@ -129,8 +141,29 @@ export function HabitCard({
 									: "Tarefa"}
 						</span>
 					)}
+					{management &&
+						!(
+							period &&
+							(management.status === "paused" || management.status === "ended")
+						) && (
+							<span
+								className={
+									management.status === "overdue"
+										? "text-xs font-semibold text-night-warning"
+										: "text-xs font-medium text-night-accent-text"
+								}
+							>
+								{managementLabels[management.status]}
+								{management.completedOn &&
+									(management.status === "completed"
+										? " em "
+										: " · Concluída em ") +
+										formatDayMonthYear(management.completedOn)}
+							</span>
+						)}
 					{supported && !muted && <NextBadge habit={habit} today={today} />}
 				</div>
+				{period && <span className="text-sm text-night-muted">{period}</span>}
 				{supported ? (
 					<ScheduleStrip habit={habit} today={today} muted={muted} />
 				) : (
@@ -142,7 +175,35 @@ export function HabitCard({
 					</p>
 				)}
 			</div>
-			<div className="flex shrink-0 items-center">{actions}</div>
+			<div className="ml-auto flex max-w-full flex-wrap items-center justify-end">
+				{actions}
+			</div>
+			{overdueActions}
+			{management && management.occurrences.length > 0 && (
+				<details className="w-full min-w-0 border-t border-night-border">
+					<summary className="min-h-touch cursor-pointer py-3 text-sm font-semibold text-night-accent-text">
+						Ocorrências vinculadas ({management.occurrences.length})
+					</summary>
+					<ul className="space-y-3">
+						{management.occurrences.map((row) => (
+							<li key={row.habit.id} className="break-words text-sm">
+								<strong>{row.habit.name}</strong>
+								{row.habit.id === management.primaryId && " · Principal"}
+								<p className="text-night-muted">
+									{formatSchedule(row.habit.schedule)} ·{" "}
+									{managementLabels[row.status]}
+									{row.completedOn &&
+										(row.status === "completed" ? " em " : " · Concluída em ") +
+											formatDayMonthYear(row.completedOn)}
+								</p>
+								{row.habit.description && (
+									<p className="whitespace-pre-wrap">{row.habit.description}</p>
+								)}
+							</li>
+						))}
+					</ul>
+				</details>
+			)}
 		</li>
 	);
 }

@@ -61,6 +61,7 @@ export const DayResponse = z.object({
 	merged_history_ids: z.array(Uuid).optional(),
 	date: CalendarDate,
 	possible_habits: z.array(Habit),
+	exceptions: z.array(Habit).optional(),
 	completed_habit_ids: z.array(Uuid),
 	/**
 	 * Only for the user's today (2.8.0, additive): the overdue habits, in the

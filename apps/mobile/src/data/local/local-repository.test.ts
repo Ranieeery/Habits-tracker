@@ -337,6 +337,30 @@ describe("overdue habits on today (2.8.0)", () => {
 		return ctx;
 	}
 
+	it("replays an overdue postponement and its undo offline without shifting today's plan", async () => {
+		const { repository, store } = await seeded();
+		const original = "2026-10-05";
+		const moved = await repository.rescheduleHabit(CONDO, {
+			id: "00000000-0000-7000-8000-000000000701",
+			original_date: original,
+			from_date: original,
+			to_date: "2026-10-11",
+			sequence: 1,
+		});
+		expect((await repository.getDay(TODAY)).overdue).toEqual([]);
+		expect(
+			(await repository.getDay(original)).possible_habits.map((h) => h.id)
+		).not.toContain(CONDO);
+		expect(
+			(await repository.getDay("2026-10-11")).possible_habits.map((h) => h.id)
+		).toContain(CONDO);
+		await repository.undoReschedule(CONDO, moved.id);
+		expect((await repository.getDay(TODAY)).overdue?.[0]?.since).toBe(original);
+		expect((await store.readOutbox()).map((e) => e.mutation.type)).toEqual([
+			"reschedule.create",
+			"reschedule.undo",
+		]);
+	});
 	it("lists them on today only, from the local data", async () => {
 		const { repository } = await seeded();
 		const today = await repository.getDay(TODAY);
@@ -468,6 +492,77 @@ describe("deadline tasks (2.13.0)", () => {
 		expect(await repository.getDeadlineFirsts()).toEqual({
 			[ID]: "2026-09-10",
 		});
+	});
+
+	it("uses only completions from the current deadline period, including adjacent due-date edits", async () => {
+		const { repository, store } = setup();
+		await store.applyPullPage({
+			cursor: "1.3",
+			has_more: false,
+			changes: {
+				habits: [
+					{
+						...task(ID, "2026-10-12"),
+						schedule_history: [
+							{ before: "2026-10-01", schedule: EVERY_DAY },
+							{
+								before: "2026-10-05",
+								schedule: { type: "deadline", due_date: "2026-10-11" },
+							},
+						],
+					},
+				],
+				completions: ["2026-09-10", "2026-10-02"].map((date, i) => ({
+					id: "00000000-0000-7000-8000-00000000cdb" + i,
+					habit_id: ID,
+					date,
+					completed_at: 1,
+					created_at: 1,
+					updated_at: 1,
+					deleted_at: null,
+				})),
+			},
+		});
+		expect(await repository.getDeadlineFirsts()).toEqual({
+			[ID]: "2026-10-02",
+		});
+		expect(await repository.getTaskFirsts()).toEqual({ [ID]: "2026-10-02" });
+	});
+
+	it("keeps the prior year's early completion for a deadline converted to a routine", async () => {
+		const { repository, store } = setup();
+		await store.applyPullPage({
+			cursor: "1.2",
+			has_more: false,
+			changes: {
+				habits: [
+					{
+						...task(ID, "2026-01-03", "2025-12-01"),
+						schedule: EVERY_DAY,
+						schedule_history: [
+							{
+								before: "2026-01-04",
+								schedule: { type: "deadline", due_date: "2026-01-03" },
+							},
+						],
+					},
+				],
+				completions: [
+					{
+						id: "00000000-0000-7000-8000-00000000cdeb",
+						habit_id: ID,
+						date: "2025-12-31",
+						completed_at: 1,
+						created_at: 1,
+						updated_at: 1,
+						deleted_at: null,
+					},
+				],
+			},
+		});
+		const year = await repository.getYearSummary(2026);
+		expect(year.some((row) => row.date === "2026-01-03")).toBe(false);
+		expect(year.some((row) => row.date === "2026-01-04")).toBe(true);
 	});
 
 	it("lists an open task on today under deadline and marks it offline", async () => {
@@ -836,4 +931,55 @@ describe("merged tasks, insights, and recurring overdue (Phase 3)", () => {
 		).rejects.toMatchObject({ kind: "conflict" });
 		expect(await store.readOutbox()).toEqual([]);
 	});
+});
+
+it("follows offline one-off checks and unchecks", async () => {
+	const { repository } = setup();
+	const task = await repository.createHabit({
+		name: "Consulta",
+		description: "",
+		start_date: TODAY,
+		schedule: { type: "once", date: TODAY },
+	});
+	await repository.setCompletion(task.id, TODAY, true);
+	expect(await repository.getTaskFirsts()).toEqual({ [task.id]: TODAY });
+	await repository.setCompletion(task.id, TODAY, false);
+	expect(await repository.getTaskFirsts()).toEqual({});
+});
+
+it("loads historical one-off completions from SQLite and ignores deleted or superseded dates", async () => {
+	const { repository, store } = setup();
+	const id = "00000000-0000-7000-8000-00000000dabc";
+	await store.applyPullPage({
+		cursor: "1.4",
+		has_more: false,
+		changes: {
+			habits: [
+				{
+					id,
+					name: "Consulta",
+					description: "",
+					start_date: "2026-09-01",
+					schedule: { type: "once", date: "2026-09-03" },
+					sort_key: "a0",
+					archived_at: null,
+					created_at: 1,
+					updated_at: 1,
+					deleted_at: null,
+				},
+			],
+			completions: ["2026-09-02", "2026-09-03", "2026-09-04"].map(
+				(date, i) => ({
+					id: "00000000-0000-7000-8000-00000000caa" + i,
+					habit_id: id,
+					date,
+					completed_at: 1,
+					created_at: 1,
+					updated_at: 2,
+					deleted_at: i === 1 ? 2 : null,
+				})
+			),
+		},
+	});
+	expect(await repository.getTaskFirsts()).toEqual({ [id]: "2026-09-04" });
 });

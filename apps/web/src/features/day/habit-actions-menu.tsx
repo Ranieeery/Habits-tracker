@@ -10,6 +10,8 @@ import {
 	ArchiveRestoreIcon,
 	CalendarArrowUpIcon,
 	EllipsisVerticalIcon,
+	CircleMinusIcon,
+	CircleXIcon,
 	type LucideIcon,
 	NotebookTextIcon,
 	PencilIcon,
@@ -58,6 +60,8 @@ export type HabitActionHandler = (
 const ICONS: Record<HabitActionId, LucideIcon> = {
 	edit: PencilIcon,
 	reschedule: CalendarArrowUpIcon,
+	excused: CircleMinusIcon,
+	missed: CircleXIcon,
 	description: NotebookTextIcon,
 	archive: ArchiveIcon,
 	unarchive: ArchiveRestoreIcon,
@@ -114,6 +118,7 @@ function HabitActionItems({
 			<Separator />
 			{habitActions(habit, reschedule?.availability, {
 				archive: reschedule?.archive ?? true,
+				exceptions: !!reschedule?.occurrence.exceptionDate,
 			}).map((action) => {
 				const Icon = ICONS[action.id];
 				// 2.16.0: shown but unavailable, with the reason as its note. Not

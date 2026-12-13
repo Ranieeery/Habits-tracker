@@ -2,12 +2,18 @@
 // in one declarative list shared by the web menu and the mobile sheet.
 // Labels and order live only here; each app maps an action id to its icon
 // and handler, so a new action is one entry plus one handler.
-import type { Habit } from "@habits/contracts";
+import { type Habit, isSupportedSchedule } from "@habits/contracts";
 import { hasDescription } from "./description.ts";
 import type { RescheduleAvailability } from "./reschedule.ts";
 
 export type HabitActionId =
-	"edit" | "reschedule" | "description" | "archive" | "unarchive";
+	| "excused"
+	| "missed"
+	| "edit"
+	| "reschedule"
+	| "description"
+	| "archive"
+	| "unarchive";
 
 export interface HabitAction {
 	id: HabitActionId;
@@ -27,6 +33,8 @@ export interface HabitAction {
 export const HABIT_ACTIONS: readonly HabitAction[] = [
 	{ id: "edit", label: "Editar hábito", hint: "Vale para todos os dias" },
 	{ id: "reschedule", label: "Adiar", hint: "Só esta ocorrência" },
+	{ id: "excused", label: "Dispensar", hint: "Não afeta a taxa" },
+	{ id: "missed", label: "Registrar falta", hint: "Conta como não realizada" },
 	{ id: "description", label: "Ver descrição completa" },
 	{ id: "archive", label: "Arquivar", careful: true },
 	{ id: "unarchive", label: "Desarquivar" },
@@ -40,12 +48,18 @@ export const HABIT_ACTIONS: readonly HabitAction[] = [
  * days leave archiving out (`archive: false`): that stays on today.
  */
 export function habitActions(
-	habit: Pick<Habit, "archived_at"> & { description?: string },
+	habit: Pick<Habit, "archived_at"> &
+		Partial<Pick<Habit, "schedule" | "description">>,
 	reschedule: RescheduleAvailability = { state: "hidden" },
-	{ archive = true }: { archive?: boolean } = {}
+	{
+		archive = true,
+		exceptions = false,
+	}: { archive?: boolean; exceptions?: boolean } = {}
 ): HabitAction[] {
 	const archived = habit.archived_at !== null;
 	return HABIT_ACTIONS.flatMap((action): HabitAction[] => {
+		if (action.id === "excused" || action.id === "missed")
+			return exceptions && !archived ? [action] : [];
 		if (!archive && (action.id === "archive" || action.id === "unarchive")) {
 			return [];
 		}
@@ -55,7 +69,19 @@ export function habitActions(
 				? [{ ...action, disabledReason: reschedule.reason }]
 				: [action];
 		}
-		return isShown(action.id, habit, archived) ? [action] : [];
+		if (!isShown(action.id, habit, archived)) return [];
+		const schedule = habit.schedule;
+		if (
+			schedule &&
+			isSupportedSchedule(schedule) &&
+			(schedule.type === "once" || schedule.type === "deadline")
+		) {
+			if (action.id === "archive")
+				return [{ ...action, label: "Cancelar tarefa" }];
+			if (action.id === "unarchive")
+				return [{ ...action, label: "Reabrir tarefa" }];
+		}
+		return [action];
 	});
 }
 

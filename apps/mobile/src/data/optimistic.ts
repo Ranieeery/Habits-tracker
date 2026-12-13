@@ -1,5 +1,5 @@
 import type { SummaryDay } from "@habits/contracts";
-import { dayItems } from "@habits/core";
+import { dayItems, heatmapProgress } from "@habits/core";
 import type { DayData } from "./repository.ts";
 
 export interface CompletionChange {
@@ -29,7 +29,10 @@ export function withSummaryDay(
 	days: readonly SummaryDay[],
 	day: DayData
 ): SummaryDay[] {
-	const entry: SummaryDay = { date: day.date, ...dayItems(day).progress };
+	const entry: SummaryDay = {
+		date: day.date,
+		...heatmapProgress(dayItems(day)),
+	};
 	const others = days.filter((existing) => existing.date !== day.date);
 	if (entry.possible === 0) return others;
 	return [...others, entry].sort((a, b) =>

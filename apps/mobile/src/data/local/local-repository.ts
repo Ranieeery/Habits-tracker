@@ -5,8 +5,12 @@
 import {
 	type CalendarDate,
 	type Habit,
+	ExceptionSetMutation,
 	HabitCreateMutation,
 	HabitUpdateMutation,
+	LifecycleCreateMutation,
+	LifecycleUpdateMutation,
+	ScheduleUpdateMutation,
 	isSupportedSchedule,
 	type Mutation,
 	type UserSettings,
@@ -19,17 +23,21 @@ import {
 	applyHabitRestore,
 	ARCHIVED_REQUIRED_ERROR,
 	BACKFILL_DAYS,
+	changeException,
+	exceptionAt,
 	checkReschedule,
 	checkRescheduleUndo,
 	completionKey,
 	dayView,
 	deadlineOf,
 	findMergeWriteConflict,
-	firstCompletions,
+	firstForSchedule,
 	firstDayOfYear,
 	habitClassification,
 	insightPeriods,
 	isCalendarDate,
+	isValidLifecycle,
+	lifecycleConflict,
 	isWithinWriteWindow,
 	keyAfterLast,
 	lastDayOfYear,
@@ -43,6 +51,8 @@ import {
 	rescheduleBounds,
 	rescheduleIndex,
 	rescheduleProblemText,
+	scheduleEdit,
+	scheduleEditConflict,
 	sortHabits,
 	summarizeMergedYear,
 	todayIn,
@@ -113,7 +123,7 @@ export function createLocalRepository({
 
 	/** Server records plus the changes not yet confirmed by a full pull. */
 	async function view(
-		range: DateRange | "habits" | "all",
+		range: DateRange | "habits" | "tasks" | "all",
 		recurringOverdueFrom?: CalendarDate
 	) {
 		const [mirror, outbox] = await Promise.all([
@@ -126,14 +136,46 @@ export function createLocalRepository({
 		const replay = outbox
 			.filter((entry) => entry.state !== "failed")
 			.map((entry) => entry.mutation);
-		const state = materialize(mirror, replay, { now: now(), newId });
+		// Earlier builds did not capture the intended boundary. Mirror the
+		// server's account day for these changes without rewriting the queue or
+		// enabling server-side date window checks during offline replay.
+		const legacySchedule = replay.some(
+			(mutation) =>
+				(mutation.type === "habit.update" ||
+					mutation.type === "lifecycle.update") &&
+				mutation.changes.schedule !== undefined
+		);
+		const at = now();
+		const hasMove = replay.some(
+			(m) => m.type === "reschedule.create" || m.type === "reschedule.undo"
+		);
+		const rollout = hasMove ? await store.getRecurringOverdueFrom() : undefined;
+		const state = materialize(mirror, replay, {
+			...(hasMove && {
+				timeZone: (await settings()).timezone,
+				recurringOverdueFrom:
+					rollout && isCalendarDate(rollout) ? rollout : undefined,
+			}),
+			now: at,
+			newId,
+			...(legacySchedule && {
+				legacyScheduleDate: todayIn((await settings()).timezone, at),
+			}),
+		});
 		const habits = [...state.habits.values()];
-		// Deadline tasks keep all their completions (their first one counts).
+		// Include deadlines from earlier versions: a completion before the
+		// selected period can fulfill an old deadline inside that period.
 		// Postponed occurrences too (2.16.0): one from the nominal date on
 		// fulfills it.
 		const reschedules = [...state.reschedules.values()];
 		const keptIds = new Set([
-			...habits.filter((habit) => deadlineOf(habit.schedule)).map((h) => h.id),
+			...habits
+				.filter(
+					(habit) =>
+						deadlineOf(habit.schedule) ||
+						habit.schedule_history?.some((row) => deadlineOf(row.schedule))
+				)
+				.map((h) => h.id),
 			...reschedules
 				.filter((row) => row.deleted_at === null)
 				.map((row) => row.habit_id),
@@ -176,6 +218,7 @@ export function createLocalRepository({
 			(completion) =>
 				range !== "habits" &&
 				(range === "all" ||
+					range === "tasks" ||
 					(completion.date >= range.from && completion.date <= range.to) ||
 					keptIds.has(completion.habit_id) ||
 					(monthlyMin !== null &&
@@ -200,6 +243,40 @@ export function createLocalRepository({
 	async function write(mutation: Mutation) {
 		await store.enqueue(mutation, now());
 		onWrite();
+	}
+
+	async function taskFirsts(onlyDeadlines: boolean) {
+		const { habits, completions } = await view("tasks");
+		const dates = new Map<string, CalendarDate[]>();
+		for (const row of completions) {
+			if (row.deleted_at !== null) continue;
+			const list = dates.get(row.habit_id) ?? [];
+			list.push(row.date);
+			dates.set(row.habit_id, list);
+		}
+		const firsts: Record<string, CalendarDate> = {};
+		for (const habit of habits) {
+			const { schedule } = habit;
+			if (habit.deleted_at !== null || !isSupportedSchedule(schedule)) continue;
+			if (
+				schedule.type !== "deadline" &&
+				(onlyDeadlines || schedule.type !== "once")
+			)
+				continue;
+			const completed = dates.get(habit.id);
+			if (!completed) continue;
+			const currentStart =
+				habit.schedule_history?.at(-1)?.before ?? habit.start_date;
+			const first = firstForSchedule(
+				habit,
+				currentStart,
+				schedule.type === "once"
+					? completed.filter((date) => date >= schedule.date)
+					: completed
+			);
+			if (first) firsts[habit.id] = first;
+		}
+		return firsts;
 	}
 
 	return {
@@ -238,18 +315,24 @@ export function createLocalRepository({
 			}
 			// Last in the list, already before it syncs.
 			const { habits } = await view("habits");
-			const parsed = HabitCreateMutation.safeParse({
+			const schema = input.lifecycle
+				? LifecycleCreateMutation
+				: HabitCreateMutation;
+			const parsed = schema.safeParse({
 				mutation_id: newId(),
 				created_at: at,
-				type: "habit.create",
+				type: schema.shape.type.value,
 				id: input.id ?? newId(),
 				name: input.name,
 				...(input.description && { description: input.description }),
+				...(input.lifecycle && { lifecycle: input.lifecycle }),
 				schedule: input.schedule,
 				start_date: input.start_date,
 				sort_key: input.sort_key ?? keyAfterLast(habits),
 			});
 			if (!parsed.success) throw invalid(parsed.error);
+			if (!isValidLifecycle(parsed.data))
+				throw new DataError("invalid", "Período inválido.");
 			await write(parsed.data);
 			return newHabit(
 				{
@@ -266,16 +349,64 @@ export function createLocalRepository({
 				throw new DataError("not_found", "Habit not found");
 			}
 			const at = now();
-			const parsed = HabitUpdateMutation.safeParse({
+			const period = changes.lifecycle !== undefined;
+			const today = changes.schedule
+				? todayIn((await settings()).timezone, at)
+				: undefined;
+			const schema = changes.schedule
+				? ScheduleUpdateMutation
+				: period
+					? LifecycleUpdateMutation
+					: HabitUpdateMutation;
+			const parsed = schema.safeParse({
 				mutation_id: newId(),
 				created_at: at,
-				type: "habit.update",
+				type: schema.shape.type.value,
 				habit_id: habitId,
-				changes,
+				changes: {
+					...(period && { expected_lifecycle: habit.lifecycle ?? null }),
+					...changes,
+					...(today && {
+						schedule_edit:
+							changes.schedule_edit ?? scheduleEdit(habit, today, false),
+					}),
+				},
 			});
 			if (!parsed.success) throw invalid(parsed.error);
-			const result = applyHabitChanges(habit, parsed.data.changes, at);
-			if (result.changed) await write(parsed.data);
+			if (today && scheduleEditConflict(habit, parsed.data.changes, today))
+				throw new DataError(
+					"conflict",
+					"A repetição mudou. Confira e tente novamente."
+				);
+			const result = applyHabitChanges(habit, parsed.data.changes, at, today);
+			if (lifecycleConflict(habit, parsed.data.changes))
+				throw new DataError(
+					"conflict",
+					"O período mudou. Confira e tente novamente."
+				);
+			if (!isValidLifecycle(result.habit))
+				throw new DataError("invalid", "Período inválido.");
+			if (result.changed) {
+				// Cancelling/reopening a task also changes its lifecycle, even
+				// when the UI supplied only the archive flag.
+				const mutation = parsed.data;
+				const lifecycle = result.habit.lifecycle;
+				if (
+					mutation.type === "habit.update" &&
+					lifecycle &&
+					lifecycle !== habit.lifecycle
+				) {
+					await write({
+						...mutation,
+						type: "lifecycle.update",
+						changes: {
+							...mutation.changes,
+							lifecycle,
+							expected_lifecycle: habit.lifecycle ?? null,
+						},
+					});
+				} else await write(mutation);
+			}
 			return result.habit;
 		},
 
@@ -315,12 +446,8 @@ export function createLocalRepository({
 			return result.habit;
 		},
 
-		async getDeadlineFirsts() {
-			const { timezone } = await settings();
-			const today = todayIn(timezone, now());
-			const { completions } = await view({ from: today, to: today });
-			return Object.fromEntries(firstCompletions(completions));
-		},
+		getTaskFirsts: () => taskFirsts(false),
+		getDeadlineFirsts: () => taskFirsts(true),
 
 		async getReschedules() {
 			const { reschedules, completions } = await view({
@@ -365,7 +492,16 @@ export function createLocalRepository({
 				.map((c) => c.date);
 			// The same rule the server runs, with today's local date (the
 			// mutation carries it: an offline postponement is judged by it).
+			const rollout = await store.getRecurringOverdueFrom();
 			const problem = checkReschedule({
+				options: {
+					timeZone: timezone,
+					reschedules: rescheduleIndex(rows, state.completions.values()),
+					recurringOverdueFrom:
+						rollout && isCalendarDate(rollout) && rollout <= today
+							? rollout
+							: undefined,
+				},
 				habit,
 				rows,
 				completedDates,
@@ -418,6 +554,7 @@ export function createLocalRepository({
 			);
 			if (conflict) throw mergeConflictError(conflict);
 			const problem = checkRescheduleUndo({
+				timeZone: timezone,
 				habit,
 				rows: [...state.reschedules.values()],
 				row,
@@ -582,6 +719,51 @@ export function createLocalRepository({
 				unknown,
 			};
 		},
+		async setException(habitId, change) {
+			const [{ timezone }, org, { state, index, completions }] =
+				await Promise.all([
+					settings(),
+					store.getDesktopOrganization(),
+					view("all"),
+				]);
+			const at = now();
+			const mutation = ExceptionSetMutation.safeParse({
+				type: "exception.set",
+				habit_id: habitId,
+				change,
+				created_at: at,
+				mutation_id: newId(),
+			});
+			if (!mutation.success) throw invalid(mutation.error);
+			const habit = state.habits.get(habitId);
+			if (!habit || habit.deleted_at !== null)
+				throw new DataError("not_found", "Habit not found");
+			const conflict = findMergeWriteConflict(
+				habitId,
+				change.date,
+				[...state.habits.values()],
+				org.merges
+			);
+			if (conflict) throw mergeConflictError(conflict);
+			const completedDates = completions
+				.filter((row) => row.habit_id === habitId && row.deleted_at === null)
+				.map((row) => row.date);
+			if (
+				!changeException(
+					habit,
+					mutation.data.change,
+					todayIn(timezone, at),
+					{ timeZone: timezone, reschedules: index },
+					completedDates,
+					at
+				)
+			)
+				throw new DataError(
+					"conflict",
+					"Esta ocorrência mudou ou não pode mais ser alterada."
+				);
+			await write(mutation.data);
+		},
 		async setCompletion(habitId, date, completed) {
 			const { timezone } = await settings();
 			const at = now();
@@ -603,6 +785,8 @@ export function createLocalRepository({
 				org.merges
 			);
 			if (conflict) throw mergeConflictError(conflict);
+			if (completed && exceptionAt(habit, date))
+				throw new DataError("conflict", "Desfaça a exceção antes de concluir.");
 			const current = state.completions.get(completionKey(habitId, date));
 			// Already in that state: nothing to send.
 			if (current && (current.deleted_at === null) === completed) return;

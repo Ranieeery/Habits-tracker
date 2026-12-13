@@ -42,6 +42,97 @@ function set(n: number, completionId: string, completed = true): Mutation {
 }
 
 describe("local migrations", () => {
+	it("adds exceptions to a v7 mirror without rewriting schedule versions or pending changes", async () => {
+		const db = openNodeDatabase();
+		await db.exec(
+			`BEGIN; ${MIGRATIONS.slice(0, 7).join("\n")} PRAGMA user_version = 7; COMMIT;`
+		);
+		const schedule = { type: "weekdays", days: [1] };
+		const history = [{ before: "2026-10-09", schedule }];
+		await db.run(
+			"INSERT INTO habits(id,name,schedule,start_date,created_at,updated_at,schedule_history) VALUES(?, 'Ler', ?, '2026-10-01', 1, 1, ?)",
+			[HABIT, JSON.stringify(schedule), JSON.stringify(history)]
+		);
+		const pending = set(1, id(9));
+		await db.run(
+			"INSERT INTO outbox(mutation_id,type,habit_id,payload,created_at) VALUES(?, 'completion.set', ?, ?, 1)",
+			[pending.mutation_id, HABIT, JSON.stringify(pending)]
+		);
+		await migrate(db);
+		const store = createLocalStore(async () => db);
+		const habit = (await store.readMirror()).habits[0];
+		expect(habit?.schedule_history).toEqual(history);
+		expect(habit?.exceptions).toBeUndefined();
+		expect((await store.readOutbox())[0]?.mutation).toEqual(pending);
+		await db.close();
+	});
+	it("preserves a v6 routine, pauses, completion and pending edit when adding schedule history", async () => {
+		const db = openNodeDatabase();
+		await db.exec(
+			`BEGIN; ${MIGRATIONS.slice(0, 6).join("\n")} PRAGMA user_version = 6; COMMIT;`
+		);
+		const lifecycle = {
+			end_date: "2026-11-01",
+			pauses: [{ start_date: "2026-10-04", resume_date: "2026-10-07" }],
+		};
+		await db.run(
+			"INSERT INTO habits (id,name,schedule,start_date,created_at,updated_at,lifecycle) VALUES (?, 'Ler', ?, '2026-10-01',1,1,?)",
+			[
+				HABIT,
+				JSON.stringify({ type: "weekdays", days: [1] }),
+				JSON.stringify(lifecycle),
+			]
+		);
+		await db.run(
+			"INSERT INTO completions (id,habit_id,date,completed_at,created_at,updated_at) VALUES (?,?,'2026-10-09',1,1,1)",
+			[id(102), HABIT]
+		);
+		const pending: Mutation = {
+			mutation_id: id(101),
+			created_at: 10,
+			habit_id: HABIT,
+			type: "habit.update",
+			changes: { schedule: { type: "weekdays", days: [2] } },
+		};
+		await db.run(
+			"INSERT INTO outbox (mutation_id,type,habit_id,payload,created_at) VALUES (?, 'habit.update', ?, ?, 10)",
+			[pending.mutation_id, HABIT, JSON.stringify(pending)]
+		);
+		await migrate(db);
+		const store = createLocalStore(async () => db);
+		const mirror = await store.readMirror();
+		expect(mirror.habits[0]).toMatchObject({ id: HABIT, lifecycle });
+		expect(mirror.habits[0]?.schedule_history).toBeUndefined();
+		expect(mirror.completions[0]?.id).toBe(id(102));
+		expect((await store.readOutbox())[0]?.mutation).toEqual(pending);
+		await db.close();
+	});
+	it("upgrades v5 without changing existing records, outbox payloads or the cursor", async () => {
+		const db = openNodeDatabase();
+		await db.exec(
+			`BEGIN; ${MIGRATIONS.slice(0, 5).join("\n")} PRAGMA user_version = 5; COMMIT;`
+		);
+		await db.run(
+			"INSERT INTO habits (id,name,schedule,start_date,created_at,updated_at) VALUES (?, 'Ler', ?, '2026-10-01',1,1)",
+			[HABIT, JSON.stringify({ type: "weekdays", days: [1] })]
+		);
+		const payload = JSON.stringify(set(1, id(1)));
+		await db.run(
+			"INSERT INTO outbox (mutation_id,type,habit_id,payload,created_at) VALUES (?, 'completion.set', ?, ?, 10)",
+			[id(101), HABIT, payload]
+		);
+		await db.run("INSERT INTO meta (key,value) VALUES ('cursor','before')");
+		await migrate(db);
+		expect(await db.first("SELECT id, lifecycle FROM habits")).toEqual({
+			id: HABIT,
+			lifecycle: null,
+		});
+		expect(await db.first("SELECT payload FROM outbox")).toEqual({ payload });
+		expect(await db.first("SELECT value FROM meta WHERE key='cursor'")).toEqual(
+			{ value: "before" }
+		);
+		await db.close();
+	});
 	it("bring an empty database to the latest version, once", async () => {
 		const db = openNodeDatabase();
 		expect(await migrate(db)).toBe(MIGRATIONS.length);
@@ -298,7 +389,7 @@ describe("local migration 5 and Phase 3 store methods", () => {
 		...overrides,
 	});
 
-	it("migrates v4 -> v5 preserving existing pending outbox and mirror records", async () => {
+	it("migrates v4 to current preserving existing pending outbox and mirror records", async () => {
 		const db = openNodeDatabase();
 		await db.exec(
 			`BEGIN; ${MIGRATIONS[0]} ${MIGRATIONS[1]} ${MIGRATIONS[2]} ${MIGRATIONS[3]} PRAGMA user_version = 4; COMMIT;`
@@ -312,11 +403,11 @@ describe("local migration 5 and Phase 3 store methods", () => {
 			[id(101), HABIT, JSON.stringify(set(1, id(1)))]
 		);
 
-		expect(await migrate(db)).toBe(5);
+		expect(await migrate(db)).toBe(MIGRATIONS.length);
 		const version = await db.first<{ user_version: number }>(
 			"PRAGMA user_version"
 		);
-		expect(version?.user_version).toBe(5);
+		expect(version?.user_version).toBe(MIGRATIONS.length);
 		expect(
 			await db.first<{ n: number }>(
 				"SELECT COUNT(*) AS n FROM desktop_organization"

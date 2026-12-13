@@ -128,3 +128,27 @@ export function findMergeWriteConflict(
 	}
 	return null;
 }
+
+/** Available actions for a non-merged item. Pinning keeps the current category after schedule edits. */
+export function classificationMenuState(
+	current: DesktopHabitClassification | null,
+	explicit: DesktopHabitClassification | undefined
+) {
+	const actions: { value: DesktopHabitClassification | null; label: string }[] =
+		[];
+	if (current !== "task")
+		actions.push({ value: "task", label: "Classificar como tarefa" });
+	if (current !== "routine")
+		actions.push({ value: "routine", label: "Classificar como rotina" });
+	if (explicit)
+		actions.push({ value: null, label: "Restaurar classificação automática" });
+	else if (current)
+		actions.push({ value: current, label: "Fixar classificação atual" });
+	const category = current === "task" ? "Tarefa" : "Rotina";
+	return {
+		description: current
+			? category + (explicit ? " · Manual" : " · Automática")
+			: "Sem classificação",
+		actions,
+	};
+}

@@ -32,7 +32,81 @@ export const SortKey = z
 	.regex(/^[0-9A-Za-z]+$/);
 export type SortKey = z.infer<typeof SortKey>;
 
+/** The last day is inclusive. A pause excludes its resume date. */
+export const RoutineLifecycle = z.object({
+	/** Only a newly cancelled task stops counting on the archive day. */
+	cancelled: z.literal(true).optional(),
+	end_date: CalendarDate.nullable(),
+	pauses: z
+		.array(
+			z.object({
+				start_date: CalendarDate,
+				resume_date: CalendarDate,
+			})
+		)
+		.refine(
+			(pauses) =>
+				pauses.every(
+					(pause, i) =>
+						pause.start_date < pause.resume_date &&
+						(i === 0 || pauses[i - 1]!.resume_date <= pause.start_date)
+				),
+			"Pauses must be ordered, nonempty and disjoint"
+		),
+});
+export type RoutineLifecycle = z.infer<typeof RoutineLifecycle>;
+
+/** Previous schedules, oldest first. Each boundary is exclusive. */
+export const ScheduleHistory = z
+	.array(
+		z.object({
+			before: CalendarDate,
+			schedule: StoredSchedule,
+			lifecycle: RoutineLifecycle.optional(),
+		})
+	)
+	.refine(
+		(rows) =>
+			rows.every((row, i) => i === 0 || rows[i - 1]!.before < row.before),
+		"Schedule boundaries must be strictly increasing"
+	);
+export type ScheduleHistory = z.infer<typeof ScheduleHistory>;
+export const ScheduleEdit = z.object({
+	effective_from: CalendarDate,
+	expected_schedule: StoredSchedule,
+	expected_history: ScheduleHistory,
+});
+export type ScheduleEdit = z.infer<typeof ScheduleEdit>;
+
+export const EXCEPTION_REASON_MAX_LENGTH = 500;
+export const OccurrenceException = z
+	.object({
+		date: CalendarDate,
+		kind: z.enum(["excused", "missed"]),
+		reason: z
+			.string()
+			.trim()
+			.min(1)
+			.max(EXCEPTION_REASON_MAX_LENGTH)
+			.optional(),
+	})
+	.refine((row) => row.kind === "missed" || row.reason === undefined);
+export type OccurrenceException = z.infer<typeof OccurrenceException>;
+export const ExceptionChange = z
+	.object({
+		date: CalendarDate,
+		exception: OccurrenceException.nullable(),
+		expected: OccurrenceException.nullable(),
+	})
+	.refine(
+		({ date, exception, expected }) =>
+			(exception === null) !== (expected === null) &&
+			(exception ?? expected)?.date === date
+	);
+export type ExceptionChange = z.infer<typeof ExceptionChange>;
+
 export const Habit = z.object({
+	exceptions: z.array(OccurrenceException).optional(),
 	...SyncableFields,
 	name: HabitName,
 	/** Empty when none; defaults to empty from an API older than 2.12.0. */
@@ -42,6 +116,8 @@ export const Habit = z.object({
 	 * `UnsupportedSchedule`). Writes always validate with `Schedule`.
 	 */
 	schedule: StoredSchedule,
+	schedule_history: ScheduleHistory.optional(),
+	lifecycle: RoutineLifecycle.optional(),
 	/** First local date on which the habit is possible. */
 	start_date: CalendarDate,
 	archived_at: TimestampMs.nullable(),
@@ -60,6 +136,7 @@ export const CreateHabitRequest = z.object({
 	/** Optional (2.12.0): absent = empty. */
 	description: HabitDescription.optional(),
 	schedule: Schedule,
+	lifecycle: RoutineLifecycle.optional(),
 	start_date: CalendarDate,
 	/** Where the habit goes; absent = after the last one (server assigns). */
 	sort_key: SortKey.optional(),
@@ -72,6 +149,9 @@ export const UpdateHabitRequest = z
 		/** Empty clears it (2.12.0). */
 		description: HabitDescription,
 		schedule: Schedule,
+		lifecycle: RoutineLifecycle,
+		expected_lifecycle: RoutineLifecycle.nullable(),
+		schedule_edit: ScheduleEdit,
 		archived: z.boolean(),
 		/** Moves the habit (a key between its new neighbors). */
 		sort_key: SortKey,
@@ -85,15 +165,15 @@ export type HabitParams = z.infer<typeof HabitParams>;
 export const HabitResponse = z.object({ habit: Habit });
 export type HabitResponse = z.infer<typeof HabitResponse>;
 
+const TaskCompletion = z.object({ habit_id: Uuid, date: CalendarDate });
+
 export const HabitListResponse = z.object({
+	schedule_history_supported: z.literal(true).optional(),
 	habits: z.array(Habit),
-	/**
-	 * First completion of each deadline task that has one (2.13.0, additive):
-	 * done tasks go to "Passados". Absent from older APIs.
-	 */
-	deadline_completions: z
-		.array(z.object({ habit_id: Uuid, date: CalendarDate }))
-		.optional(),
+	/** First live completion, split by schedule for older clients. */
+	deadline_completions: z.array(TaskCompletion).optional(),
+	/** Present for single-date tasks since 2.18.0, including merged sources. */
+	once_completions: z.array(TaskCompletion).optional(),
 });
 export type HabitListResponse = z.infer<typeof HabitListResponse>;
 

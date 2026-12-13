@@ -1,6 +1,8 @@
-// Postponing one occurrence of a fixed-day habit (2.16.0): a single date or
-// one day of a days-of-the-month habit moves to a later date without leaving
-// a failure on its nominal date. The rules here are the only ones: the API
+import { type OverdueOptions, overdueOccurrence } from "./overdue.ts";
+import type { ScheduleOptions } from "./schedule.ts";
+import { exceptionAt } from "./exception.ts";
+import { scheduleAt } from "./schedule-history.ts";
+// Postpone one occurrence without shifting the series. The rules here are the only ones: the API
 // (REST and sync), the web and the mobile app all call `checkReschedule` and
 // `checkRescheduleUndo`. Pure: today and the time zone are parameters.
 import type {
@@ -9,9 +11,10 @@ import type {
 	HabitReschedule,
 	StoredSchedule,
 } from "@habits/contracts";
-import { addDays, parseCalendarDate } from "./dates.ts";
+import { addDays, localDateAt, parseCalendarDate } from "./dates.ts";
 import { MONTH_NAMES } from "./habit-draft.ts";
 import {
+	moveTo,
 	isMoveValid,
 	isReschedulableSchedule,
 	movesOf,
@@ -22,6 +25,7 @@ import {
 } from "./reschedule-index.ts";
 import type { SchedulableHabit } from "./schedule.ts";
 import { matchesSchedule } from "./schedule-match.ts";
+import { outsidePeriod } from "./lifecycle.ts";
 import { formatDayMonth } from "./schedule-text.ts";
 
 /** Postponements per occurrence. */
@@ -31,7 +35,7 @@ export const MAX_RESCHEDULES = 2;
 export const RESCHEDULE_MAX_DAYS = 90;
 
 export type RescheduleProblem =
-	/** Not a single date or days of the month. */
+	/** The schedule cannot be postponed. */
 	| "not_reschedulable"
 	| "archived"
 	/** The nominal date is not an occurrence of the habit's schedule. */
@@ -47,14 +51,14 @@ export type RescheduleProblem =
 	| "not_later"
 	/** More than `RESCHEDULE_MAX_DAYS` after today. */
 	| "too_far"
-	/** Days of the month: on or after the next nominal occurrence. */
+	/** On or after the next nominal occurrence. */
 	| "crosses_next";
 
 export type RescheduleUndoProblem =
 	| "archived"
 	/** A later postponement of the same occurrence is live. */
 	| "not_last"
-	/** The date it would go back to already went by (no failure afterwards). */
+	/** The original date passed and the move did not resolve an overdue item. */
 	| "undo_passed";
 
 /** The habit fields the rules read. */
@@ -93,9 +97,10 @@ export function occurrenceState(
 }
 
 /** Why the latest allowed date is what it is. */
-export type RescheduleLimit = "days" | "next";
+export type RescheduleLimit = "days" | "next" | "period";
 
 export interface RescheduleBounds {
+	pauses?: NonNullable<SchedulableHabit["lifecycle"]>["pauses"];
 	/** The earliest new date: the day after the effective date and today. */
 	min: CalendarDate;
 	max: CalendarDate;
@@ -110,7 +115,7 @@ export interface RescheduleBounds {
  * the month so close together that the next one comes right after).
  */
 export function rescheduleBounds(
-	habit: { schedule: StoredSchedule; start_date: CalendarDate },
+	habit: Pick<SchedulableHabit, "schedule" | "start_date" | "lifecycle">,
 	occurrence: Pick<OccurrenceState, "original" | "effective">,
 	today: CalendarDate
 ): RescheduleBounds | null {
@@ -123,6 +128,23 @@ export function rescheduleBounds(
 		beforeNext !== null && beforeNext < byDays
 			? { min, max: beforeNext, limit: "next", next }
 			: { min, max: byDays, limit: "days", next };
+	const end = habit.lifecycle?.end_date;
+	if (end && end < bounds.max) {
+		bounds.max = end;
+		bounds.limit = "period";
+	}
+	const pauses = habit.lifecycle?.pauses ?? [];
+	if (pauses.length) {
+		bounds.pauses = pauses;
+		for (const p of pauses)
+			if (p.start_date <= bounds.min && bounds.min < p.resume_date)
+				bounds.min = p.resume_date;
+		for (const p of [...pauses].reverse())
+			if (p.start_date <= bounds.max && bounds.max < p.resume_date) {
+				bounds.max = addDays(p.start_date, -1);
+				bounds.limit = "period";
+			}
+	}
 	return bounds.min <= bounds.max ? bounds : null;
 }
 
@@ -155,7 +177,8 @@ export interface RescheduleRequest {
 }
 
 export interface RescheduleCheckInput {
-	habit: ReschedulableHabit;
+	options?: OverdueOptions;
+	habit: ReschedulableHabit & { created_at?: number };
 	/** The habit's postponement rows (tombstones are ignored). */
 	rows: Iterable<RescheduleFacts>;
 	/** The habit's live completion dates. */
@@ -170,18 +193,31 @@ export interface RescheduleCheckInput {
  * when it may be written. Deleted habits are the caller's `not_found`.
  */
 export function checkReschedule({
+	options,
 	habit,
 	rows,
 	completedDates,
 	request,
 	today,
 }: RescheduleCheckInput): RescheduleProblem | null {
-	if (!isReschedulableSchedule(habit.schedule)) return "not_reschedulable";
+	const schedule = scheduleAt(habit, request.original_date);
+	if (
+		!(schedule.type === "deadline" && request.from_date < today) &&
+		!isReschedulableSchedule(schedule)
+	)
+		return "not_reschedulable";
 	if (habit.archived_at !== null) return "archived";
 	const original = request.original_date;
-	if (original < habit.start_date || !matchesSchedule(habit.schedule, original))
+	if (outsidePeriod(habit, original) || outsidePeriod(habit, request.to_date))
+		return "not_an_occurrence";
+	if (original < habit.start_date || !matchesSchedule(schedule, original))
 		return "not_an_occurrence";
 	const state = occurrenceState(rows, habit.id, original);
+	if (
+		exceptionAt(habit, state.effective) ||
+		exceptionAt(habit, request.to_date)
+	)
+		return "stale";
 	if (state.count >= MAX_RESCHEDULES) return "limit_reached";
 	if (
 		request.from_date !== state.effective ||
@@ -190,8 +226,19 @@ export function checkReschedule({
 		return "stale";
 	}
 	if (state.count > 0 && !isMoveValid(habit, state)) return "stale";
-	if (state.effective < today) return "occurrence_passed";
-	if (isFulfilled(habit, state, completedDates, today)) return "already_done";
+	const dates = new Set(completedDates);
+	if (state.effective < today) {
+		if (!options || habit.created_at === undefined) return "occurrence_passed";
+		const late = overdueOccurrence(
+			{ ...habit, created_at: habit.created_at },
+			dates,
+			today,
+			options
+		);
+		if (!late || late.since !== state.effective) return "occurrence_passed";
+		if (late.completedToday) return "already_done";
+	}
+	if (isFulfilled(habit, state, dates, today)) return "already_done";
 	if (request.to_date <= state.effective || request.to_date <= today)
 		return "not_later";
 	const bounds = rescheduleBounds(habit, state, today);
@@ -203,20 +250,21 @@ export function checkReschedule({
 }
 
 export interface RescheduleUndoInput {
-	habit: Pick<SchedulableHabit, "archived_at">;
+	habit: Pick<SchedulableHabit, "archived_at" | "exceptions">;
 	rows: Iterable<RescheduleFacts>;
 	/** The row to undo (live). */
-	row: RescheduleFacts;
+	row: RescheduleFacts & { created_at?: number };
+	timeZone?: string;
 	today: CalendarDate;
 }
 
 /**
  * Whether the last postponement of an occurrence can be undone: only the
- * live row with the highest sequence, and only while the date it brings the
- * occurrence back to is today or later (undoing later would put a failure
- * back on a past day). A tombstoned row is the caller's no-op.
+ * latest live row. A move made after its original date can be undone
+ * until the destination day, restoring the existing failure.
  */
 export function checkRescheduleUndo({
+	timeZone,
 	habit,
 	rows,
 	row,
@@ -224,8 +272,21 @@ export function checkRescheduleUndo({
 }: RescheduleUndoInput): RescheduleUndoProblem | null {
 	if (habit.archived_at !== null) return "archived";
 	const state = occurrenceState(rows, row.habit_id, row.original_date);
-	if (state.last?.id !== row.id) return "not_last";
-	if (row.from_date < today) return "undo_passed";
+	if (
+		exceptionAt(habit, row.to_date) ||
+		exceptionAt(habit, row.from_date) ||
+		state.last?.id !== row.id
+	)
+		return "not_last";
+	if (
+		row.from_date < today &&
+		!(
+			row.to_date > today &&
+			row.created_at !== undefined &&
+			localDateAt(row.created_at, timeZone ?? "UTC") > row.from_date
+		)
+	)
+		return "undo_passed";
 	return null;
 }
 
@@ -345,7 +406,7 @@ export function rescheduleProblemText(
 ): string {
 	switch (problem) {
 		case "not_reschedulable":
-			return "Só dá para adiar hábitos de data única ou de dias do mês.";
+			return "Esta repetição não permite adiamento.";
 		case "archived":
 			return "O hábito está arquivado.";
 		case "not_an_occurrence":
@@ -400,18 +461,24 @@ export interface RescheduleRowContext {
 }
 
 /**
- * "Adiar" on a habit row: only on today and the preview days, on the row
- * whose occurrence lives that day (not overdue, not done, the habit a single
- * date or days of the month and not archived); disabled with the reason when
+ * "Adiar" on a habit row: available for actionable overdue rows and on the row
+ * whose occurrence lives that day (not done, supported and not archived); disabled with the reason when
  * the limit is reached or no date is left before the next occurrence.
  */
 export function rescheduleAvailability(
-	habit: Pick<SchedulableHabit, "schedule" | "start_date" | "archived_at">,
+	habit: Pick<
+		SchedulableHabit,
+		"schedule" | "start_date" | "archived_at" | "lifecycle"
+	>,
 	row: RescheduleRowContext
 ): RescheduleAvailability {
-	if (!isReschedulableSchedule(habit.schedule)) return { state: "hidden" };
+	if (
+		!(row.overdue && habit.schedule.type === "deadline") &&
+		!isReschedulableSchedule(habit.schedule)
+	)
+		return { state: "hidden" };
 	if (habit.archived_at !== null) return { state: "hidden" };
-	if (row.date < row.today || row.overdue || row.done)
+	if (row.date < row.today !== row.overdue || row.done)
 		return { state: "hidden" };
 	if (row.count >= MAX_RESCHEDULES) {
 		return { state: "disabled", reason: LIMIT_REACHED_TEXT };
@@ -425,12 +492,38 @@ export function rescheduleAvailability(
 	if (bounds === null) {
 		return {
 			state: "disabled",
-			reason: "Sem data possível antes da próxima ocorrência",
+			reason:
+				habit.lifecycle?.end_date || habit.lifecycle?.pauses.length
+					? "Sem data livre no período ativo antes da próxima ocorrência"
+					: "Sem data possível antes da próxima ocorrência",
 		};
 	}
 	return { state: "enabled" };
 }
 
+export function overdueReschedule(
+	habit: SchedulableHabit,
+	since: CalendarDate,
+	today: CalendarDate,
+	options: ScheduleOptions
+) {
+	const moved = moveTo(habit, since, options.reschedules);
+	const count = moved?.count ?? 0;
+	const availability = rescheduleAvailability(habit, {
+		date: since,
+		today,
+		overdue: true,
+		done: false,
+		count,
+		rescheduledFrom: moved?.original ?? null,
+	});
+	return {
+		availability,
+		original: moved?.original ?? since,
+		count,
+		effective: since,
+	};
+}
 export interface RescheduleShortcut {
 	label: string;
 	date: CalendarDate;
@@ -461,13 +554,18 @@ export function rescheduleShortcuts(
 			];
 	return choices.map((choice) => ({
 		...choice,
-		disabledReason:
-			choice.date < bounds.min
+		disabledReason: bounds.pauses?.some(
+			(p) => p.start_date <= choice.date && choice.date < p.resume_date
+		)
+			? "A rotina estará pausada"
+			: choice.date < bounds.min
 				? `Precisa ser depois de ${formatDayMonth(addDays(bounds.min, -1), today)}`
 				: choice.date > bounds.max
-					? bounds.limit === "next" && bounds.next !== null
-						? `Passa da próxima ocorrência (${formatDayMonth(bounds.next, today)})`
-						: `Mais de ${RESCHEDULE_MAX_DAYS} dias à frente`
+					? bounds.limit === "period"
+						? "Fora do período ativo da rotina"
+						: bounds.limit === "next" && bounds.next !== null
+							? `Passa da próxima ocorrência (${formatDayMonth(bounds.next, today)})`
+							: `Mais de ${RESCHEDULE_MAX_DAYS} dias à frente`
 					: null,
 	}));
 }
@@ -548,7 +646,10 @@ export const RESCHEDULE_UNDONE_TOAST = "Adiamento desfeito";
  * not deleted): those valid now and not under the new schedule.
  */
 export function orphanedReschedules(
-	habit: Pick<SchedulableHabit, "id" | "schedule" | "start_date">,
+	habit: Pick<
+		SchedulableHabit,
+		"id" | "schedule" | "start_date" | "schedule_history"
+	>,
 	next: { schedule: StoredSchedule; start_date: CalendarDate },
 	index: RescheduleIndex
 ): OccurrenceMove[] {

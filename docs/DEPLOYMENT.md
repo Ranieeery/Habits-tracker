@@ -359,7 +359,13 @@ Depois de conferir as contagens, troque o `database_id` (e o `database_name`) em
 
 As sessões também vêm no backup. Alterações feitas depois do backup se perdem no servidor, mas os aparelhos com pendências no outbox as reenviam, e um cursor de sync maior que o do banco restaurado faz o app refazer o sync completo.
 
-`scripts/row-counts.sql` lista a contagem por tabela, `d1_migrations`, os triggers (devem ser 4) e o maior `seq`. Rode-o no banco de origem e no restaurado e compare.
+`scripts/row-counts.sql` lista a contagem por tabela, `d1_migrations`, os triggers (8 até a migração 0014, sendo 6 de sincronização e 2 de organização) e o maior `seq`. Rode-o no banco de origem e no restaurado e compare. Em um ensaio com dados fictícios, confira também os valores de `server_seq` por registro, as versões de repetição, as exceções e os vínculos. Faça uma escrita no banco restaurado e verifique se a sequência avança.
+
+#### Ensaio local do ciclo de vida
+
+No ensaio da versão 2.21.1, dois bancos locais isolados receberam apenas dados fictícios. A atualização de um banco SQLite da migração 0011 para 0014 preservou o hábito, a conclusão, o adiamento e o cursor. Em D1 local, a exportação e a restauração mantiveram as contagens das 17 tabelas, os 8 gatilhos e os valores por registro, inclusive término, pausa, repetição anterior e justificativa de falta. A verificação de chaves estrangeiras não encontrou erros e `PRAGMA quick_check` retornou `ok`. Uma alteração do hábito na cópia restaurada avançou a sequência de 4 para 5.
+
+Para repetir o ensaio, use uma configuração Wrangler temporária com o banco de teste em `.wrangler/state` ao lado dela. A versão instalada de `wrangler d1 export --local` seleciona o diretório por `--config` e não aceita `--persist-to`. Use um diretório vazio separado na restauração. Antes de publicar, siga a ordem de backup e implantação acima.
 
 ### Rotação de segredos
 

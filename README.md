@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/Ranieeery/Habits-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/Ranieeery/Habits-tracker/actions/workflows/ci.yml)
 
-Rastreador de hábitos pessoal com heatmap no estilo das contribuições do GitHub. Você cria hábitos com a repetição que quiser, marca o que fez a cada dia e cada dia do ano vira um quadrado mais claro quanto mais você cumpriu. O app Android funciona offline; o PWA web faz o mesmo no navegador.
+Rastreador de hábitos pessoal com heatmap no estilo das contribuições do GitHub. Você cria hábitos, define a repetição e marca o que fez a cada dia. Quanto mais você cumpre, mais claro fica o quadrado do dia. O app Android funciona offline e sincroniza ao reconectar. A PWA requer conexão para acessar os dados.
 
 **Status:** projeto pessoal em uso, com desenvolvimento ocasional e sem prazos ([roadmap](docs/ROADMAP.md)).
 
@@ -12,12 +12,19 @@ Rastreador de hábitos pessoal com heatmap no estilo das contribuições do GitH
 
 ## Funcionalidades
 
+- **Atrasados** com ações em Ativos e recuperações separadas da meta de Hoje.
+- [Repetição com histórico](docs/ARCHITECTURE.md#versões-da-repetição) e correção retroativa com prévia das datas afetadas.
+- **Ativos e Histórico** em Hábitos, com busca, filtros, situação por item e consulta de ocorrências vinculadas.
+- **Ciclo de vida** com término por data ou duração, prorrogação, pausa, modo férias e retomada de rotinas. Tarefas podem ser canceladas, reabertas ou refeitas com histórico vinculado.
+
 - **Heatmap do ano** com navegação entre anos, sequência atual, melhor sequência, semana e mês, e a **prévia dos próximos 7 dias** (somente leitura).
 - **Repetições flexíveis:** dias da semana, a cada N dias, dias do mês, data única, todo ano e **tarefas com prazo** ("Até uma data").
 - **Hoje:** marcar e desmarcar com "Desfazer"; **atrasados** (hábitos de dia fixo perdidos ficam na lista por até 15 dias); grupo "Com prazo"; "Próximos".
 - **Editar dias passados** até 30 dias atrás, depois de uma confirmação.
-- **Adiar uma ocorrência** de data única ou de dias do mês (até 2 vezes), sem falha no dia original.
-- **Menu de ações** em cada linha (editar, adiar, ver descrição, arquivar), **descrições** com um pouco de Markdown, ordem personalizada, arquivar e apagar com "Desfazer".
+- **Insights** com comparação de períodos, filtros no mapa e organização de tarefas em grupos. Ao reutilizar uma tarefa anterior, o histórico fica reunido.
+- **Exceções por ocorrência** com dispensa, falta justificada ou sem justificativa e opção de desfazer.
+- **Adiamentos** de data única, dias do mês, dias da semana, intervalos e repetição anual, sem alterar as demais datas.
+- **Menu de ações** em cada linha (editar, adiar, dispensar, registrar falta, ver descrição, arquivar), **descrições** com um pouco de Markdown, ordem personalizada, arquivar e apagar com "Desfazer".
 - **Notificações push** no Android (Expo) e na web (Web Push): resumo da manhã às 09:00 e lembrete no horário escolhido.
 - **Offline-first no Android:** os dados ficam num SQLite no aparelho e sincronizam com o servidor quando há rede, inclusive em segundo plano.
 - **PWA instalável**, com atualização sob demanda.
@@ -92,7 +99,8 @@ Testes com Vitest em todos os pacotes: regras de domínio no `core`, a API dentr
 - [Decisões](docs/DECISIONS.md): o que foi escolhido e por quê.
 - [Desenvolvimento](docs/DEVELOPMENT.md): setup, comandos, testes, convenções e versionamento.
 - [Deploy e operação](docs/DEPLOYMENT.md): como publicar a sua instância, rollback, backups e segredos.
-- [Roadmap](docs/ROADMAP.md) e [verificações manuais](docs/MANUAL-CHECKS.md).
+- [Roadmap de rotinas e tarefas](docs/ROADMAP.md#ciclo-de-vida-de-rotinas-e-tarefas) com o andamento das seis etapas.
+- [Verificações manuais](docs/MANUAL-CHECKS.md).
 - [Design](DESIGN.md): identidade visual e componentes.
 - [Changelog](CHANGELOG.md): histórico de versões. A 2.0.0 foi uma reescrita completa do app 1.x (no histórico do git, tag `legacy-1.x`).
 

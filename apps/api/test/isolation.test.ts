@@ -90,7 +90,10 @@ describe.each(["bearer", "cookie"] as const)("as another user (%s)", (kind) => {
 
 	it("does not list the habits", async () => {
 		const response = await as("/v1/habits");
-		expect(await response.json()).toEqual({ habits: [] });
+		expect(await response.json()).toEqual({
+			habits: [],
+			schedule_history_supported: true,
+		});
 	});
 
 	it("cannot rename, reschedule or archive a habit", async () => {

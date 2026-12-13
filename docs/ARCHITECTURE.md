@@ -72,7 +72,7 @@ Schema em `apps/api/src/db/schema.ts` (Drizzle). Toda tabela tem `user_id` (FK p
 
 | Tabela               | Conteúdo                                                                                                                                                                                                                                                          |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `habits`             | `name`, `description` (`''` = nenhuma, até 5000 caracteres), `schedule` (JSON, união discriminada validada pelo `contracts`), `start_date`, `archived_at`, `sort_key` (ordem do usuário).                                                                         |
+| `habits`             | `name`, `description` (`''` = nenhuma, até 5000 caracteres), `schedule` (JSON, união discriminada validada pelo `contracts`), `start_date`, `lifecycle`, `archived_at`, `sort_key` (ordem do usuário).                                                            |
 | `completions`        | `habit_id`, `date`, `completed_at`. Única por `(habit_id, date)`. Uma linha viva = feito; desmarcar grava `deleted_at`.                                                                                                                                           |
 | `habit_reschedules`  | Adiamentos: `habit_id`, `original_date` (data nominal), `from_date`, `to_date`, `sequence` (1 ou 2). Só acrescenta; desfazer = tombstone. Índice único parcial `(habit_id, original_date, sequence) WHERE deleted_at IS NULL`. Linhas vivas nunca são expurgadas. |
 | `user_settings`      | PK `user_id`: `timezone`, `reminder_time` (`HH:MM` em passos de 15 min, null = desligado), `morning_digest_enabled`, `show_titles_in_notifications`.                                                                                                              |
@@ -93,6 +93,31 @@ Regras de persistência:
 
 Toda regra de calendário mora em `packages/core` e é reutilizada pela API e pelos dois clientes. Nenhum app reimplementa data, agenda ou contagem.
 
+### Histórico e organização
+
+Em Hábitos, `managementLists` de `packages/core` separa Ativos e Histórico nos dois clientes. Usa o dia local, a data efetiva de adiamentos e as pendências de Hoje. Enquanto a janela de atraso permite concluir uma tarefa, ela continua em Ativos. Marcar uma tarefa a leva para o Histórico e desmarcá-la recalcula a situação. Rotinas continuam em Ativos durante pausas e até o último dia inclusive. Cancelamentos explícitos e arquivos antigos têm rótulos distintos. A categoria manual afeta o filtro de tipo e preserva as regras da programação.
+
+O `GET /v1/habits` mantém `deadline_completions` e acrescenta `once_completions` opcional. Ambos trazem a primeira conclusão válida por tarefa visível do usuário, em uma consulta agrupada. Para data única só contam datas a partir da data nominal. Publique a API antes da web para identificar conclusões antigas. O Android lê o SQLite com alterações locais pendentes. Sem migração adicional ou mudança no protocolo de sincronização.
+
+Cada cartão representa um item ou uma união explícita. Com a principal ativa, as ocorrências anteriores permanecem consultáveis em um grupo no Histórico. Quando a principal vai para o Histórico, o grupo inclui todas. As origens são somente leitura. A busca ignora maiúsculas e acentos. Nome, tipo e situação precisam corresponder à mesma ocorrência. Nomes iguais nunca criam vínculos.
+
+### Ciclo de vida
+
+`habits.lifecycle` é JSON opcional (D1 0012, SQLite 6). Um valor ausente mantém a agenda sem término. O contrato valida datas locais e pausas ordenadas, sem sobreposição. O núcleo verifica a compatibilidade com o início e o tipo de agenda.
+
+- **Término.** `end_date` é inclusivo. Uma duração de N dias termina N − 1 dias depois do início, mesmo que a rotina só se repita em alguns dias. Encerrar usa hoje como último dia. Prorrogar depois do término ou retomar registra como pausa o intervalo entre o dia seguinte ao término e a retomada.
+- **Pausa.** Cada intervalo em `pauses` inclui `start_date` e exclui `resume_date`. Retomar antes da data encurta a pausa. O modo férias grava uma alteração por rotina selecionada. Em caso de falha parcial, a nova tentativa envolve só as que falharam.
+- **Contagem.** Dias pausados e posteriores ao término não geram obrigações nem lembretes. Uma conclusão existente continua no mapa. Um atraso anterior à pausa não reaparece na retomada.
+- **Tarefas.** `once` e `deadline` mantêm a data original. Cancelar arquiva a tarefa com `cancelled: true` e suspende a cobrança já no dia do cancelamento. Arquivamentos antigos preservam a contagem anterior. Reabrir remove o cancelamento no mesmo ID e mantém a data e as conclusões. Para outra data, “Fazer novamente” usa o fluxo online de reaproveitamento e vincula a nova tarefa ao histórico. Uma tarefa de data única concluída hoje já pode ser reaproveitada.
+
+### Versões da repetição
+
+- A regra atual fica em `schedule`. Cada entrada em `schedule_history` guarda a regra anterior e, quando necessário, o término e as pausas daquele período. O limite `before` é exclusivo. Para uma edição em 12/12, a regra anterior vale até 11/12. A primeira entrada com limite posterior ao dia consultado determina a regra desse dia. Edições no mesmo dia compartilham o mesmo limite.
+- Por padrão, a vigência começa hoje no fuso da conta ou no início do hábito se ele ainda não começou. O Android guarda a data escolhida mesmo que sincronize dias depois. O mapa, as sequências e os Insights consultam a versão de cada dia. Uma conclusão de rotina anterior não quita uma tarefa com prazo criada pela troca de repetição.
+- **Corrigir desde o início** substitui as versões anteriores após confirmação. A prévia compara os dias previstos até ontem, incluindo pausas e adiamentos aplicáveis, e mostra exemplos das datas alteradas. As conclusões gravadas permanecem. Não há como reconstruir regras sobrescritas antes da atualização.
+- A migração D1 0013 e a versão 7 do SQLite acrescentam uma coluna opcional. Sem histórico, vale a regra atual desde o início. Publicar migração e API antes dos clientes. Clientes antigos leem apenas a regra atual e suas edições sem data passam a valer no dia de aplicação pelo servidor.
+- Na web, `GET /v1/habits` precisa anunciar `schedule_history_supported` antes do PATCH com `schedule_edit`. No Android, a mutação `schedule.update` exige suporte da API. Ambos enviam `effective_from`, `expected_schedule` e `expected_history`. Uma divergência de regra ou histórico gera conflito para evitar a sobrescrita de outra edição.
+
 ### Tipos de repetição
 
 `schedule` é uma união discriminada versionada (`SCHEDULE_VERSION` = 3):
@@ -110,10 +135,9 @@ A leitura usa `StoredSchedule`, que guarda um tipo desconhecido como `Unsupporte
 
 ### Possível, contado e o heatmap
 
-- **Possível em D** (`isHabitPossibleOn`): não arquivado antes de D (o instante `archived_at` vira data local; arquivado durante D ainda conta em D), `start_date <= D`, a agenda bate com D e os adiamentos são respeitados.
+- **Possível em D** (`isHabitPossibleOn`) exige que D esteja na vigência, fora das pausas, dentro da agenda com seus adiamentos e até o dia local do arquivamento. Uma [exceção](#exceções-por-ocorrência) retira o item das ações pendentes. A falta continua no denominador. O cancelamento de tarefa exclui também o próprio dia.
 - **Contado em D** (`isHabitCountedOn`): possível em D **ou concluído em D**. Assim uma conclusão nunca some do mapa e a proporção nunca passa de 100%. Hábitos apagados nunca contam.
 - A proporção do dia (concluídos / contados) define o nível do heatmap (6 níveis, `heatmapLevel`). Um dia "forte" é o nível 5 (≥ 80%). As sequências e o resumo (`overviewStats`) usam dias fortes.
-- Editar a repetição recalcula os dias passados com a regra nova; dias concluídos continuam contando, então só mudam os dias perdidos. Os dois clientes confirmam antes quando o hábito começou antes de hoje (não há versionamento de agenda).
 
 ### Janela de escrita e dias passados
 
@@ -124,9 +148,13 @@ A leitura usa `StoredSchedule`, que guarda um tipo desconhecido como `Unsupporte
 
 ### Atrasados
 
-#### Extensão opcional para desktop
+Em **Hábitos → Ativos**, cada pendência acionável de Hoje permite concluir na data atual, dispensar na data efetiva dentro da janela de edição ou adiar para uma data livre. A pausa e o fim da rotina encerram a cobrança. Uma retomada não recria dívidas antigas. A falha permanece na data original quando há conclusão tardia.
 
-O web solicita `overdue_policy=recurring` em `GET /v1/day`. Só Hoje usa a extensão. A API exige uma data válida de ativação em `RECURRING_OVERDUE_FROM` (AAAA-MM-DD, calendário local da conta). Em desenvolvimento o padrão é 01/12/2026. Em produção, sem configuração, continua valendo a regra anterior. O aplicativo nativo e os lembretes continuam na regra anterior.
+Em **Hoje**, `dayItems` mantém a meta do dia e exibe o número de pendências recuperadas separadamente. Desmarcar reduz esse número. O resumo da manhã também exclui as recuperações da meta. O mapa e os Insights conservam o registro de trabalho realizado na data da conclusão. Na atualização otimista do mapa, `heatmapProgress` reúne os dois totais.
+
+#### Extensão opcional de recorrências
+
+O web solicita `overdue_policy=recurring` em `GET /v1/day`. Só Hoje usa a extensão. A API exige uma data válida de ativação em `RECURRING_OVERDUE_FROM` (AAAA-MM-DD, calendário local da conta). Em desenvolvimento o padrão é 01/12/2026. Em produção, sem configuração, continua valendo a regra anterior. O Android lê a data de ativação na sincronização. Os lembretes usam a mesma configuração da API.
 
 A partir da ativação, dias específicos da semana, do mês e do ano carregam a última ocorrência perdida até a próxima. A tarefa única ou com prazo mantém os 15 dias. O cálculo respeita adiamentos e o limite da próxima ocorrência nominal. A API inclui conclusões antigas de agendas mensais e anuais em uma janela limitada. Não há escrita ao consultar pendências. O mapa mantém a falha na data original e conta a conclusão tardia na data efetiva.
 
@@ -136,8 +164,8 @@ A partir da ativação, dias específicos da semana, do mês e do ano carregam a
 
 - Uma ocorrência O perdida fica "Atrasado desde DD/MM" no topo da lista de **hoje** de O+1 até O + `OVERDUE_DAYS` (15).
 - É cumprida por uma conclusão viva em `[O, min(O+15, próxima ocorrência - 1)]`, marcada com a data de hoje. Quando a próxima ocorrência chega, as duas se fundem no item normal de hoje.
-- Não dobra a contagem: um atrasado pendente nunca entra no denominador de nenhum dia; a falha fica só em O; a conclusão tardia conta como feita e possível hoje.
-- Depois de 15 dias sai da lista e O mantém a falha. Não há "Dispensar".
+- Não dobra a contagem: um atrasado pendente nunca entra no denominador de nenhum dia; a falha fica só em O; a conclusão tardia entra nos totais históricos da data em que foi registrada.
+- Depois de 15 dias sai da lista e O mantém a falha.
 - `GET /v1/day` traz `overdue` só para o hoje do usuário; o mobile calcula o mesmo localmente (`todayView`).
 
 ### Organização do histórico no desktop
@@ -163,15 +191,22 @@ O filtro opcional `habit_id` de `GET /v1/summary` aceita um UUID ou uma lista de
 - Hoje mostra o grupo "Com prazo" com o selo de `deadlineLabel` ("faltam N dias", "Vence amanhã", "Vence hoje").
 - F pode estar fora do intervalo exibido, então toda visão carrega todas as conclusões vivas das tarefas com prazo (uma única consulta com `OR habit_id IN (…)`).
 
+### Exceções por ocorrência
+
+- Na tela do dia, o menu da ocorrência pendente oferece **Dispensar** e **Registrar falta**. Uma tarefa com prazo aceita essas ações no vencimento ou no atraso. Para um atraso, a ação se refere à data em que a ocorrência era devida, inclusive quando foi adiada. Valem hoje e os últimos 30 dias, sem ultrapassar a janela de edição. Uma conclusão existente impede o registro.
+- Dispensar retira a ocorrência do denominador. Registrar falta mantém uma oportunidade sem conclusão e aceita uma justificativa opcional de até 500 caracteres. Nenhuma das decisões gera uma nova pendência ou lembrete. A data continua consultável e **Desfazer** restaura a regra vigente. Tarefas resolvidas aparecem no Histórico.
+- A migração D1 0014 e a versão 8 do SQLite acrescentam `habits.exceptions`, uma lista opcional de decisões por data efetiva. O dia devolve os hábitos com decisão em `exceptions`, separados dos itens marcáveis. O núcleo inclui as faltas no cálculo do dia, do mapa e das sequências.
+- A web usa `POST /v1/habits/{habit_id}/exceptions`. O Android enfileira `exception.set` no protocolo 1. Ambos enviam a data, a decisão e o valor esperado. Para desfazer, o valor esperado precisa coincidir com a decisão gravada e a nova decisão é nula. O servidor verifica o usuário, as conclusões, os adiamentos e a versão do hábito. Uma API antiga rejeita o novo tipo de mutação. Aplicar a migração e publicar a API antes dos clientes.
+
 ### Adiar uma ocorrência
 
-`packages/core/src/reschedule.ts`. Só para `once` e `monthly_days`. O = data nominal, E = data efetiva, N = nova data.
+`packages/core/src/reschedule.ts`. Para data única, dias do mês, dias da semana, intervalos e repetição anual. Uma série diária não tem data livre entre ocorrências. Tarefas com prazo aceitam adiamento apenas em atraso. O prazo efetivo passa a reger Hoje, a prévia e os lembretes. O = data nominal, E = data efetiva, N = nova data.
 
-- No máximo `MAX_RESCHEDULES` (2) adiamentos por ocorrência, até hoje + `RESCHEDULE_MAX_DAYS` (90) e, para dias do mês, antes da próxima ocorrência nominal.
+- No máximo `MAX_RESCHEDULES` (2) adiamentos por ocorrência, até hoje + `RESCHEDULE_MAX_DAYS` (90) e sempre antes da próxima ocorrência nominal. A nova data precisa respeitar as pausas e o término da rotina.
 - `checkReschedule` é a única validação (API, sync, web e mobile); `from_date`/`sequence` diferentes do que o cliente viu = `stale` (outro aparelho mudou).
 - Efeito: O deixa de ser possível (sem falha); N passa a ser; se não feito, a falha e o atraso contam a partir de N.
 - Cumprimento antecipado: uma conclusão em `[O, E)` cumpre a ocorrência; E deixa de contar.
-- Desfazer: só o último adiamento, enquanto o `from_date` dele é hoje ou depois.
+- Desfazer: só o último adiamento, enquanto o `from_date` dele é hoje ou depois. Para um adiamento registrado em atraso, é possível desfazer antes da nova data e restaurar a pendência.
 - Linhas órfãs (o tipo mudou, O deixou de ser ocorrência, E alcançou a próxima ocorrência) são ignoradas, nunca apagadas.
 - Toda regra que lê "possível" recebe os adiamentos por `ScheduleOptions` (`timeZone` + `reschedules`); `NO_RESCHEDULES` só para hábito sendo criado, seed e testes.
 
@@ -188,7 +223,7 @@ O filtro opcional `habit_id` de `GET /v1/summary` aceita um UUID ou uma lista de
 - **Ordem** (`sort-key.ts`): `sort_key` é um índice fracionário em base 62 comparado como texto. Mover um hábito grava só a chave dele (`moveHabit`); vazio vai por último; desempate por `created_at` e `id`.
 - **Descrição** (`description.ts`): texto com um pouco de Markdown (parágrafos, `**negrito**`, `*itálico*`, listas com "- "/"* ", links http(s)), parser próprio, nunca renderizado como HTML. Nunca vai em notificações.
 - **Exclusão** (`applyHabitDelete`): só hábitos arquivados; tombstone; as conclusões ficam (restaurar devolve o histórico). Um hábito apagado sai de todos os dias, inclusive passados.
-- **Menu de ações** (`habit-actions.ts`): lista declarativa (Editar, Adiar, Ver descrição, Arquivar/Desarquivar); cada app só mapeia ícone e ação. Arquivar é imediato com "Desfazer"; o hábito continua em hoje e nos dias passados com o selo "Arquivado".
+- **Menu de ações** (`habit-actions.ts`): lista declarativa (Editar, Adiar, Dispensar, Registrar falta, Ver descrição, Arquivar/Desarquivar); cada app só mapeia ícone e ação. Para tarefas, o menu oferece Cancelar ou Reabrir. As rotinas arquivadas continuam em Hoje e no histórico com o selo "Arquivado".
 - **Formulário** (`habit-draft.ts`, `habit-form-dirty.ts`): campos, mensagens, agenda montada e prévia vêm do core; fechar com alterações pergunta "Descartar alterações?" (`isHabitFormDirty`, `resolveCloseRequest`).
 - **Próximos** (`upcoming.ts`): os próximos `UPCOMING_DAYS` (14) dias de hábitos que não são de dia da semana, calculados no cliente.
 
@@ -251,10 +286,11 @@ Regras:
 
 Regras compartilhadas em `packages/core/src/sync.ts` (`applyMutation`, `materialize`, `orderOutbox`, `blockedBy`, `remapIds`); contratos em `packages/contracts/src/sync.ts` (protocolo 1). A web é só online.
 
-- **Mutations:** `habit.create`, `habit.update` (por campo), `habit.delete`, `habit.restore`, `completion.set`, `reschedule.create`, `reschedule.undo`. Cada uma com `mutation_id` (UUID v7) do cliente; espelham as escritas REST e usam as mesmas funções do core.
-- **`POST /v1/sync/push`** (até `SYNC_PUSH_MAX_MUTATIONS` = 100; o app manda 50): cada mutation é validada sozinha (uma inválida ou de tipo desconhecido é rejeitada sozinha), aplicada em ordem sobre os registros em memória e gravada num único `db.batch`. Resultado por mutation: `applied` (+ `canonical_id`), `duplicate` ou `rejected` (permanente: `not_found`, `conflict`, `date_out_of_range`, `validation_error`).
+- **Mutations** usam `mutation_id` (UUID v7) e as regras das escritas REST. Além de `habit.create`, `habit.update`, `habit.delete`, `habit.restore`, `completion.set`, `reschedule.create` e `reschedule.undo`, existem `lifecycle.create` e `lifecycle.update`. Uma API antiga rejeita esses tipos e a alteração permanece em Falhas para nova tentativa. A atualização exige `expected_lifecycle`, com o período lido ou `null` na ausência dele. Se outra edição mudou esse período, o servidor devolve conflito.
+- **Atualização do espelho.** A versão 5 refaz a leitura completa para recuperar exceções, períodos e versões da repetição que um aplicativo antigo não armazenou. A troca do espelho ocorre após a leitura completa, mantendo a fila offline.
+- **`POST /v1/sync/push`** (até `SYNC_PUSH_MAX_MUTATIONS` = 100; o app manda 20): cada mutation é validada sozinha (uma inválida ou de tipo desconhecido é rejeitada sozinha), aplicada em ordem sobre os registros em memória e gravada num único `db.batch`. Resultado por mutation: `applied` (+ `canonical_id`), `duplicate` ou `rejected` (permanente: `not_found`, `conflict`, `date_out_of_range`, `validation_error`).
 - **Cursor:** `server_seq`, contador por usuário atribuído por triggers a toda linha inserida ou alterada. `GET /v1/sync/pull` lê as tabelas num batch (snapshot consistente), devolve o cursor opaco `1.<seq>`, `has_more`, `remaining` e os registros com tombstones. Cursor abaixo de `purged_seq`, acima de `seq` ou ilegível responde `reset: true`: o app apaga o espelho, mantém o outbox e baixa tudo.
-- **Conflitos:** vence a última escrita na ordem em que o servidor aplica (chegada), nunca o relógio do aparelho; o servidor carimba os instantes. Hábitos mesclam por campo. Conclusões são únicas por `(habit_id, date)`; o primeiro id fica e o `canonical_id` reescreve o local.
+- **Conflitos:** salvo as verificações de [exceções](#exceções-por-ocorrência), de período e de [repetição](#versões-da-repetição), vence a última escrita na ordem em que o servidor aplica (chegada), nunca o relógio do aparelho; o servidor carimba os instantes. Hábitos mesclam por campo. Conclusões são únicas por `(habit_id, date)`; o primeiro id fica e o `canonical_id` reescreve o local.
 - **Relógio errado no aparelho:** não afeta ordem nem instantes, mas muda o "hoje" do aparelho; fora da janela vira `date_out_of_range` em "Falhas". O app avisa quando o cabeçalho `Date` difere mais de 5 min.
 - **Retenção:** tombstones e mutations processadas por 90 dias (`TOMBSTONE_RETENTION_DAYS`, `PROCESSED_MUTATION_RETENTION_DAYS`).
 - **No aparelho** (`apps/mobile/src/data/local/`): um espelho do servidor (escrito só pelos pulls) mais um outbox; as telas leem `materialize(espelho, outbox)`. Uma mutation rejeitada para de ser reaplicada (a tela volta ao estado do servidor) e fica em "Falhas" até "Tentar de novo" ou "Descartar".

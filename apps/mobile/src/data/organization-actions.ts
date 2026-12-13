@@ -62,7 +62,8 @@ function outboxEntriesForParticipants(
 ): OutboxEntry[] {
 	return entries.filter((entry) => {
 		const habitId =
-			entry.mutation.type === "habit.create"
+			entry.mutation.type === "habit.create" ||
+			entry.mutation.type === "lifecycle.create"
 				? entry.mutation.id
 				: habitDependency(entry.mutation);
 		return habitId !== null && participants.has(habitId);

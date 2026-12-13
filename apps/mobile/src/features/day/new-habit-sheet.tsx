@@ -107,6 +107,7 @@ export function NewHabitSheet({
 		description,
 		schedule,
 		start_date,
+		lifecycle,
 		reuse: reuseInput,
 	}: HabitFormValues) => {
 		if (habitId === null || sending.current) return;
@@ -164,7 +165,7 @@ export function NewHabitSheet({
 		setSaveError(undefined);
 		create.mutate(
 			// Starts today or later ("Começa em"): never rewrites past days.
-			{ id: habitId, name, description, schedule, start_date },
+			{ id: habitId, name, description, schedule, start_date, lifecycle },
 			{
 				onSuccess: (habit) => {
 					sending.current = false;

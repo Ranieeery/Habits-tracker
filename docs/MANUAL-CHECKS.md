@@ -4,6 +4,54 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.21.1 Integração e confiabilidade
+
+- [ ] Em aparelho de teste, atualizar com operações pendentes e reiniciar sem rede. Conferir término, pausas e decisões. Reconectar após a meia-noite da conta. Verificar na web se o adiamento apareceu uma única vez e se uma renomeação em outro aparelho foi mantida.
+- [ ] Concluir um atraso antes do resumo da manhã. Comparar a meta de Hoje, a recuperação, o mapa, os Insights e a notificação recebida.
+- [ ] Testar a última ocorrência da rotina e o dia seguinte no fuso da conta. Verificar a prévia e a ausência de lembretes depois do término.
+
+## 2.21.0 Atrasados
+
+- [ ] No Android e na web, concluir um atraso em Ativos. Conferir a recuperação em Hoje sem aumentar a meta e a conclusão no mapa. Desfazer e conferir a pendência.
+- [ ] Adiar uma tarefa vencida, verificar a nova data no resumo e na prévia e desfazer. Dispensar o atraso e restaurar na data original.
+- [ ] Testar pausa, término, retomada e próxima ocorrência. Repetir um adiamento offline e sincronizar após a meia-noite da conta.
+
+## 2.20.0 Exceções e adiamentos
+
+- [ ] Na web e no Android, concluir um de dois itens e dispensar o outro. Conferir 1 de 1, desfazer e verificar 1 de 2. Registrar falta com e sem justificativa. Conferir que a falta continua na taxa e não gera lembrete.
+- [ ] Resolver uma tarefa atrasada e uma com prazo vencido. Abrir a data indicada, conferir o Histórico e desfazer. Conferir o bloqueio fora da janela de edição.
+- [ ] Adiar uma segunda para terça antes da próxima quarta. Testar intervalo de três dias e repetição anual, inclusive 29/02. Verificar a ausência de falha na origem, a nova data e o desfazer.
+- [ ] Atualizar o Android com fila offline, registrar e desfazer sem conexão, reiniciar e sincronizar. Verificar na web. Simular decisão conflitante em outro dispositivo e rejeição por API antiga.
+
+## 2.19.0 Versões da repetição
+
+- [ ] Na web e no Android, editar uma rotina diária com uma pausa passada e conclusões. Trocar para segundas e salvar com **A partir de hoje**. Conferir mapa, sequências e Insights até ontem e o próximo dia previsto. Repetir a edição no mesmo dia.
+- [ ] Selecionar **Corrigir desde o início**, conferir totais e exemplos, cancelar e reabrir. Confirmar a correção e verificar as conclusões nos dias removidos.
+- [ ] Encerrar, retomar e converter uma rotina em tarefa com prazo. Conferir pausas antigas e verificar que a tarefa começa pendente.
+- [ ] No Android, atualizar com fila pendente, editar offline antes da meia-noite da conta e sincronizar no dia seguinte. Conferir a vigência na web. Repetir com edição concorrente e conferir o conflito.
+- [ ] Com uma API anterior em ambiente de teste, conferir o bloqueio da edição web e a falha recuperável no Android. Atualizar a API e repetir.
+
+## 2.18.0 Histórico e organização
+
+Pendente em aparelho de desenvolvimento com dados isolados.
+
+1. Na web e no Android, compare Hoje e Ativos para uma tarefa atrasada e outra adiada. Conclua a atrasada offline no Android, reinicie e confira o Histórico. Desmarque, reconecte e compare as duas telas na web.
+2. Busque por nome com e sem acentos, combine tipo e situação, limpe os filtros e confira as abas com teclado e TalkBack. Verifique a tela vazia e textos ampliados.
+3. Use Fazer novamente. Confira os detalhes da origem no Histórico e da principal em Ativos. Conclua a nova tarefa, confira o grupo e desfaça a união. Duas tarefas independentes de mesmo nome devem continuar separadas.
+4. Compare um arquivo antigo e uma tarefa cancelada. Reabra a tarefa e confira sua data original. Retome uma rotina encerrada. Confira os totais após a mudança de dia no fuso da conta.
+
+## 2.17.0 routine lifecycle
+
+Pending on a development device with isolated test data.
+
+1. Upgrade a v5 SQLite database while offline with a pending completion. Check the old entries before and after the first successful sync.
+2. Create a seven-day routine. Verify the last day, the following day, an extension after a gap and an early return from vacation. Check the map and reminders on both clients.
+3. Pause two routines offline. Change one on the web, reconnect and confirm that only the stale change reports a conflict.
+4. Cancel a task due today and reopen it. Check the original date, then use “Fazer novamente” and confirm the linked history. Verify that a pre-existing archive kept its history.
+5. Check screen reader labels, keyboard reachability, the Android back button and the date picker on a small display.
+
+6. Em Hábitos e no menu Hoje do Android, fixe uma tarefa automática e confira a indicação Manual. Troque para rotina, restaure a classificação automática e confira a mesma tarefa na web. Verifique que só a outra categoria é oferecida e que as ações ficam indisponíveis offline no Android.
+
 ## 2.16.3: dependency updates and Dependabot
 
 Pending, after the push and a new production build (the fingerprint changed: `9fc2aad…` → `274ae9d…` on Windows, from Expo SDK 57 native patches, so the OTA does not reach the 2.16.2 build). Use test habits.

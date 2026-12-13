@@ -69,7 +69,7 @@ export function previewItems(day: DayResponse): PreviewItem[] {
 	);
 	return day.possible_habits.map((habit) => ({
 		habit,
-		dueOnDay: deadlineOf(habit.schedule)?.due_date === day.date,
+		dueOnDay: deadlineOf(habit.schedule) !== null,
 		...movedInFields(movedIn.get(habit.id)),
 	}));
 }

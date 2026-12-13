@@ -13,6 +13,8 @@ describe("habit actions", () => {
 		expect(HABIT_ACTIONS.map((action) => [action.id, action.label])).toEqual([
 			["edit", "Editar hábito"],
 			["reschedule", "Adiar"],
+			["excused", "Dispensar"],
+			["missed", "Registrar falta"],
 			["description", "Ver descrição completa"],
 			["archive", "Arquivar"],
 			["unarchive", "Desarquivar"],

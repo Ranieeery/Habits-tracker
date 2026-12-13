@@ -178,21 +178,60 @@ describe("'Adiar' in the menu", () => {
 		expect(labels(menu)).toEqual([
 			"Editar hábitoVale para todos os dias",
 			"AdiarSó esta ocorrência",
+			"DispensarNão afeta a taxa",
+			"Registrar faltaConta como não realizada",
 			"Arquivar",
 		]);
 	});
 
-	it("not on weekday habits nor on an overdue row", async () => {
+	it("offers postponement on an overdue row but not on daily habits", async () => {
 		const { routes } = server();
 		const { user } = renderApp("/today", { routes });
 		expect(labels(await openMenu(user, "Ler"))).not.toContain(
 			"AdiarSó esta ocorrência"
 		);
 		await user.keyboard("{Escape}");
-		expect(labels(await openMenu(user, "Condomínio"))).not.toContain(
+		expect(labels(await openMenu(user, "Condomínio"))).toContain(
 			"AdiarSó esta ocorrência"
 		);
 	});
+
+	it("restores an earlier postponement from its original day after a reload", async () => {
+		const { routes, rows } = server({
+			habits: [conta],
+			rows: [row(conta.id, TODAY, "2026-10-11")],
+		});
+		const { user } = renderApp("/today", { routes });
+		await user.click(
+			await screen.findByRole("button", {
+				name: "Desfazer adiamento de Pagar conta",
+			})
+		);
+		expect(
+			await screen.findByRole("checkbox", { name: "Pagar conta" })
+		).toBeInTheDocument();
+		expect(rows()[0]?.deleted_at).toBe(NOW);
+	});
+
+	it.each([
+		{ type: "weekdays", days: [1, 5] },
+		{ type: "interval", every: 4, anchor_date: TODAY },
+		{ type: "yearly", month: 10, day: 9 },
+	] satisfies Habit["schedule"][])(
+		"can postpone $type occurrences with a gap",
+		async (schedule) => {
+			const { routes, posts } = server({ habits: [{ ...ler, schedule }] });
+			const { user } = renderApp("/today", { routes });
+			await user.click(
+				within(await openMenu(user, "Ler")).getByRole("menuitem", {
+					name: /Adiar/,
+				})
+			);
+			const dialog = await screen.findByRole("dialog");
+			await user.click(within(dialog).getByRole("button", { name: "Adiar" }));
+			await waitFor(() => expect(posts[0]?.to_date).toBe("2026-10-10"));
+		}
+	);
 
 	it("disabled with the reason when the occurrence was postponed twice", async () => {
 		const { routes } = server({

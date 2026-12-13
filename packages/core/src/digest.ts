@@ -1,3 +1,4 @@
+import { exceptionAt } from "./exception.ts";
 // Morning digest: one push a day at the fixed MORNING_DIGEST_TIME in the
 // user's time zone, with today's non-weekday habits, the overdue ones (2.8.0)
 // and tomorrow's single dates. Pure: the instant, time zone, habits, completions, settings and the
@@ -12,7 +13,11 @@ import { addDays, type CalendarDate } from "./dates.ts";
 import { mergedSourceIds } from "./organization.ts";
 import { type OverdueOptions, overdueOn } from "./overdue.ts";
 import { isWithinSendWindow, type LocalTime } from "./reminders.ts";
-import { deadlineOf, firstCompletions } from "./deadline.ts";
+import {
+	effectiveDueDate,
+	firstCompletions,
+	completionPeriod,
+} from "./deadline.ts";
 import {
 	countOn,
 	isHabitPossibleOn,
@@ -37,7 +42,7 @@ type DigestHabit = SchedulableHabit &
 type CompletionFacts = Pick<Completion, "habit_id" | "date" | "deleted_at">;
 
 export interface DigestContent {
-	/** Habits that count today (`isHabitCountedOn`). */
+	/** Planned items today, excluding recoveries and resolved exceptions. */
 	todayTotal: number;
 	/** Of those, the ones not completed yet. */
 	todayPending: number;
@@ -75,25 +80,33 @@ export function selectDigestContent(
 			.map((c) => c.habit_id)
 	);
 	const tomorrowDate = addDays(today, 1);
+	const overdue = overdueOn(activeHabits, completions, today, options);
+	const recovered = new Set(
+		overdue.filter((item) => item.completedToday).map((item) => item.habit.id)
+	);
 	const content: DigestContent = {
 		todayTotal: 0,
 		todayPending: 0,
 		highlights: [],
-		overdue: overdueOn(activeHabits, completions, today, options)
+		overdue: overdue
 			.filter((item) => !item.completedToday)
 			.map((item) => item.habit.name),
 		tomorrow: [],
 		dueToday: [],
 		dueTomorrow: [],
 	};
-	const first = firstCompletions(completions);
+	const first = firstCompletions(completions, activeHabits);
 	for (const habit of activeHabits) {
 		const supported = isSupportedSchedule(habit.schedule)
 			? habit.schedule
 			: null;
-		const firstDone = first.get(habit.id) ?? null;
+		const firstDone = first.get(completionPeriod(habit, today)) ?? null;
 		const count = countOn(habit, today, done.has(habit.id), options, firstDone);
-		if (count.counted) {
+		if (
+			count.counted &&
+			!recovered.has(habit.id) &&
+			!exceptionAt(habit, today)
+		) {
 			content.todayTotal += 1;
 			if (!count.done) {
 				content.todayPending += 1;
@@ -104,10 +117,10 @@ export function selectDigestContent(
 			}
 		}
 		// Due tomorrow and not done by today (open, started, not archived).
-		const deadline = deadlineOf(habit.schedule);
+		const deadline = effectiveDueDate(habit, options.reschedules);
 		if (
 			deadline &&
-			deadline.due_date === tomorrowDate &&
+			deadline === tomorrowDate &&
 			(firstDone === null || firstDone > today) &&
 			isHabitPossibleOn(habit, tomorrowDate, options)
 		) {

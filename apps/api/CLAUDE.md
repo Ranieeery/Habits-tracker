@@ -2,6 +2,7 @@
 
 Hono on Cloudflare Workers. See the root `CLAUDE.md` for rules and `docs/ARCHITECTURE.md` for the architecture, auth, dates and sync.
 
+- Keep both [task completion lists](../../docs/ARCHITECTURE.md#histórico-e-organização) scoped to the caller and their readable schedules.
 - Entry: `src/index.ts` exports `{ fetch, scheduled }`: `createApp({ now: () => Date.now() })` (the only place that reads the clock) and the Cron Trigger handler, which calls `runScheduled` (`src/scheduled.ts`) with `controller.scheduledTime` as "now". Outgoing requests to push services use an injected `fetch` (`createApp({ now, fetch })`, `c.var.fetch`), so tests replace them. `src/app.ts` assembles the app under `/v1`: the `apiHeaders` middleware (first, so every response gets `Cache-Control: no-store` and `nosniff`, see `src/http/api-headers.ts`), context and CORS middleware, `GET /v1/health`, Better Auth at `/v1/auth/*`, docs at `/v1/docs` (development only), then `requireUser` and the route groups. Order matters: everything registered after `requireUser` (unknown paths included) needs a session.
 - Layout:
   - `src/auth/`: `options.ts` (schema-shaping Better Auth options, shared with the CLI), `auth.ts` (`createAuth`: closed signup, rate limits, trusted origins, cookies, re-hash on sign-in), `password.ts` (lightweight versioned scrypt hasher).
@@ -33,6 +34,7 @@ Hono on Cloudflare Workers. See the root `CLAUDE.md` for rules and `docs/ARCHITE
 - D1 binding `DB`. `database_id` in `wrangler.jsonc` is the production database (not a secret); local D1 ignores it.
 - Schema: `src/db/schema.ts` (Drizzle), which re-exports the Better Auth tables of `src/db/auth-schema.ts`. That file is generated (`pnpm --filter api auth:generate`, from `src/auth/options.ts` through `scripts/auth-cli.ts`): regenerate it instead of editing it, then run `db:generate`. `createDb(env.DB)` in `src/db/client.ts`.
 - Every domain `user_id` references `user.id` with `ON DELETE CASCADE`.
+- Migration `0012` adds nullable JSON `habits.lifecycle`. SQL NULL means the field is absent on the wire. The empty object shape with `end_date: null` and `pauses: []` is an explicit reset. Schedule, archive and lifecycle updates share a `server_seq` guard. A competing REST update returns 409. A stale sync batch rolls back with its mutation receipts so the next attempt can evaluate `expected_lifecycle` against current data. See `test/routine-lifecycle.test.ts`.
 - Migrations: edit the schema, run `pnpm --filter api db:generate`, review the SQL in `migrations/` and commit it with `migrations/meta/`. Never edit an applied migration; add a new one. Migrations must be additive: production runs them while the previous API version and older mobile builds (with pending outboxes) keep working, and a Worker rollback never undoes them. `pnpm --filter api migrations:check` (CI) fails on `DROP`, `ALTER TABLE … RENAME` and `DELETE FROM` unless the file has a `-- migration-guard: destructive-ok <reason>` line, added only for the approved "contract" step of a two-step change (`docs/DEPLOYMENT.md`). A migration that rebuilds tables must replace drizzle-kit's `PRAGMA foreign_keys=OFF/ON` with `PRAGMA defer_foreign_keys = on` (D1 always enforces foreign keys), as `0002_user_fk.sql` does.
 - `src/db/records.ts` converts between rows and contract records, parsing with `@habits/contracts` on every write and read (dropping `server_seq`). Do not insert rows that bypassed it.
 - `server_seq` on `habits` and `completions` is written only by the triggers of `0004_sync.sql` (`AFTER INSERT` and `AFTER UPDATE OF` every other column: take `sync_state.seq + 1`). Never set it from code. The update triggers list their columns (`AFTER UPDATE OF …`): a column added later (like `habits.sort_key`, 2.4.0) is not in the list, so every write of it must also set `updated_at` (as `changedHabitFields` does), and a backfill that sets only that column must add `updated_at = updated_at` (see `0006_habit_order.sql`). drizzle-kit does not know about triggers or data backfills: they were appended by hand to the generated `0004_sync.sql`, and any future rebuild of these tables must recreate the triggers. Inside a trigger, the firing statement's conflict clause overrides the trigger's own (`INSERT OR IGNORE` in a trigger fired by an upsert still fails), so the triggers create the `sync_state` row with `INSERT … SELECT … WHERE NOT EXISTS`. Wrangler's SQL splitter (migrations apply and `readD1Migrations` in tests) handles `CREATE TRIGGER … BEGIN … END`.
@@ -42,3 +44,15 @@ Hono on Cloudflare Workers. See the root `CLAUDE.md` for rules and `docs/ARCHITE
 ## Dev seed
 
 `src/db/seed/`: `build.ts` (pure, deterministic for a reference `today`, fixed `DEV_USER_ID`, `DEV_USER_EMAIL`/`DEV_USER_PASSWORD`), `validate.ts` (contracts with strict schedules + "possible on date" checks); the seed also creates one habit of each 2.2.0 type starting on the reference day (no completions, so the past heatmap stays the same), `apply.ts` (one batch: delete the dev user, which cascades to all their rows, then insert the auth user, its password credential, settings, habits and completions; the password hash is passed in so `build.ts` stays pure). `scripts/seed-local.ts` runs it against the local `.wrangler/state` through Wrangler's `getPlatformProxy()` and prints the sign-in. Re-seeding replaces the dev user and all their data (sessions included).
+
+## Schedule history
+
+Keep schedule edits scoped to the account and check the expected schedule and history before writing. D1 migration 0013 precedes client rollout. See [schedule rules](../../docs/ARCHITECTURE.md#versões-da-repetição).
+
+## Occurrence exceptions
+
+D1 migration 0014 stores decisions in habits.exceptions. REST and sync must validate effective dates and expected decisions through core. Never log reasons. See [occurrence rules](../../docs/ARCHITECTURE.md#exceções-por-ocorrência).
+
+## Overdue actions
+
+Validate overdue postponements using the account timezone and rollout on the action date. See [overdue rules](../../docs/ARCHITECTURE.md#atrasados).

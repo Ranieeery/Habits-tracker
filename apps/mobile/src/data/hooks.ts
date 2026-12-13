@@ -8,6 +8,7 @@ import type {
 	CreateRescheduleRequest,
 	DesktopHabitClassification,
 	DesktopTaskMergePreviewRequest,
+	ExceptionChange,
 	Habit,
 	ReschedulesResponse,
 	ReuseArchivedTaskRequest,
@@ -218,6 +219,13 @@ export function useUpdateTimeZone() {
 
 // Habits
 
+export function useTaskFirsts() {
+	const { repository } = useServices();
+	return useQuery({
+		queryKey: [...queryKeys.habits, "task-firsts"],
+		queryFn: () => repository.getTaskFirsts(),
+	});
+}
 export function useHabits() {
 	const { repository } = useServices();
 	return useQuery({
@@ -253,7 +261,7 @@ export function useInsights(weeks: 4 | 12) {
 
 /**
  * First completion of each deadline task (2.13.0, local): done tasks go to
- * "Passados". Under the habits key, so any habit or completion change that
+ * "Histórico". Under the habits key, so any habit or completion change that
  * refreshes the habits refreshes it too.
  */
 export function useDeadlineFirsts() {
@@ -281,6 +289,20 @@ export function useCreateHabit() {
 	});
 }
 
+export function useSetException() {
+	const { repository } = useServices();
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: ({
+			habitId,
+			change,
+		}: {
+			habitId: string;
+			change: ExceptionChange;
+		}) => repository.setException(habitId, change),
+		onSuccess: () => invalidateHabitData(queryClient),
+	});
+}
 export function useUpdateHabit() {
 	const { repository } = useServices();
 	const queryClient = useQueryClient();
@@ -411,7 +433,7 @@ export function useReorderHabit(onError?: (error: Error) => void) {
 			}
 		},
 		onError: (error, { previous }) => {
-			if (previous) queryClient.setQueryData(queryKeys.habits, previous);
+			if (previous) queryClient.setQueryData(queryKeys.allHabits, previous);
 			onError?.(error);
 		},
 		onSettled: () => invalidateHabitData(queryClient),
@@ -425,10 +447,10 @@ export function useReorderHabit(onError?: (error: Error) => void) {
 	) => {
 		const changes = moveHabit(ordered, habitId, toIndex);
 		if (changes.length === 0) return;
-		const previous = queryClient.getQueryData<Habit[]>(queryKeys.habits);
+		const previous = queryClient.getQueryData<Habit[]>(queryKeys.allHabits);
 		if (previous) {
 			queryClient.setQueryData(
-				queryKeys.habits,
+				queryKeys.allHabits,
 				withSortKeys(previous, changes)
 			);
 		}
@@ -632,7 +654,7 @@ export function useToggleCompletion(
 			// an earlier refetch would briefly undo the pending ones.
 			if (client.isMutating({ mutationKey }) > 1) return;
 			// Every cached day (a deadline task's completion moves its due
-			// date's failure, 2.13.0) and the first completions ("Passados").
+			// date's failure, 2.13.0) and the first completions ("Histórico").
 			return Promise.all([
 				client.invalidateQueries({ queryKey: queryKeys.days }),
 				client.invalidateQueries({ queryKey: queryKeys.summaries }),
@@ -640,6 +662,9 @@ export function useToggleCompletion(
 				client.invalidateQueries({ queryKey: queryKeys.reschedules }),
 				client.invalidateQueries({
 					queryKey: [...queryKeys.habits, "deadline-firsts"],
+				}),
+				client.invalidateQueries({
+					queryKey: [...queryKeys.habits, "task-firsts"],
 				}),
 			]);
 		},

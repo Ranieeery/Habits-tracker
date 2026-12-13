@@ -1,3 +1,5 @@
+import { exceptionAt } from "./exception.ts";
+import { scheduleAt } from "./schedule-history.ts";
 import {
 	type Habit,
 	isSupportedSchedule,
@@ -9,6 +11,7 @@ import {
 	diffInDays,
 	localDateAt,
 } from "./dates.ts";
+import { outsidePeriod } from "./lifecycle.ts";
 import { moveFrom, moveTo, type RescheduleIndex } from "./reschedule-index.ts";
 import { matchesSchedule } from "./schedule-match.ts";
 import { BACKFILL_DAYS } from "./window.ts";
@@ -21,7 +24,14 @@ export { matchesSchedule } from "./schedule-match.ts";
  */
 export type SchedulableHabit = Pick<
 	Habit,
-	"id" | "schedule" | "start_date" | "archived_at" | "deleted_at"
+	| "id"
+	| "schedule"
+	| "schedule_history"
+	| "exceptions"
+	| "start_date"
+	| "lifecycle"
+	| "archived_at"
+	| "deleted_at"
 >;
 
 export interface TimeZoneOptions {
@@ -41,8 +51,8 @@ export interface ScheduleOptions extends TimeZoneOptions {
 
 /**
  * Whether the habit counts on `date`: not deleted, started on or before it,
- * not archived before it, and scheduled for it. A habit archived during day D
- * still counts on D (it was not archived before D started).
+ * within the routine period, not archived before it, and scheduled for it.
+ * A routine counts on its archive day. Cancelling a task takes effect immediately.
  *
  * 2.16.0: a postponed occurrence (single date, days of the month) is not
  * possible on its nominal date (no failure there) and is possible on its
@@ -54,20 +64,20 @@ export function isHabitPossibleOn(
 	date: CalendarDate,
 	{ timeZone, reschedules }: ScheduleOptions
 ): boolean {
-	if (habit.deleted_at !== null) return false;
+	if (habit.deleted_at !== null || exceptionAt(habit, date)) return false;
 	if (date < habit.start_date) return false;
-	if (
-		habit.archived_at !== null &&
-		date > localDateAt(habit.archived_at, timeZone)
-	) {
-		return false;
+	if (outsidePeriod(habit, date)) return false;
+	if (habit.archived_at !== null) {
+		const archived = localDateAt(habit.archived_at, timeZone);
+		if (date > archived || (date === archived && habit.lifecycle?.cancelled))
+			return false;
 	}
 	if (reschedules.byHabit.has(habit.id)) {
 		if (moveFrom(habit, date, reschedules)) return false;
 		const moved = moveTo(habit, date, reschedules);
 		if (moved) return !moved.settledEarly;
 	}
-	return matchesSchedule(habit.schedule, date);
+	return matchesSchedule(scheduleAt(habit, date), date);
 }
 
 /**
@@ -111,12 +121,15 @@ export function countOn(
 	first?: CalendarDate | null
 ): DayCount {
 	if (habit.deleted_at !== null) return { counted: false, done: false };
-	const { schedule } = habit;
+	if (!completed && exceptionAt(habit, date)?.kind === "missed")
+		return { counted: true, done: false };
+	const schedule = scheduleAt(habit, date);
 	if (isSupportedSchedule(schedule) && schedule.type === "deadline") {
 		const firstDone = first === undefined ? (completed ? date : null) : first;
 		if (firstDone === date) return { counted: true, done: true };
 		const missed =
-			date === schedule.due_date &&
+			(date === schedule.due_date ||
+				!!moveTo(habit, date, options.reschedules)) &&
 			(firstDone === null || firstDone > date) &&
 			isHabitPossibleOn(habit, date, options);
 		return { counted: missed, done: false };
@@ -146,7 +159,12 @@ export function nextOccurrence(
 	}
 	const start = from < habit.start_date ? habit.start_date : from;
 	if (diffInDays(from, start) > MAX_LOOKAHEAD_DAYS) return null;
-	for (let offset = 0; offset <= MAX_LOOKAHEAD_DAYS; offset++) {
+	const end = habit.lifecycle?.end_date ?? null;
+	const limit =
+		end === null
+			? MAX_LOOKAHEAD_DAYS
+			: Math.min(MAX_LOOKAHEAD_DAYS, diffInDays(start, end));
+	for (let offset = 0; offset <= limit; offset++) {
 		const date = addDays(start, offset);
 		if (isHabitPossibleOn(habit, date, options)) return date;
 	}

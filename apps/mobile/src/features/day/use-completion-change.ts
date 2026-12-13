@@ -165,6 +165,9 @@ export function useCompletionChange(date: CalendarDate) {
 						queryClient.invalidateQueries({ queryKey: queryKeys.insights }),
 						queryClient.invalidateQueries({ queryKey: queryKeys.reschedules }),
 						queryClient.invalidateQueries({
+							queryKey: [...queryKeys.habits, "task-firsts"],
+						}),
+						queryClient.invalidateQueries({
 							queryKey: [...queryKeys.habits, "deadline-firsts"],
 						}),
 					]);

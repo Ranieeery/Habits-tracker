@@ -60,6 +60,7 @@ function taskStateLabel(
 	today: CalendarDate,
 	firstDone: CalendarDate | undefined
 ): string {
+	if (habit.lifecycle?.cancelled) return "Cancelada";
 	if (habit.archived_at !== null) return "Arquivada";
 	if (isPastOnce(habit, today) || isDeadlineSettled(habit, firstDone, today)) {
 		return "Passada";

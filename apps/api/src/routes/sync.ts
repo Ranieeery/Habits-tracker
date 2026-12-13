@@ -103,7 +103,7 @@ export const syncRoutes = router()
 			);
 		}
 		const { db, userId } = c.var;
-		const { now, today } = await userToday(c);
+		const { now, today, timeZone } = await userToday(c);
 
 		// Parse each mutation on its own: one bad mutation is rejected alone.
 		const results: (MutationResult | undefined)[] = [];
@@ -130,7 +130,10 @@ export const syncRoutes = router()
 		// occurrence's nominal date on fulfills it).
 		const historyIds = new Set<string>();
 		for (const { mutation } of valid) {
-			if (mutation.type === "habit.create") {
+			if (
+				mutation.type === "habit.create" ||
+				mutation.type === "lifecycle.create"
+			) {
 				habitIds.add(mutation.id);
 				proposedIds.add(mutation.id);
 			} else {
@@ -141,7 +144,10 @@ export const syncRoutes = router()
 				) {
 					proposedIds.add(mutation.id);
 				}
-				if (mutation.type === "reschedule.create") {
+				if (
+					mutation.type === "reschedule.create" ||
+					mutation.type === "exception.set"
+				) {
 					historyIds.add(mutation.habit_id);
 				}
 			}
@@ -194,6 +200,8 @@ export const syncRoutes = router()
 		const processedNow: { mutation_id: string; canonical_id: string }[] = [];
 		const firstResult = new Map<string, MutationResult>();
 		const ctx = {
+			timeZone,
+			recurringOverdueFrom: c.var.config.recurringOverdueFrom ?? undefined,
 			now,
 			today,
 			isIdTaken: (id: string) => taken.has(id),
@@ -238,9 +246,13 @@ export const syncRoutes = router()
 			processedNow.push({ mutation_id, canonical_id: outcome.canonical_id });
 			if (!outcome.changed) continue;
 			switch (mutation.type) {
+				case "lifecycle.create":
 				case "habit.create":
 					createdHabits.push(mutation.id);
 					break;
+				case "exception.set":
+				case "schedule.update":
+				case "lifecycle.update":
 				case "habit.update":
 				case "habit.delete":
 				case "habit.restore":
@@ -248,9 +260,13 @@ export const syncRoutes = router()
 					if (existingHabits.has(mutation.habit_id)) {
 						habitChanges.set(mutation.habit_id, {
 							...habitChanges.get(mutation.habit_id),
-							...(mutation.type === "habit.update"
+							...(mutation.type === "habit.update" ||
+							mutation.type === "lifecycle.update" ||
+							mutation.type === "schedule.update"
 								? mutation.changes
-								: { deleted: mutation.type === "habit.delete" }),
+								: mutation.type === "exception.set"
+									? { exceptions: true }
+									: { deleted: mutation.type === "habit.delete" }),
 						});
 					}
 					break;
@@ -276,6 +292,7 @@ export const syncRoutes = router()
 				newHabits: createdHabits.map((id) => state.habits.get(id)!),
 				habitUpdates: [...habitChanges].map(([id, changes]) => ({
 					habit: state.habits.get(id)!,
+					version: records.habitVersions.get(id)!,
 					changes,
 				})),
 				completions: [...changedCompletions].map((key) =>

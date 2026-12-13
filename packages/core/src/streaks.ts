@@ -1,3 +1,4 @@
+import { deadlinePeriodKey } from "./schedule-history.ts";
 import type { SummaryDay } from "@habits/contracts";
 import { type CalendarDate, eachDay } from "./dates.ts";
 import {
@@ -56,10 +57,21 @@ export function habitStreaks(
 ): Streaks {
 	const done = new Set(completedDates);
 	// A deadline task counts only through its first completion (2.13.0).
-	let first: CalendarDate | null = null;
-	for (const date of done) if (first === null || date < first) first = date;
+	const first = new Map<string, CalendarDate>();
+	for (const date of done) {
+		const period = deadlinePeriodKey(habit, date);
+		if (period === null) continue;
+		const prior = first.get(period);
+		if (!prior || date < prior) first.set(period, date);
+	}
 	const count = (date: CalendarDate) =>
-		countOn(habit, date, done.has(date), options, first);
+		countOn(
+			habit,
+			date,
+			done.has(date),
+			options,
+			first.get(deadlinePeriodKey(habit, date) ?? "") ?? null
+		);
 	return computeStreaks({
 		from: habit.start_date,
 		today,

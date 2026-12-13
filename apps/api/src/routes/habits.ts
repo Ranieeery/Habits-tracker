@@ -1,7 +1,9 @@
 import {
 	ArchivedTasksResponse,
 	CreateHabitRequest,
+	ExceptionChange,
 	HabitListResponse,
+	isSupportedSchedule,
 	HabitParams,
 	HabitResponse,
 	ReuseArchivedTaskRequest,
@@ -11,10 +13,12 @@ import {
 import {
 	BACKFILL_DAYS,
 	checkHabitDates,
-	deadlineOf,
 	earliestStartDate,
 	habitDatesError,
+	isValidLifecycle,
 	keyAfterLast,
+	isWithinWriteWindow,
+	writeWindow,
 	newHabit,
 } from "@habits/core";
 import { createRoute } from "@hono/zod-openapi";
@@ -40,7 +44,8 @@ import {
 	planTaskReuseMerge,
 	reuseArchivedTask,
 } from "../repos/archived-tasks.ts";
-import { listDeadlineFirsts } from "../repos/completions.ts";
+import { setException } from "../repos/exceptions.ts";
+import { listTaskFirsts } from "../repos/completions.ts";
 import { uuidV7 } from "../lib/ids.ts";
 import {
 	deleteHabit,
@@ -118,15 +123,32 @@ const updateRoute = createRoute({
 	method: "patch",
 	path: "/habits/{habit_id}",
 	tags,
-	summary: "Rename, reschedule, archive or unarchive a habit",
+	summary: "Edit a habit, its schedule, lifecycle or archive status",
 	description:
-		"A new single-date schedule may not be in the past nor before the habit's start_date.",
+		"Schedule edits take effect on the account's local day by default. Use schedule_edit to supply an explicit date and the previous schedule snapshot. A new single-date schedule may not be in the past nor before the habit's start_date.",
 	request: { params: HabitParams, body: jsonBody(UpdateHabitRequest) },
 	responses: {
 		200: jsonResponse(HabitResponse, "Updated"),
+		409: errorResponse("The habit changed. Refresh and retry."),
 		...commonErrors,
 		...dateErrors,
 		...notFoundError,
+	},
+});
+
+const exceptionRoute = createRoute({
+	method: "post",
+	path: "/habits/{habit_id}/exceptions",
+	tags,
+	summary:
+		"Excuse a scheduled occurrence, record a missed day or undo the decision",
+	request: { params: HabitParams, body: jsonBody(ExceptionChange) },
+	responses: {
+		200: jsonResponse(HabitResponse, "Updated"),
+		...commonErrors,
+		...notFoundError,
+		409: errorResponse("Occurrence unavailable or changed"),
+		...dateErrors,
 	},
 });
 
@@ -249,13 +271,33 @@ export const habitRoutes = router()
 		const habits = (await listHabits(c.var.db, c.var.userId)).filter((habit) =>
 			isReadableBy(habit, version)
 		);
-		// 2.13.0: the first completion of each deadline task ("Passados"); one
-		// more query only for users who have such tasks.
-		if (!habits.some((habit) => deadlineOf(habit.schedule))) {
-			return c.json({ habits }, 200);
+		// Restrict completion facts to tasks this client's schedule version can see.
+		const once = new Set<string>();
+		const deadlines = new Set<string>();
+		for (const habit of habits) {
+			if (!isSupportedSchedule(habit.schedule)) continue;
+			if (habit.schedule.type === "once") once.add(habit.id);
+			if (habit.schedule.type === "deadline") deadlines.add(habit.id);
 		}
-		const firsts = await listDeadlineFirsts(c.var.db, c.var.userId);
-		return c.json({ habits, deadline_completions: firsts }, 200);
+		const firsts =
+			once.size || deadlines.size
+				? await listTaskFirsts(c.var.db, c.var.userId)
+				: [];
+		return c.json(
+			{
+				habits,
+				schedule_history_supported: true as const,
+				...(deadlines.size > 0 && {
+					deadline_completions: firsts.filter((item) =>
+						deadlines.has(item.habit_id)
+					),
+				}),
+				...(once.size > 0 && {
+					once_completions: firsts.filter((item) => once.has(item.habit_id)),
+				}),
+			},
+			200
+		);
 	})
 	.openapi(createHabitRoute, async (c) => {
 		const body = c.req.valid("json");
@@ -272,6 +314,12 @@ export const habitRoutes = router()
 			{ ...body, id: body.id ?? uuidV7(now), sort_key },
 			now
 		);
+		if (!isValidLifecycle(habit)) {
+			return c.json(
+				errorBody("validation_error", "Invalid routine lifecycle"),
+				422
+			);
+		}
 		const result = await insertHabit(c.var.db, c.var.userId, habit);
 		if (!result) {
 			return c.json(errorBody("conflict", "Habit id already in use"), 409);
@@ -284,15 +332,19 @@ export const habitRoutes = router()
 		const { habit_id } = c.req.valid("param");
 		const changes = c.req.valid("json");
 		const { schedule } = changes;
-		const today = schedule ? (await userToday(c)).today : null;
+		const { now, today } =
+			schedule || changes.schedule_edit
+				? await userToday(c)
+				: { now: c.var.now(), today: undefined };
 		const result = await updateHabit(
 			c.var.db,
 			c.var.userId,
 			habit_id,
 			changes,
-			c.var.now(),
+			now,
+			today,
 			(current) => {
-				if (!schedule || today === null) return null;
+				if (!schedule || today === undefined) return null;
 				const earliest = earliestStartDate(schedule, today);
 				const problem = checkHabitDates(
 					{ schedule, start_date: current.start_date },
@@ -303,7 +355,42 @@ export const habitRoutes = router()
 			}
 		);
 		if (!result) return c.json(errorBody("not_found", "Habit not found"), 404);
-		if ("error" in result) return c.json({ error: result.error }, 422);
+		if ("error" in result) {
+			return result.error.code === "conflict"
+				? c.json({ error: result.error }, 409)
+				: c.json({ error: result.error }, 422);
+		}
+		return c.json({ habit: result }, 200);
+	})
+	.openapi(exceptionRoute, async (c) => {
+		const { habit_id } = c.req.valid("param");
+		const change = c.req.valid("json");
+		const context = await userToday(c);
+		if (
+			!isWithinWriteWindow(change.date, context.today) ||
+			change.date > context.today
+		)
+			return c.json(
+				errorBody(
+					"date_out_of_range",
+					"Exception date is outside the editable window",
+					{ ...writeWindow(context.today), to: context.today }
+				),
+				422
+			);
+		const result = await setException(
+			c.var.db,
+			c.var.userId,
+			habit_id,
+			change,
+			context
+		);
+		if (!result) return c.json(errorBody("not_found", "Habit not found"), 404);
+		if (result === "conflict")
+			return c.json(
+				errorBody("conflict", "Occurrence unavailable or changed"),
+				409
+			);
 		return c.json({ habit: result }, 200);
 	})
 	.openapi(deleteRoute, async (c) => {

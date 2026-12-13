@@ -284,7 +284,9 @@ export interface DraftPreview {
  * habit has none.
  */
 export function previewHabit(
-	habit: Pick<SchedulableHabit, "schedule" | "start_date"> & { id?: string },
+	habit: Pick<SchedulableHabit, "schedule" | "start_date" | "lifecycle"> & {
+		id?: string;
+	},
 	today: CalendarDate,
 	options: ScheduleOptions
 ): DraftPreview {

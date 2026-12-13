@@ -23,6 +23,7 @@ describe("OpenAPI docs", () => {
 			"/v1/habits/archived-tasks",
 			"/v1/habits/{habit_id}",
 			"/v1/habits/{habit_id}/completions/{date}",
+			"/v1/habits/{habit_id}/exceptions",
 			"/v1/habits/{habit_id}/reschedules",
 			"/v1/habits/{habit_id}/reschedules/{reschedule_id}",
 			"/v1/habits/{habit_id}/restore",

@@ -5,6 +5,7 @@ import { useId } from "react";
 import { EditHabitDialog } from "@/features/habits/edit-habit-dialog.tsx";
 import { useToday } from "@/lib/use-today.ts";
 import { DayHabitItem } from "./day-habit-item.tsx";
+import { ExceptionDialog } from "./occurrence-exceptions.tsx";
 import { RescheduleDialog } from "./reschedule-dialog.tsx";
 import { useHabitActions } from "./use-habit-actions.ts";
 import type { CompletionToggle } from "./use-toggle-completion.ts";
@@ -80,6 +81,13 @@ export function DayItemsList({
 					habit={menu.editing}
 					open={menu.open}
 					onOpenChange={menu.setOpen}
+				/>
+			)}
+			{actions && editable && menu.exception && (
+				<ExceptionDialog
+					{...menu.exception}
+					day={date}
+					onClose={() => menu.setException(null)}
 				/>
 			)}
 			{actions && menu.postponing && (

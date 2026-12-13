@@ -12,7 +12,7 @@ Como preparar o ambiente, rodar, testar e contribuir. A arquitetura está em [AR
 - [App mobile (development build)](#app-mobile-development-build)
 - [Convenções](#convenções)
 - [Git e versionamento](#git-e-versionamento)
-- [Skills do Claude Code](#skills-do-claude-code)
+- [Instruções e skills dos agentes](#instruções-e-skills-dos-agentes)
 
 ## Requisitos
 
@@ -173,9 +173,11 @@ Push no Android precisa de Firebase: um projeto com um app Android do mesmo pack
 - **Mobile:** a política do `runtimeVersion` é `fingerprint`, e `fingerprint.config.js` tira `version`/`versionCode` do hash: subir a versão sozinho não corta OTAs (mudança nativa corta). O `versionCode` nunca é editado à mão (`appVersionSource: remote` + `autoIncrement`).
 - As tags (`vX.Y.Z`) são criadas pelo dono.
 
-## Skills do Claude Code
+## Instruções e skills dos agentes
 
-O repositório traz skills em `.claude/skills/` (arquivos reais, nunca links simbólicos). As de terceiros ficam fixadas no conteúdo versionado; as origens e os hashes estão no `skills-lock.json`.
+As regras compartilhadas ficam em [AGENTS.md](../AGENTS.md). O [CLAUDE.md](../CLAUDE.md) da raiz importa esse arquivo. As orientações específicas de cada aplicativo continuam nas respectivas pastas.
+
+As instruções e os recursos das skills ficam em `.agents/skills/`. Cada entrada em `.claude/skills/` mantém os metadados de descoberta e aponta para o `SKILL.md` correspondente. Os caminhos relativos dentro da skill partem da pasta em `.agents/skills/`. A tabela lista as skills compartilhadas.
 
 | Skill                        | Origem                                                 | Licença    | Uso                                               |
 | ---------------------------- | ------------------------------------------------------ | ---------- | ------------------------------------------------- |
@@ -187,15 +189,6 @@ O repositório traz skills em `.claude/skills/` (arquivos reais, nunca links sim
 | `frontend-design`            | `anthropics/claude-plugins-official`                   | Apache-2.0 | Direção visual                                    |
 | `playwright-cli`             | `@playwright/cli` 0.1.22 (Microsoft)                   | Apache-2.0 | Automação do navegador (checagens visuais da web) |
 
-Para atualizar ou reinstalar (sempre com `--copy`, para não criar links simbólicos), revise o diff antes de versionar:
-
-```bash
-npx skills add expo/skills --skill expo-animation -a claude-code --copy
-npx skills add expo/skills --skill expo-native-ui -a claude-code --copy
-npx skills add vercel-labs/agent-skills --skill react-native-skills -a claude-code --copy
-npx skills add vercel-labs/agent-skills --skill web-design-guidelines -a claude-code --copy
-npx skills add anthropics/claude-plugins-official --skill frontend-design -a claude-code --copy
-npm install -g @playwright/cli@0.1.22 && playwright-cli install --skills
-```
+Atualize o conteúdo em `.agents/skills/` e confira se os metadados e o link em `.claude/skills/` continuam válidos. Instalar diretamente em `.claude/skills/` pode sobrescrever os apontamentos.
 
 A saída do `playwright-cli` (capturas e estado de sessão) vai para `.playwright-cli/`, que é ignorado pelo git. As permissões do projeto para ele estão em `.claude/settings.json`.

@@ -1,3 +1,4 @@
+import type { ManagementData } from "@/lib/queries.ts";
 import type { Habit } from "@habits/contracts";
 import { ApiClientError } from "@habits/api-client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -56,7 +57,15 @@ export function useDeleteHabit() {
 					previous.filter((item) => item.id !== habit.id)
 				);
 			}
-			return { previous };
+			const management = queryClient.getQueryData<ManagementData>(
+				queryKeys.management
+			);
+			if (management)
+				queryClient.setQueryData(queryKeys.management, {
+					...management,
+					habits: management.habits.filter((h) => h.id !== habit.id),
+				});
+			return { previous, management };
 		},
 		onSuccess: (_deleted, habit) => {
 			toast("Hábito apagado", {
@@ -66,6 +75,8 @@ export function useDeleteHabit() {
 			});
 		},
 		onError: (error, _habit, context) => {
+			if (context?.management)
+				queryClient.setQueryData(queryKeys.management, context.management);
 			if (context?.previous) {
 				queryClient.setQueryData(queryKeys.habits, context.previous);
 			}

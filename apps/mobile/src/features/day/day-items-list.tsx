@@ -1,11 +1,11 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { CalendarDate, Habit } from "@habits/contracts";
-import type { DayItem } from "@habits/core";
+import { type DayItem, exceptionDate } from "@habits/core";
 import { nightColors } from "@habits/design-tokens";
 import { useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { FlatList, Text, View } from "react-native";
-import type { DayHabitSyncState } from "@/data/hooks.ts";
+import { useScheduleOptions, type DayHabitSyncState } from "@/data/hooks.ts";
 import { DescriptionSheet } from "@/features/habits/description-sheet.tsx";
 import {
 	type RescheduleContext,
@@ -47,6 +47,7 @@ export function useDayItemsRenderer({
 	const router = useRouter();
 	const [described, setDescribed] = useState<Habit | null>(null);
 	const menu = useHabitActionsSheet();
+	const { reschedules } = useScheduleOptions();
 
 	const highlightedSet = useMemo(
 		() => (highlightedIds?.length ? new Set(highlightedIds) : null),
@@ -101,13 +102,22 @@ export function useDayItemsRenderer({
 						date={date}
 						today={today}
 						checked={item.done}
+						exceptionDate={
+							disabled || rowState?.writing ? null : exceptionDate(item, date)
+						}
 						disabled={disabled}
 						divider={index > 0 && !showDueHeader}
 						overdueSince={item.overdueSince}
 						dueDate={item.dueDate}
 						completedOn={item.completedOn}
 						rescheduledFrom={item.rescheduledFrom}
-						rescheduleCount={item.rescheduleCount}
+						rescheduleCount={
+							item.overdueSince
+								? reschedules.byHabit
+										.get(item.habit.id)
+										?.byEffective.get(item.overdueSince)?.count
+								: item.rescheduleCount
+						}
 						mergedHistory={item.mergedHistory}
 						highlighted={highlightedSet?.has(item.habit.id) ?? false}
 						firstHabit={item.habit.id === firstHabitId}
@@ -137,6 +147,7 @@ export function useDayItemsRenderer({
 			items,
 			onToggle,
 			rowStates,
+			reschedules,
 			syncStates,
 			today,
 		]

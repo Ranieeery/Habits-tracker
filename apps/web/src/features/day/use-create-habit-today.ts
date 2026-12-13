@@ -33,6 +33,7 @@ export interface NewHabitInput {
 	/** "Começa em" from the form (today by default). */
 	start_date: CalendarDate;
 	reuse?: HabitFormValues["reuse"];
+	lifecycle?: HabitFormValues["lifecycle"];
 }
 
 /**

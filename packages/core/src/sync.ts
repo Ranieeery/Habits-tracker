@@ -1,3 +1,5 @@
+import { changeException, exceptionAt } from "./exception.ts";
+import { rescheduleIndex } from "./reschedule-index.ts";
 // Sync rules shared by the API (applying pushed mutations, REST writes) and
 // the mobile app (showing pending mutations over its copy of the server
 // records). Pure: the instant, the user's today and id generation are passed
@@ -22,6 +24,7 @@ import type {
 } from "@habits/contracts";
 import {
 	findMergeWriteConflict,
+	habitClassification,
 	type MergeWriteConflict,
 } from "./organization.ts";
 import {
@@ -39,7 +42,9 @@ import {
 	MAX_DEADLINE_DAYS,
 	type HabitDatesProblem,
 } from "./schedule.ts";
-import { addDays } from "./dates.ts";
+import { addDays, localDateAt } from "./dates.ts";
+import { historyBeforeEdit, scheduleEditConflict } from "./schedule-history.ts";
+import { isValidLifecycle, lifecycleConflict } from "./lifecycle.ts";
 import { keyAfterLast } from "./sort-key.ts";
 import { isWithinWriteWindow, writeWindow } from "./window.ts";
 
@@ -53,6 +58,7 @@ export interface HabitInput {
 	name: string;
 	/** Absent = empty (2.12.0). */
 	description?: string;
+	lifecycle?: Habit["lifecycle"];
 	schedule: Habit["schedule"];
 	start_date: CalendarDate;
 	/** Position in the list; callers put a new habit last (`keyAfterLast`). */
@@ -65,6 +71,7 @@ export function newHabit(input: HabitInput, now: number): Habit {
 		id: input.id,
 		name: input.name,
 		description: input.description ?? "",
+		...(input.lifecycle && { lifecycle: input.lifecycle }),
 		schedule: input.schedule,
 		start_date: input.start_date,
 		archived_at: null,
@@ -83,7 +90,8 @@ export function newHabit(input: HabitInput, now: number): Habit {
 export function applyHabitChanges(
 	habit: Habit,
 	changes: UpdateHabitRequest,
-	now: number
+	now: number,
+	today?: CalendarDate
 ): { habit: Habit; changed: boolean } {
 	const { archived, ...fields } = changes;
 	let archived_at = habit.archived_at;
@@ -92,11 +100,35 @@ export function applyHabitChanges(
 	const name = fields.name ?? habit.name;
 	const description = fields.description ?? habit.description;
 	const schedule = fields.schedule ?? habit.schedule;
+	const from = fields.schedule_edit?.effective_from ?? today;
+	const schedule_history =
+		fields.schedule &&
+		from &&
+		(JSON.stringify(schedule) !== JSON.stringify(habit.schedule) ||
+			(fields.schedule_edit &&
+				from === habit.start_date &&
+				habit.schedule_history?.length))
+			? historyBeforeEdit(habit, from)
+			: habit.schedule_history;
+	let lifecycle = fields.lifecycle ?? habit.lifecycle;
+	if (archived_at !== habit.archived_at) {
+		if (
+			archived &&
+			habitClassification({ id: habit.id, schedule }) === "task"
+		) {
+			lifecycle = { cancelled: true, end_date: null, pauses: [] };
+		} else if (!archived && habit.lifecycle?.cancelled && !fields.lifecycle) {
+			lifecycle = { end_date: null, pauses: [] };
+		}
+	}
 	const sort_key = fields.sort_key ?? habit.sort_key;
 	const changed =
 		name !== habit.name ||
 		description !== habit.description ||
+		JSON.stringify(lifecycle) !== JSON.stringify(habit.lifecycle) ||
 		JSON.stringify(schedule) !== JSON.stringify(habit.schedule) ||
+		JSON.stringify(schedule_history) !==
+			JSON.stringify(habit.schedule_history) ||
 		archived_at !== habit.archived_at ||
 		sort_key !== habit.sort_key;
 	if (!changed) return { habit, changed: false };
@@ -105,6 +137,8 @@ export function applyHabitChanges(
 			...habit,
 			name,
 			description,
+			...(lifecycle && { lifecycle }),
+			...(schedule_history && { schedule_history }),
 			schedule,
 			archived_at,
 			sort_key,
@@ -237,6 +271,10 @@ export function syncState(
 }
 
 export interface ApplyContext {
+	recurringOverdueFrom?: CalendarDate;
+	timeZone?: string;
+	/** Legacy offline edits have no effective date until server application. */
+	legacyScheduleDate?: CalendarDate;
 	now: number;
 	/**
 	 * The user's today. The server always passes it (date window checks); the
@@ -363,6 +401,7 @@ export function applyMutation(
 	ctx: ApplyContext
 ): ApplyOutcome {
 	switch (mutation.type) {
+		case "lifecycle.create":
 		case "habit.create": {
 			const existing = state.habits.get(mutation.id);
 			if (existing) {
@@ -387,6 +426,8 @@ export function applyMutation(
 				}
 			}
 			// Without a key (apps older than 2.4.0) the habit goes last.
+			if (!isValidLifecycle(mutation))
+				return reject("validation_error", "Invalid routine period");
 			const sort_key = mutation.sort_key ?? keyAfterLast(state.habits.values());
 			state.habits.set(
 				mutation.id,
@@ -394,6 +435,8 @@ export function applyMutation(
 			);
 			return { status: "applied", canonical_id: mutation.id, changed: true };
 		}
+		case "schedule.update":
+		case "lifecycle.update":
 		case "habit.update": {
 			const habit = liveHabit(state, mutation.habit_id);
 			if (!habit) return reject("not_found", "Habit not found");
@@ -414,7 +457,21 @@ export function applyMutation(
 					};
 				}
 			}
-			const result = applyHabitChanges(habit, mutation.changes, ctx.now);
+			if (scheduleEditConflict(habit, mutation.changes, ctx.today))
+				return reject(
+					"conflict",
+					"Schedule changed elsewhere or the effective date is invalid"
+				);
+			const result = applyHabitChanges(
+				habit,
+				mutation.changes,
+				ctx.now,
+				ctx.today ?? ctx.legacyScheduleDate
+			);
+			if (lifecycleConflict(habit, mutation.changes))
+				return reject("conflict", "Routine period was changed elsewhere");
+			if (!isValidLifecycle(result.habit))
+				return reject("validation_error", "Invalid routine period");
 			if (result.changed) state.habits.set(habit.id, result.habit);
 			return {
 				status: "applied",
@@ -448,6 +505,41 @@ export function applyMutation(
 				changed: result.changed,
 			};
 		}
+		case "exception.set": {
+			const habit = liveHabit(state, mutation.habit_id);
+			if (!habit) return reject("not_found", "Habit not found");
+			const { date } = mutation.change;
+			const conflict = checkMergeConflict(state, ctx, habit.id, date);
+			if (conflict) return mergeConflictOutcome(conflict);
+			if (
+				ctx.today &&
+				(!isWithinWriteWindow(date, ctx.today) || date > ctx.today)
+			)
+				return reject(
+					"date_out_of_range",
+					"Date is outside the editable window",
+					writeWindow(ctx.today)
+				);
+			// Archived habits are rejected before any timezone conversion.
+			const options = {
+				timeZone: ctx.timeZone ?? "UTC",
+				reschedules: rescheduleIndex(
+					reschedulesOf(state, habit.id),
+					state.completions.values()
+				),
+			};
+			const next = changeException(
+				habit,
+				mutation.change,
+				ctx.today ?? date,
+				options,
+				completedDatesOf(state, habit.id),
+				ctx.now
+			);
+			if (!next) return reject("conflict", "Occurrence is no longer available");
+			state.habits.set(habit.id, next);
+			return { status: "applied", canonical_id: habit.id, changed: true };
+		}
 		case "completion.set": {
 			if (!liveHabit(state, mutation.habit_id)) {
 				return reject("not_found", "Habit not found");
@@ -469,6 +561,11 @@ export function applyMutation(
 					writeWindow(ctx.today)
 				);
 			}
+			if (
+				mutation.completed &&
+				exceptionAt(state.habits.get(mutation.habit_id)!, mutation.date)
+			)
+				return reject("conflict", "Undo the occurrence exception first");
 			const key = completionKey(mutation.habit_id, mutation.date);
 			const current = state.completions.get(key) ?? null;
 			let id = mutation.id;
@@ -511,6 +608,15 @@ export function applyMutation(
 				rows,
 				completedDates: completedDatesOf(state, habit.id),
 				request: mutation,
+				options: {
+					timeZone: ctx.timeZone ?? "UTC",
+					recurringOverdueFrom:
+						ctx.recurringOverdueFrom &&
+						ctx.recurringOverdueFrom <= mutation.action_date
+							? ctx.recurringOverdueFrom
+							: undefined,
+					reschedules: rescheduleIndex(rows, state.completions.values()),
+				},
 				today: mutation.action_date,
 			});
 			if (problem) {
@@ -524,10 +630,13 @@ export function applyMutation(
 					error: rescheduleError(problem, bounds),
 				};
 			}
-			state.reschedules.set(
-				mutation.id,
-				newReschedule({ ...mutation, habit_id: habit.id }, ctx.now)
-			);
+			state.reschedules.set(mutation.id, {
+				...newReschedule({ ...mutation, habit_id: habit.id }, ctx.now),
+				// Offline moves retain their original local day for the undo rule.
+				...(mutation.created_at <= ctx.now &&
+					localDateAt(mutation.created_at, ctx.timeZone ?? "UTC") ===
+						mutation.action_date && { created_at: mutation.created_at }),
+			});
 			return { status: "applied", canonical_id: mutation.id, changed: true };
 		}
 		case "reschedule.undo": {
@@ -551,6 +660,7 @@ export function applyMutation(
 				habit,
 				rows: reschedulesOf(state, habit.id),
 				row,
+				timeZone: ctx.timeZone,
 				today: mutation.action_date,
 			});
 			if (problem) {
@@ -631,11 +741,15 @@ export function materialize(
 /** The habit a mutation needs to exist first, if any. */
 export function habitDependency(mutation: Mutation): string | null {
 	switch (mutation.type) {
+		case "lifecycle.create":
 		case "habit.create":
 			return null;
+		case "schedule.update":
+		case "lifecycle.update":
 		case "habit.update":
 		case "habit.delete":
 		case "habit.restore":
+		case "exception.set":
 		case "completion.set":
 		case "reschedule.create":
 		case "reschedule.undo":
@@ -663,7 +777,10 @@ export function orderOutbox<T extends OutboxItem>(items: readonly T[]): T[] {
 	const sorted = [...items].sort((a, b) => a.seq - b.seq);
 	const createOf = new Map<string, T>();
 	for (const item of sorted) {
-		if (item.mutation.type === "habit.create") {
+		if (
+			item.mutation.type === "habit.create" ||
+			item.mutation.type === "lifecycle.create"
+		) {
 			createOf.set(item.mutation.id, item);
 		}
 	}
@@ -695,7 +812,8 @@ export function blockedBy(
 	const failedCreates = new Map<string, string>();
 	for (const { mutation } of items) {
 		if (
-			mutation.type === "habit.create" &&
+			(mutation.type === "habit.create" ||
+				mutation.type === "lifecycle.create") &&
 			failedMutationIds.has(mutation.mutation_id)
 		) {
 			failedCreates.set(mutation.id, mutation.mutation_id);

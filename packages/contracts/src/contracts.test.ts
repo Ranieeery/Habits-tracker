@@ -7,6 +7,7 @@ import {
 	CalendarDate,
 	Completion,
 	Habit,
+	HabitListResponse,
 	Mutation,
 	PASSWORD_MIN_LENGTH,
 	PushNotificationPayload,
@@ -196,6 +197,42 @@ describe("Habit and Completion", () => {
 });
 
 describe("Mutation", () => {
+	it("requires explicit lifecycle mutation kinds and a version for period edits", () => {
+		const lifecycle = { end_date: "2026-02-01", pauses: [] };
+		const base = { mutation_id: id, created_at: 1 };
+		const create = {
+			...base,
+			id: habitId,
+			name: "Ler",
+			schedule: { type: "weekdays", days: [1] },
+			start_date: "2026-01-01",
+			lifecycle,
+		};
+		const edit = {
+			...base,
+			habit_id: habitId,
+			changes: { lifecycle, expected_lifecycle: null },
+		};
+		expect(
+			Mutation.safeParse({ ...create, type: "habit.create" }).success
+		).toBe(false);
+		expect(Mutation.safeParse({ ...edit, type: "habit.update" }).success).toBe(
+			false
+		);
+		expect(
+			Mutation.parse({ ...create, type: "lifecycle.create" })
+		).toMatchObject(create);
+		expect(Mutation.parse({ ...edit, type: "lifecycle.update" })).toMatchObject(
+			edit
+		);
+		expect(
+			Mutation.safeParse({
+				...edit,
+				type: "lifecycle.update",
+				changes: { lifecycle },
+			}).success
+		).toBe(false);
+	});
 	it("discriminates by type", () => {
 		const mutation = Mutation.parse({
 			mutation_id: id,
@@ -640,4 +677,93 @@ describe("SyncPullResponse snapshot metadata", () => {
 			}).recurring_overdue_from
 		).toBeNull();
 	});
+});
+
+it("accepts legacy lists and validates single-date completion facts", () => {
+	const previous = { habits: [habit] };
+	expect(HabitListResponse.safeParse(previous).success).toBe(true);
+	const once_completions = [{ habit_id: habitId, date: "2026-01-07" }];
+	expect(
+		HabitListResponse.parse({ ...previous, once_completions }).once_completions
+	).toEqual(once_completions);
+	expect(
+		HabitListResponse.safeParse({
+			...previous,
+			once_completions: [{ habit_id: habitId, date: "bad" }],
+		}).success
+	).toBe(false);
+});
+
+it("accepts ordered schedule versions and requires dedicated schedule mutations", () => {
+	const old = { before: "2026-02-01", schedule: habit.schedule };
+	const edit = {
+		effective_from: "2026-03-01",
+		expected_schedule: habit.schedule,
+		expected_history: [old],
+	};
+	const mutation = {
+		type: "schedule.update",
+		mutation_id: id,
+		created_at: 2,
+		habit_id: habitId,
+		changes: { schedule: { type: "weekdays", days: [1] }, schedule_edit: edit },
+	};
+	expect(Mutation.parse(mutation)).toEqual(mutation);
+	expect(
+		Mutation.safeParse({ ...mutation, type: "habit.update" }).success
+	).toBe(false);
+	expect(
+		Mutation.safeParse({ ...mutation, changes: { schedule: habit.schedule } })
+			.success
+	).toBe(false);
+	expect(
+		Habit.safeParse({ ...habit, schedule_history: [old, old] }).success
+	).toBe(false);
+	expect(
+		Habit.safeParse({
+			...habit,
+			schedule_history: [old, { ...old, before: "2026-01-20" }],
+		}).success
+	).toBe(false);
+	expect(Habit.parse(habit).schedule_history).toBeUndefined();
+});
+
+it("requires one dated decision or its exact undo in a dedicated mutation", () => {
+	const date = "2026-12-10";
+	const missed = { date, kind: "missed", reason: "Consulta" };
+	const mutation = {
+		type: "exception.set",
+		mutation_id: id,
+		created_at: 1,
+		habit_id: habitId,
+		change: { date, exception: missed, expected: null },
+	};
+	expect(Mutation.parse(mutation)).toEqual(mutation);
+	expect(
+		Mutation.safeParse({
+			...mutation,
+			change: { date, exception: null, expected: missed },
+		}).success
+	).toBe(true);
+	for (const exception of [
+		null,
+		{ ...missed, date: "2026-12-09" },
+		{ ...missed, reason: " " },
+		{ ...missed, reason: "x".repeat(501) },
+		{ ...missed, kind: "excused" },
+	]) {
+		expect(
+			Mutation.safeParse({
+				...mutation,
+				change: { ...mutation.change, exception },
+			}).success
+		).toBe(false);
+	}
+	expect(
+		Mutation.safeParse({
+			...mutation,
+			change: { ...mutation.change, expected: missed },
+		}).success
+	).toBe(false);
+	expect(Habit.parse(habit).exceptions).toBeUndefined();
 });
