@@ -7,15 +7,16 @@ import {
 } from "lucide-react";
 import type * as React from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { useTheme } from "@/lib/theme.ts";
 
-// shadcn/ui toaster, dark only (no theme provider), night tokens.
 function Toaster(props: ToasterProps) {
+	const theme = useTheme();
 	return (
 		<Sonner
-			theme="dark"
+			theme={theme?.theme ?? "dark"}
 			className="toaster group"
 			icons={{
-				success: <CircleCheckIcon className="size-4 text-night-success" />,
+				success: <CircleCheckIcon className="size-4 text-night-accent-text" />,
 				info: <InfoIcon className="size-4" />,
 				warning: <TriangleAlertIcon className="size-4" />,
 				error: <OctagonXIcon className="size-4 text-night-danger" />,

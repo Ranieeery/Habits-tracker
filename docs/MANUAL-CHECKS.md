@@ -4,6 +4,13 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.23.0 Temas e acessibilidade
+
+- [ ] Instalar o novo APK. Sem preferência salva, conferir o tema escuro. Em Ajustes → Tema, escolher Claro, fechar e reabrir offline. Conferir barra de status, abas, campos, teclado, modais e avisos. Repetir com Escuro.
+- [ ] Em Sistema, mudar a aparência do Android com o app aberto e em segundo plano. Conferir se os modos fixos ignoram a troca. Repetir na web, inclusive após recarregar a página.
+- [ ] Comparar os seis níveis do mapa com a legenda nos dois temas. Conferir Hoje, prévia tracejada, consulta por toque longo, foco com teclado e leitura do dia pelo TalkBack.
+- [ ] Conferir seleção do tema por leitor de tela, contorno de controle vazio, foco ao navegar e legibilidade dos botões ao passar o ponteiro. Verificar se só conclusões recebem verde.
+
 ## 2.22.0 Versão e atualizações
 
 - [ ] No Android de produção, abrir Ajustes → Sobre o aplicativo. Comparar o build com as informações do Android e a versão ativa com a entrega do EAS. O primeiro acesso à seção exige que a atualização que a introduziu já esteja em execução.

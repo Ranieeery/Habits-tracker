@@ -22,7 +22,6 @@ import {
 	previewItems,
 	weekdayOf,
 } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import {
 	Stack,
 	useFocusEffect,
@@ -60,6 +59,7 @@ import {
 	formatShortDate,
 	weekdayName,
 } from "@/lib/format.ts";
+import { usePalette } from "@/ui/theme.tsx";
 import { Button, IconButton } from "@/ui/button.tsx";
 import { DisplayText } from "@/ui/display-text.tsx";
 import { ProgressBar } from "@/ui/progress-bar.tsx";
@@ -149,6 +149,7 @@ export function DayView({
 	onSelectDate?: (next: CalendarDate) => void;
 	onReturnToToday?: () => void;
 }) {
+	const palette = usePalette();
 	const router = useRouter();
 	const insets = useSafeAreaInsets();
 	const reduced = useReducedMotion();
@@ -401,7 +402,7 @@ export function DayView({
 	return (
 		<SafeAreaView
 			edges={inTabs ? ["top"] : []}
-			style={{ flex: 1, backgroundColor: nightColors.bg }}
+			style={{ flex: 1, backgroundColor: palette.bg }}
 		>
 			{inTabs ? null : (
 				<Stack.Screen
@@ -425,9 +426,9 @@ export function DayView({
 					<RefreshControl
 						refreshing={day.isRefetching}
 						onRefresh={() => void day.refetch()}
-						colors={[nightColors.accent.DEFAULT]}
-						progressBackgroundColor={nightColors.surface.DEFAULT}
-						tintColor={nightColors.accent.text}
+						colors={[palette.accent.DEFAULT]}
+						progressBackgroundColor={palette.surface.DEFAULT}
+						tintColor={palette.accent.text}
 					/>
 				}
 			/>
@@ -486,13 +487,14 @@ function PreviewContent({
 	date: CalendarDate;
 	today: CalendarDate;
 }) {
+	const palette = usePalette();
 	return (
 		<>
 			<View className="flex-row items-center gap-2">
 				<MaterialCommunityIcons
 					name="eye-outline"
 					size={16}
-					color={nightColors.muted}
+					color={palette.muted}
 				/>
 				<Text className="flex-1 text-sm text-night-muted">
 					Dia futuro, somente leitura
@@ -564,6 +566,7 @@ function DaySummaryHeader({
 	editState: DayEditState;
 	unlocked: boolean;
 }) {
+	const palette = usePalette();
 	const { completed, possible } = view.progress;
 	const ratio = completionRatio(completed, possible);
 	const summary = `${completed} de ${possible} concluídos (${formatPercent(ratio)})`;
@@ -604,7 +607,7 @@ function DaySummaryHeader({
 					<MaterialCommunityIcons
 						name="alert-outline"
 						size={22}
-						color={nightColors.warning.DEFAULT}
+						color={palette.warning.DEFAULT}
 					/>
 					<Text className="flex-1 font-semibold text-night-warning">
 						Editando dia passado
@@ -615,7 +618,7 @@ function DaySummaryHeader({
 					<MaterialCommunityIcons
 						name="lock-outline"
 						size={16}
-						color={nightColors.muted}
+						color={palette.muted}
 					/>
 					<Text className="flex-1 text-sm text-night-muted">
 						{READ_ONLY[editState]}

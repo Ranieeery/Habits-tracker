@@ -21,6 +21,7 @@ import { useToast } from "@/ui/toast.tsx";
 import { SyncIndicator } from "@/features/sync/sync-indicator.tsx";
 import { AboutSection } from "./about-section.tsx";
 import { RemindersSection } from "./reminders-section.tsx";
+import { ThemeSection } from "./theme-section.tsx";
 import { TimezoneBanner } from "./timezone-banner.tsx";
 
 export function SettingsScreen() {
@@ -84,6 +85,7 @@ export function SettingsScreen() {
 			<TimezoneBanner />
 			{/* Remounts with the saved value when the banner changes it. */}
 			<TimeZoneSection key={timezone} />
+			<ThemeSection />
 			<RemindersSection />
 
 			<View className="gap-3 border-t border-night-border pt-6">

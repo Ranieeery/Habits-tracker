@@ -13,7 +13,6 @@ import {
 	parseCalendarDate,
 	PREVIEW_DAYS,
 } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import { useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
@@ -35,6 +34,7 @@ import {
 import { OverviewStrip } from "@/features/heatmap/overview-strip.tsx";
 import { TimezoneBanner } from "@/features/settings/timezone-banner.tsx";
 import { TabHeader } from "@/features/shell/tab-header.tsx";
+import { usePalette } from "@/ui/theme.tsx";
 import { IconButton } from "@/ui/button.tsx";
 import { DisplayText } from "@/ui/display-text.tsx";
 import { useTodayState } from "./today-state.tsx";
@@ -46,6 +46,7 @@ import { WeekStrip } from "./week-strip.tsx";
  * `scrollOffset`, and `filterIds` persist across tab switches and collapse.
  */
 export function TodayScreen() {
+	const palette = usePalette();
 	const router = useRouter();
 	const { width } = useWindowDimensions();
 	const today = useToday();
@@ -238,7 +239,7 @@ export function TodayScreen() {
 							<MaterialCommunityIcons
 								name="view-grid-outline"
 								size={18}
-								color={nightColors.accent.text}
+								color={palette.accent.text}
 							/>
 							<Text className="text-sm font-semibold text-night-foreground">
 								{historyExpanded ? "Ocultar histórico" : "Exibir histórico"}
@@ -247,7 +248,7 @@ export function TodayScreen() {
 						<MaterialCommunityIcons
 							name={historyExpanded ? "chevron-up" : "chevron-down"}
 							size={20}
-							color={nightColors.muted}
+							color={palette.muted}
 						/>
 					</Pressable>
 

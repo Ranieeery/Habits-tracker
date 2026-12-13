@@ -75,9 +75,9 @@ Registro curto das decisões do dono e das escolhas técnicas, com o motivo e o 
 
 ### D10. Tokens em hex e um só conjunto de cores
 
-- **Decisão:** valores canônicos em hex em `packages/design-tokens`, gerando o tema do Tailwind v4 e o preset do Tailwind v3, idênticos (`presets-parity.test.ts`). No heatmap, mais feito = mais claro. Desde 2.6.0 só existe o conjunto `night` (a paleta antiga e seus nomes foram removidos); os nomes `night-*` ficam (renomear tocaria quase todo arquivo sem ganho para quem usa).
+- **Decisão:** valores canônicos em hex em `packages/design-tokens`, gerando o tema do Tailwind v4 e o preset do Tailwind v3, idênticos (`presets-parity.test.ts`). Os nomes `night-*` continuam estáveis entre temas.
 - **Consequência:** só tokens no código dos apps (testes de guarda nos dois); contraste AA verificado em `contrast.test.ts`.
-- **Evolução planejada.** O [redesign](ROADMAP.md#p1--redesign-e-modo-claro) inclui modo claro na web e no Android. Até a implementação, `night` continua sendo o único conjunto disponível. A nova paleta deve preservar a paridade entre plataformas e ter testes de contraste próprios.
+- **2.23.0.** Escuro segue como padrão. Claro e Sistema são escolhas locais em Ajustes, independentes da conta e da sincronização. O mapa fica mais claro com o progresso no tema escuro e mais escuro no tema claro. Ver [guia visual](../DESIGN.md).
 
 ### D11. CI/CD e operação
 
@@ -142,7 +142,7 @@ Registro curto das decisões do dono e das escolhas técnicas, com o motivo e o 
 ### D17. Identidade visual "night"
 
 - **Decisão (2.4.0 a 2.6.0):** redesenho em quatro etapas (tela do heatmap na web, demais telas da web, tela principal do mobile, demais telas do mobile) com a identidade "noite calma" descrita no [DESIGN.md](../DESIGN.md).
-- Tokens `night` com hue 293 em OKLCH convertidos para hex; níveis do heatmap em passos iguais de luminosidade; texto sobre o acento em `night-accent-on`.
+- Paleta escura original com hue 293 em OKLCH convertidos para hex; níveis do heatmap em passos iguais de luminosidade; texto sobre o acento em `night-accent-on`.
 - Números do resumo vêm do core (`overviewStats`); um dia "forte" é ≥ 80% do possível (escolha do dono).
 - A grade da web é um ARIA grid com uma parada de Tab, um único tooltip e uma lente que desliza (as células pararam de crescer no hover: uma varredura rápida animava muitas ao mesmo tempo).
 - Na tela de um dia, Esc volta e ←/→ andam entre dias.

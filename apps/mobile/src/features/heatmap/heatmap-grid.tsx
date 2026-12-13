@@ -1,5 +1,5 @@
+import type { ThemeColors } from "@habits/design-tokens";
 import type { CalendarDate } from "@habits/contracts";
-import { nightColors } from "@habits/design-tokens";
 import type { GridCell, GridWeek, YearGrid } from "@habits/core";
 import { monthLabels } from "@habits/core";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -27,6 +27,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { withAlpha } from "@/lib/color.ts";
 import { monthShortName, weekdayInitial } from "@/lib/format.ts";
+import { usePalette } from "@/ui/theme.tsx";
 import { pulse, release } from "@/ui/motion.ts";
 import { useReducedMotion } from "@/ui/use-reduced-motion.ts";
 import { BUBBLE_WIDTH, DayPreviewBubble } from "./day-preview-bubble.tsx";
@@ -86,13 +87,15 @@ export function HeatmapGrid({
 	grid: YearGrid;
 	/** The history shows one habit: the preview says "Feito"/"Não feito". */
 	filtered?: boolean;
-	/** Selected date in Hoje (gets `nightColors.accent.text` ring when not today). */
+	/** Selected date in Hoje (gets `palette.accent.text` ring when not today). */
 	selectedDate?: CalendarDate | null;
 	/** Restored horizontal scroll offset for this year, if already scrolled. */
 	initialScrollOffset?: number | null;
 	onScrollOffsetChange?: (offset: number) => void;
 	onOpenDay: (cell: GridCell) => void;
 }) {
+	const palette = usePalette();
+	const paint = useMemo(() => cellStyles(palette), [palette]);
 	const { width } = useWindowDimensions();
 	const viewport = width - SCREEN_PADDING * 2 - WEEKDAY_COLUMN_WIDTH;
 	const visibleWeeks = visibleWeekCount(viewport);
@@ -197,6 +200,7 @@ export function HeatmapGrid({
 						keyExtractor={(week) => week.start}
 						renderItem={({ item, index }) => (
 							<WeekColumn
+								paint={paint}
 								week={item}
 								delay={sweepDelay(index, sweepFrom)}
 								monthLabel={labels.get(index)}
@@ -210,7 +214,7 @@ export function HeatmapGrid({
 								}
 							/>
 						)}
-						extraData={{ preview, selectedDate }}
+						extraData={{ preview, selectedDate, paint }}
 						getItemLayout={(_, index) => ({
 							length: CELL_PITCH,
 							offset: CELL_PITCH * index,
@@ -369,6 +373,7 @@ function WeekdayLabels() {
 }
 
 interface WeekColumnProps {
+	paint: ReturnType<typeof cellStyles>;
 	week: GridWeek;
 	delay: number;
 	monthLabel: string | undefined;
@@ -391,6 +396,7 @@ function selectedInWeek(
 
 const WeekColumn = memo(
 	function WeekColumn({
+		paint,
 		week,
 		delay,
 		monthLabel,
@@ -401,6 +407,7 @@ const WeekColumn = memo(
 		onOpenDay,
 		previewDay,
 	}: WeekColumnProps) {
+		const [focused, setFocused] = useState(false);
 		const [pressed, setPressed] = useState<number | null>(null);
 		// The day a screen reader is on (swipe up/down changes it).
 		const [chosen, setChosen] = useState(() =>
@@ -459,6 +466,8 @@ const WeekColumn = memo(
 				// A hold is a preview (the grid's gesture): lifting the finger
 				// after it never opens the day.
 				onLongPress={() => setPressed(null)}
+				onFocus={() => setFocused(true)}
+				onBlur={() => setFocused(false)}
 				style={styles.column}
 			>
 				<Animated.View style={[styles.columnInner, fade]}>
@@ -476,10 +485,15 @@ const WeekColumn = memo(
 					</View>
 					{week.days.map((cell, index) => (
 						<DayCell
+							paint={paint}
 							key={cell.date}
 							cell={cell}
 							selected={selectedDate === cell.date}
-							pressed={pressed === index || previewDay === index}
+							pressed={
+								pressed === index ||
+								previewDay === index ||
+								(focused && chosen === index)
+							}
 							reduced={reduced}
 						/>
 					))}
@@ -490,6 +504,7 @@ const WeekColumn = memo(
 	// `onTouch` only finishes the sweep (same clock for the whole year), so a
 	// new function each render is not a reason to redraw 53 columns.
 	(prev, next) =>
+		prev.paint === next.paint &&
 		prev.delay === next.delay &&
 		prev.monthLabel === next.monthLabel &&
 		prev.reduced === next.reduced &&
@@ -502,11 +517,13 @@ const WeekColumn = memo(
 );
 
 function DayCell({
+	paint,
 	cell,
 	selected,
 	pressed,
 	reduced,
 }: {
+	paint: ReturnType<typeof cellStyles>;
 	cell: GridCell;
 	selected: boolean;
 	pressed: boolean;
@@ -514,7 +531,14 @@ function DayCell({
 }) {
 	if (!cell.shown) return <View style={styles.slot} />;
 	if (cell.relation === "today") {
-		return <TodayCell cell={cell} pressed={pressed} reduced={reduced} />;
+		return (
+			<TodayCell
+				paint={paint}
+				cell={cell}
+				pressed={pressed}
+				reduced={reduced}
+			/>
+		);
 	}
 	// 2.14.0: a preview day is only a dashed outline, never a level or any
 	// hint of what is planned (that shows on its day screen).
@@ -524,9 +548,8 @@ function DayCell({
 				<View
 					style={[
 						styles.cell,
-						styles.preview,
-						selected && styles.selected,
-						pressed && styles.pressed,
+						paint.preview,
+						(selected || pressed) && paint.highlight,
 					]}
 				/>
 			</View>
@@ -537,12 +560,11 @@ function DayCell({
 			<View
 				style={[
 					styles.cell,
-					{ backgroundColor: levelFill(cell.level) },
-					cell.level === 0 && styles.empty,
-					hasGlow(cell.level) && styles.glow,
-					cell.relation === "future" && styles.future,
-					selected && styles.selected,
-					pressed && styles.pressed,
+					{ backgroundColor: levelFill(paint.fills, cell.level) },
+					cell.level === 0 && paint.empty,
+					hasGlow(cell.level) && paint.glow,
+					cell.relation === "future" && paint.future,
+					(selected || pressed) && paint.highlight,
 				]}
 			/>
 		</View>
@@ -551,10 +573,12 @@ function DayCell({
 
 /** Today: a ring; pulses when a habit gets done, dips when one is undone. */
 function TodayCell({
+	paint,
 	cell,
 	pressed,
 	reduced,
 }: {
+	paint: ReturnType<typeof cellStyles>;
 	cell: GridCell;
 	pressed: boolean;
 	reduced: boolean;
@@ -576,10 +600,10 @@ function TodayCell({
 			<Animated.View
 				style={[
 					styles.cell,
-					{ backgroundColor: levelFill(cell.level) },
-					hasGlow(cell.level) && styles.glow,
-					styles.today,
-					pressed && styles.pressed,
+					{ backgroundColor: levelFill(paint.fills, cell.level) },
+					hasGlow(cell.level) && paint.glow,
+					paint.today,
+					pressed && paint.highlight,
 					pulseStyle,
 				]}
 			/>
@@ -603,16 +627,27 @@ const styles = StyleSheet.create({
 		justifyContent: "center",
 	},
 	cell: { width: CELL_SIZE, height: CELL_SIZE, borderRadius: 6 },
-	empty: { borderWidth: 1, borderColor: nightColors.border.strong },
-	glow: { boxShadow: `0 0 8px ${withAlpha(nightColors.glow, 0.55)}` },
-	today: { borderWidth: 2, borderColor: nightColors.foreground },
-	future: { opacity: 0.4 },
-	// `subtle` keeps the outline above 3:1 (`border.strong` is 1.9:1).
-	preview: {
-		borderWidth: 1.5,
-		borderStyle: "dashed",
-		borderColor: nightColors.subtle,
-	},
-	selected: { borderWidth: 2, borderColor: nightColors.accent.text },
-	pressed: { borderWidth: 2, borderColor: nightColors.accent.text },
 });
+function cellStyles(palette: ThemeColors) {
+	return {
+		fills: palette.heat,
+		...StyleSheet.create({
+			empty: { borderWidth: 1, borderColor: palette.border.strong },
+			glow: { boxShadow: `0 0 8px ${withAlpha(palette.glow, 0.55)}` },
+			today: { borderWidth: 2, borderColor: palette.foreground },
+			future: { opacity: 0.4 },
+			// A dashed preview needs a stronger outline than an empty cell.
+			preview: {
+				borderWidth: 1.5,
+				borderStyle: "dashed",
+				borderColor: palette.subtle,
+			},
+			// Keep the ring outside the fill, even when level 5 matches the accent.
+			highlight: {
+				outlineWidth: 1,
+				outlineOffset: 1,
+				outlineColor: palette.accent.text,
+			},
+		}),
+	};
+}

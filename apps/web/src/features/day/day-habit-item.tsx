@@ -153,6 +153,7 @@ export function DayHabitItem({
 				)}
 			>
 				<Checkbox
+					completion
 					ref={box}
 					id={id}
 					// Explicit: a hidden text inside the label would be read with a

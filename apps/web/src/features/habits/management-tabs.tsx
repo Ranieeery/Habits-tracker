@@ -15,7 +15,7 @@ import { SearchIcon } from "lucide-react";
 const tabStyle =
 	"min-h-touch rounded-lg px-2 text-sm font-semibold text-night-muted data-[state=active]:bg-night-surface-raised data-[state=active]:text-night-accent-text focus-visible:ring-2 focus-visible:ring-night-accent-text";
 const fieldStyle =
-	"min-h-touch w-full min-w-0 rounded-lg border border-night-border-strong bg-night-surface px-3 text-base text-night-foreground focus-visible:ring-2 focus-visible:ring-night-accent-text";
+	"min-h-touch w-full min-w-0 rounded-lg border border-night-border-control bg-night-surface px-3 text-base text-night-foreground focus-visible:ring-2 focus-visible:ring-night-accent-text";
 type RenderList = (items: ManagementItem[]) => ReactNode;
 
 export function ManagementTabs({

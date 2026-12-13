@@ -1,4 +1,4 @@
-import { nightColors } from "@habits/design-tokens";
+import { usePalette } from "@/ui/theme.tsx";
 import { useFocusEffect } from "expo-router";
 import { type ReactNode, type Ref, useCallback, useRef } from "react";
 import { RefreshControl, View } from "react-native";
@@ -46,6 +46,7 @@ export function Screen({
 	/** To scroll from the screen (e.g. back to the top after a filter). */
 	scrollRef?: Ref<ScreenScroll>;
 }) {
+	const palette = usePalette();
 	const insets = useSafeAreaInsets();
 	const reportFooter = useToastAnchor();
 	const footerRef = useRef<View>(null);
@@ -71,7 +72,7 @@ export function Screen({
 	return (
 		<SafeAreaView
 			edges={edges}
-			style={{ flex: 1, backgroundColor: nightColors.bg }}
+			style={{ flex: 1, backgroundColor: palette.bg }}
 		>
 			{background}
 			<KeyboardAwareScrollView
@@ -83,9 +84,9 @@ export function Screen({
 						<RefreshControl
 							refreshing={refreshing}
 							onRefresh={onRefresh}
-							colors={[nightColors.accent.DEFAULT]}
-							progressBackgroundColor={nightColors.surface.DEFAULT}
-							tintColor={nightColors.accent.text}
+							colors={[palette.accent.DEFAULT]}
+							progressBackgroundColor={palette.surface.DEFAULT}
+							tintColor={palette.accent.text}
 						/>
 					) : undefined
 				}

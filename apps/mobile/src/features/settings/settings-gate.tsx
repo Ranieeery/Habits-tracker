@@ -1,4 +1,4 @@
-import { nightColors } from "@habits/design-tokens";
+import { usePalette } from "@/ui/theme.tsx";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -12,6 +12,7 @@ import { QueryState } from "@/ui/states.tsx";
  * depends on the saved time zone. The splash stays up while they load.
  */
 export function SettingsGate({ children }: { children: ReactNode }) {
+	const palette = usePalette();
 	const settings = useSettings();
 	// Screens hide the splash once their own data is in; on failure or
 	// offline, this gate shows its state instead.
@@ -26,7 +27,7 @@ export function SettingsGate({ children }: { children: ReactNode }) {
 	}
 	if (settings.isPending && settings.fetchStatus !== "paused") return null;
 	return (
-		<SafeAreaView style={{ flex: 1, backgroundColor: nightColors.bg }}>
+		<SafeAreaView style={{ flex: 1, backgroundColor: palette.bg }}>
 			<View className="flex-1 justify-center px-4">
 				<QueryState query={settings}>{() => null}</QueryState>
 			</View>

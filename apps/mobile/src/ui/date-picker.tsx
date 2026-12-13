@@ -1,3 +1,4 @@
+import { FocusPressable } from "@/ui/focus-pressable.tsx";
 import type { CalendarDate } from "@habits/contracts";
 import {
 	addMonths,
@@ -9,7 +10,7 @@ import {
 	WEEKDAY_SHORT_NAMES,
 } from "@habits/core";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { capitalizeFirst } from "@/lib/format.ts";
 import { IconButton } from "./button.tsx";
 import { FieldError } from "./text-field.tsx";
@@ -113,7 +114,7 @@ export function DatePicker({
 				))}
 				{today !== undefined ? (
 					<View className="mt-1 border-t border-night-border pt-1">
-						<Pressable
+						<FocusPressable
 							accessibilityRole="button"
 							accessibilityLabel="Hoje"
 							accessibilityState={{ disabled: todayDisabled }}
@@ -130,7 +131,7 @@ export function DatePicker({
 							>
 								Hoje
 							</Text>
-						</Pressable>
+						</FocusPressable>
 					</View>
 				) : null}
 			</View>
@@ -153,7 +154,7 @@ function DayCell({
 	onPress: () => void;
 }) {
 	return (
-		<Pressable
+		<FocusPressable
 			accessibilityRole="button"
 			accessibilityLabel={formatDayMonthYear(date)}
 			accessibilityState={{ selected, disabled }}
@@ -179,6 +180,6 @@ function DayCell({
 			>
 				{Number(date.slice(8))}
 			</Text>
-		</Pressable>
+		</FocusPressable>
 	);
 }

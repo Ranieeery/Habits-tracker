@@ -3,8 +3,9 @@
 // este dia"; `useToastAnchor`), announced to screen readers. Enough for mutation feedback without a toast library. A
 // toast may carry one action ("Desfazer"): then it stays a little longer and
 // only its button takes touches (the rest lets them through).
+import { FocusPressable } from "@/ui/focus-pressable.tsx";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { nightColors } from "@habits/design-tokens";
+import { usePalette } from "@/ui/theme.tsx";
 import {
 	createContext,
 	type ReactNode,
@@ -17,7 +18,6 @@ import {
 } from "react";
 import {
 	AccessibilityInfo,
-	Pressable,
 	Text,
 	useWindowDimensions,
 	View,
@@ -27,24 +27,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { toastBottomOffset } from "@/lib/toast-position.ts";
 
 type Tone = "error" | "success" | "info";
-
-const TONE = {
-	error: {
-		border: "border-night-danger",
-		icon: "alert-circle-outline",
-		color: nightColors.danger.DEFAULT,
-	},
-	success: {
-		border: "border-night-success",
-		icon: "check-circle-outline",
-		color: nightColors.success.DEFAULT,
-	},
-	info: {
-		border: "border-night-border",
-		icon: "bell-outline",
-		color: nightColors.accent.text,
-	},
-} as const;
 
 interface ToastAction {
 	label: string;
@@ -90,6 +72,24 @@ const DURATION_MS = 4000;
 const ACTION_DURATION_MS = 6000;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+	const palette = usePalette();
+	const TONE = {
+		error: {
+			border: "border-night-danger",
+			icon: "alert-circle-outline",
+			color: palette.danger.DEFAULT,
+		},
+		success: {
+			border: "border-night-success",
+			icon: "check-circle-outline",
+			color: palette.success.DEFAULT,
+		},
+		info: {
+			border: "border-night-border",
+			icon: "bell-outline",
+			color: palette.accent.text,
+		},
+	} as const;
 	const [toast, setToast] = useState<ToastMessage | null>(null);
 	const nextId = useRef(0);
 	const insets = useSafeAreaInsets();
@@ -200,7 +200,7 @@ function ActionButton({
 	onDone: () => void;
 }) {
 	return (
-		<Pressable
+		<FocusPressable
 			accessibilityRole="button"
 			accessibilityLabel={action.label}
 			onPress={() => {
@@ -213,7 +213,7 @@ function ActionButton({
 			<Text className="font-semibold text-night-accent-text">
 				{action.label}
 			</Text>
-		</Pressable>
+		</FocusPressable>
 	);
 }
 

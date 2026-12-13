@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { nightColors } from "@habits/design-tokens";
+import { usePalette } from "@/ui/theme.tsx";
 import { Tabs } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,14 +12,26 @@ import type { IconName } from "@/ui/button.tsx";
  */
 function tabIcon(name: IconName) {
 	return function TabIcon({ focused }: { focused: boolean }) {
+		const palette = usePalette();
 		return (
 			<View style={styles.slot}>
-				{focused ? <View style={styles.bar} /> : null}
-				<View style={[styles.pill, focused && styles.pillActive]}>
+				{focused ? (
+					<View
+						style={[styles.bar, { backgroundColor: palette.accent.text }]}
+					/>
+				) : null}
+				<View
+					style={[
+						styles.pill,
+						focused && {
+							backgroundColor: withAlpha(palette.accent.DEFAULT, 0.2),
+						},
+					]}
+				>
 					<MaterialCommunityIcons
 						name={name}
 						size={22}
-						color={focused ? nightColors.accent.text : nightColors.muted}
+						color={focused ? palette.accent.text : palette.muted}
 					/>
 				</View>
 			</View>
@@ -35,6 +47,7 @@ function tabIcon(name: IconName) {
  * tab's header. Tabs are peers: switching never slides.
  */
 export default function TabsLayout() {
+	const palette = usePalette();
 	// The custom icon (pill and top bar) is taller than the default bar, so
 	// the height follows the bottom safe area itself: labels never reach the
 	// Android buttons or gesture bar.
@@ -44,16 +57,16 @@ export default function TabsLayout() {
 			screenOptions={{
 				headerShown: false,
 				animation: "none",
-				sceneStyle: { backgroundColor: nightColors.bg },
+				sceneStyle: { backgroundColor: palette.bg },
 				tabBarStyle: {
-					backgroundColor: nightColors.bg,
-					borderTopColor: nightColors.border.DEFAULT,
+					backgroundColor: palette.bg,
+					borderTopColor: palette.border.DEFAULT,
 					height: 64 + insets.bottom,
 					paddingBottom: insets.bottom + 6,
 				},
 				tabBarItemStyle: { paddingTop: 4 },
-				tabBarActiveTintColor: nightColors.accent.text,
-				tabBarInactiveTintColor: nightColors.muted,
+				tabBarActiveTintColor: palette.accent.text,
+				tabBarInactiveTintColor: palette.muted,
 				tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
 			}}
 		>
@@ -93,7 +106,6 @@ const styles = StyleSheet.create({
 		width: 24,
 		height: 3,
 		borderRadius: 2,
-		backgroundColor: nightColors.accent.text,
 	},
 	pill: {
 		width: 56,
@@ -102,5 +114,4 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		justifyContent: "center",
 	},
-	pillActive: { backgroundColor: withAlpha(nightColors.accent.DEFAULT, 0.2) },
 });

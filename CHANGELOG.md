@@ -10,6 +10,7 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ### Added
 
+- Version 2.23.0 adds light, dark and system themes on Android and the web. Settings remembers the choice on each device. Empty controls, button labels on hover and keyboard focus are easier to see in both palettes.
 - Version 2.22.0 shows the running app version in Settings on Android and the web. Check for updates and choose when to restart or reload. Android also shows the installed APK version and build number.
 
 ### Security

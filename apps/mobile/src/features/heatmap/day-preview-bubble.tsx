@@ -1,7 +1,7 @@
-import { nightColors } from "@habits/design-tokens";
 import { StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { capitalizeFirst } from "@/lib/format.ts";
+import { usePalette } from "@/ui/theme.tsx";
 import { useReducedMotion } from "@/ui/use-reduced-motion.ts";
 
 /** Fixed width: the preview never jumps while the finger sweeps. */
@@ -36,7 +36,12 @@ export function DayPreviewBubble({
 	squareTop: number;
 	containerHeight: number;
 }) {
+	const palette = usePalette();
 	const reduced = useReducedMotion();
+	const surface = {
+		backgroundColor: palette.surface.overlay,
+		borderColor: palette.border.DEFAULT,
+	};
 	const arrowLeft = Math.min(
 		BUBBLE_WIDTH - ARROW * 2,
 		Math.max(ARROW, arrowX - left - ARROW / 2)
@@ -49,6 +54,7 @@ export function DayPreviewBubble({
 			accessibilityElementsHidden
 			style={[
 				styles.bubble,
+				surface,
 				{ left, bottom: containerHeight - squareTop + GAP + ARROW / 2 },
 			]}
 		>
@@ -66,7 +72,7 @@ export function DayPreviewBubble({
 			>
 				{detail}
 			</Text>
-			<View style={[styles.arrow, { left: arrowLeft }]} />
+			<View style={[styles.arrow, surface, { left: arrowLeft }]} />
 		</Animated.View>
 	);
 }
@@ -80,8 +86,6 @@ const styles = StyleSheet.create({
 		paddingVertical: 8,
 		borderRadius: 8,
 		borderWidth: 1,
-		borderColor: nightColors.border.DEFAULT,
-		backgroundColor: nightColors.surface.overlay,
 	},
 	arrow: {
 		position: "absolute",
@@ -89,9 +93,7 @@ const styles = StyleSheet.create({
 		width: ARROW,
 		height: ARROW,
 		transform: [{ rotate: "45deg" }],
-		backgroundColor: nightColors.surface.overlay,
 		borderRightWidth: 1,
 		borderBottomWidth: 1,
-		borderColor: nightColors.border.DEFAULT,
 	},
 });

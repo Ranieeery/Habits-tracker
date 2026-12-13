@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { nightColors } from "@habits/design-tokens";
+import { usePalette } from "@/ui/theme.tsx";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { errorMessage, isUnauthorized } from "@/data/errors.ts";
@@ -19,6 +19,7 @@ const kept = new Set<string>();
  * "Manter".
  */
 export function TimezoneBanner() {
+	const palette = usePalette();
 	const { deviceTimeZone } = useServices();
 	const saved = useUserTimeZone();
 	const device = deviceTimeZone();
@@ -34,11 +35,7 @@ export function TimezoneBanner() {
 			className="gap-3 rounded-xl border border-night-border bg-night-surface p-4"
 		>
 			<View className="flex-row gap-3">
-				<MaterialCommunityIcons
-					name="earth"
-					size={20}
-					color={nightColors.muted}
-				/>
+				<MaterialCommunityIcons name="earth" size={20} color={palette.muted} />
 				<Text className="flex-1 text-sm text-night-muted">
 					Este aparelho está em{" "}
 					<Text className="font-semibold text-night-foreground">{device}</Text>,

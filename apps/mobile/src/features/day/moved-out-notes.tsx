@@ -6,10 +6,10 @@ import {
 	checkRescheduleUndo,
 	RESCHEDULE_UNDONE_TOAST,
 } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import { Text, View } from "react-native";
 import { errorMessage, isUnauthorized } from "@/data/errors.ts";
 import { useScheduleOptions, useUndoReschedule } from "@/data/hooks.ts";
+import { usePalette } from "@/ui/theme.tsx";
 import { Button } from "@/ui/button.tsx";
 import { useToast } from "@/ui/toast.tsx";
 
@@ -26,6 +26,7 @@ export function MovedOutNotes({
 	items: readonly MovedOutItem[] | undefined;
 	today: CalendarDate;
 }) {
+	const palette = usePalette();
 	const { reschedules, timeZone } = useScheduleOptions();
 	const undo = useUndoReschedule();
 	const toast = useToast();
@@ -51,7 +52,7 @@ export function MovedOutNotes({
 							<MaterialCommunityIcons
 								name="calendar-arrow-right"
 								size={20}
-								color={nightColors.subtle}
+								color={palette.subtle}
 							/>
 							<Text className="flex-1 text-sm text-night-muted">
 								<Text className="text-night-foreground">{habit.name}</Text>

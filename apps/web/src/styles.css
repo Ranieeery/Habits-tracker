@@ -57,11 +57,18 @@
 @layer base {
 	html {
 		color-scheme: dark;
+		@media (width < 48rem) {
+			scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+		}
 		/* Thin night scrollbars (DESIGN.md). Standard properties for Chrome
 		   121+, Edge and Firefox; ::-webkit-scrollbar below for Safari
 		   (Chromium ignores it when the standard ones are set). */
 		scrollbar-width: thin;
 		scrollbar-color: var(--color-night-border-strong) transparent;
+	}
+
+	html[data-theme="light"] {
+		color-scheme: light;
 	}
 
 	/* The background goes on body, never html: with no html background the
@@ -72,9 +79,10 @@
 	}
 
 	/* One visible focus style for every interactive element. */
-	:focus-visible {
+	:focus-visible:not([data-heat-cell]) {
 		outline: 2px solid var(--color-night-accent-text);
 		outline-offset: 2px;
+		scroll-margin: 4px;
 	}
 
 	button:not(:disabled),
@@ -83,10 +91,16 @@
 	}
 }
 
-/* Heatmap cells show focus through the grid lens (one ring that glides
-   between cells), so their own outline would draw a second ring. */
-[data-heat-cell]:focus-visible {
-	outline: none;
+/* The lens follows the pointer and hides on scroll. Keep a two-tone inset
+   focus indicator visible on every level, independent of today's outer ring. */
+[data-heat-cell]:focus-visible::after {
+	content: "";
+	position: absolute;
+	inset: 1px;
+	border: 2px solid var(--color-night-bg);
+	outline: 2px solid var(--color-night-foreground);
+	outline-offset: -4px;
+	border-radius: inherit;
 }
 
 /* Inner scrollers (the heatmap) share the page scrollbar style; their thumb

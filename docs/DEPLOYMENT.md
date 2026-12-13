@@ -252,6 +252,8 @@ Instale pelo link ou QR que o EAS mostra. Ele usa o mesmo package do development
 
 Na web, a mesma seção consulta o service worker e oferece o recarregamento quando houver uma atualização pronta. Confira a versão do cliente após recarregar. A versão de `/api/v1/health` identifica somente a API.
 
+**Android 2.23.0.** A opção Sistema exige `userInterfaceStyle: automatic`, que muda o fingerprint. Gerar e instalar um novo APK pelo workflow de produção. Para entregar a tela Sobre aos APKs anteriores via OTA, publicar antes a 2.22.0 em um runtime compatível.
+
 **Build novo ou OTA?** A política do `runtimeVersion` é `fingerprint`: um hash de tudo que é nativo.
 
 - **Precisa de build novo:** dependência nativa nova ou atualizada, config plugin, campos nativos do `app.json` (permissões, ícone, splash, package, plugins), `google-services.json`, SDK do Expo. O OTA publicado depois disso só chega aos builds com o mesmo fingerprint, nunca a um binário incompatível.

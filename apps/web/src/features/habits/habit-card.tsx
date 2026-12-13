@@ -64,7 +64,7 @@ export function NextBadge({
 	if (next === null) return null;
 	if (next === today) {
 		return (
-			<span className="rounded-full bg-night-success-surface px-2 py-0.5 text-xs font-semibold text-night-success">
+			<span className="rounded-full bg-night-surface-raised px-2 py-0.5 text-xs font-semibold text-night-foreground">
 				Hoje
 			</span>
 		);

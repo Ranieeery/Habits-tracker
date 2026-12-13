@@ -123,7 +123,7 @@ export function HeatmapPage() {
 		<Button
 			type="button"
 			variant="link"
-			className="self-start border-0 px-0 shadow-none focus-visible:outline-none focus-visible:underline"
+			className="self-start border-0 px-0 shadow-none focus-visible:underline"
 			onClick={() => {
 				returnFocus.current = true;
 				setChosen(null);

@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/Ranieeery/Habits-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/Ranieeery/Habits-tracker/actions/workflows/ci.yml)
 
-Rastreador de hábitos pessoal com heatmap no estilo das contribuições do GitHub. Você cria hábitos, define a repetição e marca o que fez a cada dia. Quanto mais você cumpre, mais claro fica o quadrado do dia. O app Android funciona offline e sincroniza ao reconectar. A PWA requer conexão para acessar os dados.
+Rastreador de hábitos pessoal com heatmap no estilo das contribuições do GitHub. Você cria hábitos, define a repetição e marca o que fez a cada dia. A intensidade do roxo mostra o progresso do dia. Em **Ajustes → Tema**, escolha Escuro (padrão), Claro ou Sistema. A preferência fica salva no aparelho ou navegador. O app Android funciona offline e sincroniza ao reconectar. A PWA requer conexão para acessar os dados.
 
 **Status:** projeto pessoal em uso, com desenvolvimento ocasional e sem prazos ([roadmap](docs/ROADMAP.md)).
 

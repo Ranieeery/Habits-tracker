@@ -13,8 +13,8 @@ const buttonVariants = cva(
 				// One primary action per area (DESIGN.md).
 				default:
 					"bg-night-accent text-night-accent-on hover:bg-night-accent-hover",
-				// Green only confirms "done"; dark text keeps 9.8:1.
-				success: "bg-night-success text-night-bg hover:brightness-110",
+				// Green only confirms "done". Keep the same contrast on hover.
+				success: "bg-night-success text-night-bg hover:underline",
 				outline:
 					"border border-night-border-strong text-night-foreground hover:border-night-accent-text hover:bg-night-surface-raised",
 				secondary:

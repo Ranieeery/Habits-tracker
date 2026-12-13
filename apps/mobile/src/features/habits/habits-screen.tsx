@@ -10,7 +10,6 @@ import {
 	type ManagementItem,
 	routineStatus,
 } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
@@ -27,6 +26,7 @@ import {
 } from "@/data/hooks.ts";
 import { useToday } from "@/data/today.ts";
 import { TabHeader } from "@/features/shell/tab-header.tsx";
+import { usePalette } from "@/ui/theme.tsx";
 import { Button, IconButton } from "@/ui/button.tsx";
 import { DisplayText } from "@/ui/display-text.tsx";
 import { useHideSplashWhen } from "@/ui/splash.ts";
@@ -47,6 +47,7 @@ import { TaskMergeSheet } from "./task-merge-sheet.tsx";
  * buttons. The reorder mode lives in memory and ends when the tab loses focus.
  */
 export function HabitsScreen() {
+	const palette = usePalette();
 	const router = useRouter();
 	const habits = useAllHabits();
 	const firsts = useTaskFirsts();
@@ -311,7 +312,7 @@ export function HabitsScreen() {
 	return (
 		<SafeAreaView
 			edges={["top"]}
-			style={{ flex: 1, backgroundColor: nightColors.bg }}
+			style={{ flex: 1, backgroundColor: palette.bg }}
 		>
 			<FlatList
 				data={rows}
@@ -363,9 +364,9 @@ export function HabitsScreen() {
 							void firsts.refetch();
 							void orgQuery.refetch();
 						}}
-						colors={[nightColors.accent.DEFAULT]}
-						progressBackgroundColor={nightColors.surface.DEFAULT}
-						tintColor={nightColors.accent.text}
+						colors={[palette.accent.DEFAULT]}
+						progressBackgroundColor={palette.surface.DEFAULT}
+						tintColor={palette.accent.text}
 					/>
 				}
 			/>

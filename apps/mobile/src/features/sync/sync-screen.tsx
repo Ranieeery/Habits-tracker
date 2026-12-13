@@ -1,5 +1,4 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { nightColors } from "@habits/design-tokens";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { errorMessage, isUnauthorized } from "@/data/errors.ts";
@@ -16,6 +15,7 @@ import {
 import type { FailureView } from "@/data/sync/failures.ts";
 import { formatShortDate } from "@/lib/format.ts";
 import { isClockSkewed, syncLabel } from "@/lib/sync-label.ts";
+import { usePalette } from "@/ui/theme.tsx";
 import { Button } from "@/ui/button.tsx";
 import { ConfirmDialog } from "@/ui/confirm-dialog.tsx";
 import { Screen } from "@/ui/screen.tsx";
@@ -25,6 +25,7 @@ import { useToast } from "@/ui/toast.tsx";
 
 /** Sync state, "Sincronizar agora", and the changes the server refused. */
 export function SyncScreen() {
+	const palette = usePalette();
 	useHideSplashWhen(true);
 	const status = useSyncStatus();
 	const failures = useSyncFailures();
@@ -59,7 +60,7 @@ export function SyncScreen() {
 					<MaterialCommunityIcons
 						name="clock-alert-outline"
 						size={20}
-						color={nightColors.danger.DEFAULT}
+						color={palette.danger.DEFAULT}
 					/>
 					<Text className="flex-1 text-sm text-night-foreground">
 						O relógio do aparelho parece errado. Ajuste a data e a hora

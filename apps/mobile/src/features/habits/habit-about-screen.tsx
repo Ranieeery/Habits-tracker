@@ -1,11 +1,11 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { hasDescription, parseDescription } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Text, View } from "react-native";
 import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { isSettled, useHabits, useScheduleOptions } from "@/data/hooks.ts";
 import { useToday } from "@/data/today.ts";
+import { usePalette } from "@/ui/theme.tsx";
 import { Backdrop } from "@/ui/backdrop.tsx";
 import { Button } from "@/ui/button.tsx";
 import { DescriptionText } from "@/ui/description-text.tsx";
@@ -28,6 +28,7 @@ const BODY_ENTER = FadeInDown.duration(200)
  * completa" of the quick look leads. "Editar" sits in the fixed footer.
  */
 export function HabitAboutScreen() {
+	const palette = usePalette();
 	const { id } = useLocalSearchParams<{ id: string }>();
 	const router = useRouter();
 	const habits = useHabits();
@@ -83,7 +84,7 @@ export function HabitAboutScreen() {
 												<MaterialCommunityIcons
 													name="archive-outline"
 													size={12}
-													color={nightColors.muted}
+													color={palette.muted}
 												/>
 												<Text className="text-xs text-night-muted">
 													{found.lifecycle?.cancelled
@@ -103,7 +104,7 @@ export function HabitAboutScreen() {
 										<ScheduleStrip habit={found} today={today} muted={false} />
 										{badge ? (
 											<Text
-												className={`rounded-full px-2 py-0.5 text-xs font-semibold ${badge.today ? "bg-night-success-surface text-night-success" : "border border-night-border font-normal text-night-muted"}`}
+												className={`rounded-full px-2 py-0.5 text-xs font-semibold ${badge.today ? "bg-night-surface-overlay text-night-foreground" : "border border-night-border font-normal text-night-muted"}`}
 											>
 												{badge.text}
 											</Text>
@@ -117,7 +118,7 @@ export function HabitAboutScreen() {
 									<MaterialCommunityIcons
 										name="text-box-outline"
 										size={20}
-										color={nightColors.accent.text}
+										color={palette.accent.text}
 									/>
 									<DisplayText
 										weight="semibold"

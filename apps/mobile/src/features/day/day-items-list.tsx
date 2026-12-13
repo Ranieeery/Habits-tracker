@@ -1,7 +1,7 @@
+import { usePalette } from "@/ui/theme.tsx";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { CalendarDate, Habit } from "@habits/contracts";
 import { type DayItem, exceptionDate } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import { useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { FlatList, Text, View } from "react-native";
@@ -44,6 +44,7 @@ export function useDayItemsRenderer({
 	rowStates,
 	onToggle,
 }: DayListSharedProps) {
+	const palette = usePalette();
 	const router = useRouter();
 	const [described, setDescribed] = useState<Habit | null>(null);
 	const menu = useHabitActionsSheet();
@@ -90,7 +91,7 @@ export function useDayItemsRenderer({
 							<MaterialCommunityIcons
 								name="calendar-end"
 								size={16}
-								color={nightColors.accent.text}
+								color={palette.accent.text}
 							/>
 							<Text className="text-sm font-semibold text-night-muted">
 								Com prazo
@@ -137,6 +138,7 @@ export function useDayItemsRenderer({
 		},
 		[
 			actions,
+			palette.accent.text,
 			date,
 			disabled,
 			firstHabitId,
