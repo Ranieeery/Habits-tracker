@@ -16,7 +16,7 @@
 		"test": "vitest run"
 	},
 	"devDependencies": {
-		"@types/node": "^24.19.4",
+		"@types/node": "^24.19.5",
 		"sharp": "0.35.6",
 		"typescript": "catalog:",
 		"vitest": "catalog:"
