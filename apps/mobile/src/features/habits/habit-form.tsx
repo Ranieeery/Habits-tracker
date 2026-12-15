@@ -44,7 +44,6 @@ import {
 	type RescheduleIndex,
 	UNSUPPORTED_SCHEDULE_TEXT,
 } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import {
 	type Ref,
 	type RefObject,
@@ -66,6 +65,7 @@ import {
 } from "react-native";
 import { DataError } from "@/data/errors.ts";
 import { capitalizeFirst, weekdayInitial, weekdayName } from "@/lib/format.ts";
+import { usePalette } from "@/ui/theme.tsx";
 import { Button } from "@/ui/button.tsx";
 import { Choice } from "@/ui/choice.tsx";
 import { ConfirmDialog } from "@/ui/confirm-dialog.tsx";
@@ -274,6 +274,7 @@ export function HabitForm({
 	onDirtyChange?: (dirty: boolean) => void;
 	onSubmit: (values: HabitFormValues) => void;
 }) {
+	const palette = usePalette();
 	const [initial] = useState(openingHabit);
 	const reduced = useReducedMotion();
 	const nameLabelId = useId();
@@ -829,14 +830,14 @@ export function HabitForm({
 							? "Digite o nome ou escolha na lista"
 							: "Ex.: exercícios, consulta, pagar condomínio…"
 					}
-					placeholderTextColor={nightColors.muted}
-					selectionColor={nightColors.accent.text}
-					cursorColor={nightColors.accent.text}
+					placeholderTextColor={palette.muted}
+					selectionColor={palette.accent.text}
+					cursorColor={palette.accent.text}
 					autoCapitalize="sentences"
 					returnKeyType={choosingSource ? "search" : "done"}
 					onKeyPress={handleKeyPress}
 					onSubmitEditing={choosingSource ? undefined : submit}
-					className={`min-h-touch rounded-md border-2 bg-night-bg px-4 py-3 text-base text-night-foreground ${nameError ? "border-night-danger" : "border-night-border-strong focus:border-night-accent-text"}`}
+					className={`min-h-touch rounded-md border-2 bg-night-bg px-4 py-3 text-base text-night-foreground focus:border-night-accent-text ${nameError ? "border-night-danger" : "border-night-border-control"}`}
 				/>
 				{choosingSource ? (
 					<View className="gap-2">

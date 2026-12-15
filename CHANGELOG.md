@@ -8,6 +8,13 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+### Added
+
+- Version 2.25.0 adds a navigable week below the desktop heatmap. A wider day panel keeps actions and deadlines together, with the next 14 days listed below the week.
+- Version 2.24.0 puts pending items first in Today on Android and the web. Collapse completed items or switch back to your custom order on each device. On small web screens, pick a recent day from the week strip and expand the year when needed.
+- Version 2.23.0 adds light, dark and system themes on Android and the web. Settings remembers the choice on each device. Empty controls, button labels on hover and keyboard focus are easier to see in both palettes.
+- Version 2.22.0 shows the running app version in Settings on Android and the web. Check for updates and choose when to restart or reload. Android also shows the installed APK version and build number.
+
 ### Security
 
 - Version 2.21.2 updates Android link decoding and fixes vulnerable dependencies in the build and development tools.

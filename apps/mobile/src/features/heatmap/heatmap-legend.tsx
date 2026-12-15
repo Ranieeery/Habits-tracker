@@ -1,4 +1,4 @@
-import { nightColors } from "@habits/design-tokens";
+import { usePalette } from "@/ui/theme.tsx";
 import { HEATMAP_LEVEL_COUNT, type HeatmapLevel } from "@habits/core";
 import { StyleSheet, Text, View } from "react-native";
 import { levelFill } from "./heatmap-layout.ts";
@@ -9,6 +9,7 @@ const LEVELS = Array.from(
 );
 
 export function HeatmapLegend() {
+	const palette = usePalette();
 	return (
 		<View
 			accessible
@@ -21,14 +22,24 @@ export function HeatmapLegend() {
 					key={level}
 					style={[
 						styles.swatch,
-						{ backgroundColor: levelFill(level) },
-						level === 0 && styles.empty,
+						{ backgroundColor: levelFill(palette.heat, level) },
+						level === 0 && {
+							borderWidth: 1,
+							borderColor: palette.border.strong,
+						},
 					]}
 				/>
 			))}
 			<Text className="ml-1 text-xs text-night-subtle">Mais</Text>
 			{/* 2.14.0: the preview days, by shape and word (never color alone). */}
-			<View style={[styles.swatch, styles.preview, styles.previewGap]} />
+			<View
+				style={[
+					styles.swatch,
+					styles.preview,
+					{ borderColor: palette.subtle },
+					styles.previewGap,
+				]}
+			/>
 			<Text className="text-xs text-night-subtle">Futuro</Text>
 		</View>
 	);
@@ -36,11 +47,9 @@ export function HeatmapLegend() {
 
 const styles = StyleSheet.create({
 	swatch: { width: 12, height: 12, borderRadius: 3 },
-	empty: { borderWidth: 1, borderColor: nightColors.border.strong },
 	preview: {
 		borderWidth: 1,
 		borderStyle: "dashed",
-		borderColor: nightColors.subtle,
 	},
 	previewGap: { marginLeft: 8 },
 });

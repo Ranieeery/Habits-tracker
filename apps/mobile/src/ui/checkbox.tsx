@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { nightColors } from "@habits/design-tokens";
+import { usePalette } from "@/ui/theme.tsx";
 import { useEffect, useRef } from "react";
 import { View } from "react-native";
 import Animated, {
@@ -16,9 +16,10 @@ import { useReducedMotion } from "./use-reduced-motion.ts";
  * check mark are a layer over the empty box that fades and scales in or out,
  * so unchecking is seen as well as checking; the box pulses on check and dips
  * on uncheck (DESIGN.md "Movimento"; nothing with reduced motion). The mark
- * is `night-bg` on `night-success` (about 10:1).
+ * is `night-bg` on `night-success`.
  */
 export function CheckboxBox({ checked }: { checked: boolean }) {
+	const palette = usePalette();
 	const reduced = useReducedMotion();
 	const scale = useSharedValue(1);
 	const mark = useSharedValue(checked ? 1 : 0);
@@ -49,7 +50,7 @@ export function CheckboxBox({ checked }: { checked: boolean }) {
 
 	return (
 		<Animated.View style={box}>
-			<View className="size-7 rounded-md border-2 border-night-border-strong bg-night-bg">
+			<View className="size-7 rounded-md border-2 border-night-border-control bg-night-bg">
 				<Animated.View
 					style={fill}
 					className="absolute -inset-0.5 items-center justify-center rounded-md bg-night-success"
@@ -57,7 +58,7 @@ export function CheckboxBox({ checked }: { checked: boolean }) {
 					<MaterialCommunityIcons
 						name="check-bold"
 						size={18}
-						color={nightColors.bg}
+						color={palette.bg}
 					/>
 				</Animated.View>
 			</View>

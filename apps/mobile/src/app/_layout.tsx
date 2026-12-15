@@ -3,10 +3,9 @@ import "../global.css";
 // starts the app headless only to run it).
 import "@/data/sync/background.ts";
 
-import { nightColors } from "@habits/design-tokens";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
-import { StatusBar } from "expo-status-bar";
+import { ThemeProvider, usePalette } from "@/ui/theme.tsx";
 import { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -71,22 +70,24 @@ export default function RootLayout() {
 		// Gesture Handler needs a root view (the heatmap's day preview, 2.10.0).
 		<GestureHandlerRootView style={{ flex: 1 }}>
 			<SafeAreaProvider>
-				<KeyboardProvider>
-					<ServicesContext value={services}>
-						<QueryClientProvider client={queryClient}>
-							<ToastProvider>
-								<RootNavigator />
-							</ToastProvider>
-						</QueryClientProvider>
-					</ServicesContext>
-				</KeyboardProvider>
-				<StatusBar style="light" />
+				<ThemeProvider>
+					<KeyboardProvider>
+						<ServicesContext value={services}>
+							<QueryClientProvider client={queryClient}>
+								<ToastProvider>
+									<RootNavigator />
+								</ToastProvider>
+							</QueryClientProvider>
+						</ServicesContext>
+					</KeyboardProvider>
+				</ThemeProvider>
 			</SafeAreaProvider>
 		</GestureHandlerRootView>
 	);
 }
 
 function RootNavigator() {
+	const palette = usePalette();
 	const session = useSession();
 	const fontsReady = useDisplayFontsReady();
 	// The native splash stays up while the stored session is restored and the
@@ -98,7 +99,7 @@ function RootNavigator() {
 		<Stack
 			screenOptions={{
 				headerShown: false,
-				contentStyle: { backgroundColor: nightColors.bg },
+				contentStyle: { backgroundColor: palette.bg },
 				animation: "fade",
 			}}
 		>

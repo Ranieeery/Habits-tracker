@@ -26,6 +26,8 @@ Permission is asked only when reminders are turned on in Ajustes. Without Fireba
 
 ### Production builds and OTA updates
 
+- Settings shows the running JS version from the bundled package and the native APK version and build via `expo-application`. Keep manual OTA checks compatible with automatic launch checks. A downloaded update must never force a restart while the user is active.
+
 - `expo-updates` with `runtimeVersion: { policy: "fingerprint" }` and `updates.url` in `app.json`; the app checks on launch and applies a downloaded update on the next launch.
 - `eas.json` profiles: `development` (dev client), `preview` and `production` (internal APKs, channels `preview` and `production`, EAS environments of the same names, `EXPO_PUBLIC_API_URL` from the EAS environment; `production` auto-increments `versionCode`, `appVersionSource: remote`). All share the same Android package, so installing one replaces the other.
 - **New build vs OTA**: native dependencies, config plugins, native `app.json` fields (permissions, icons, splash, package, plugins), `google-services.json` or the Expo SDK change the fingerprint and need `eas build`; JS/TS and assets go out as `eas update`. The `deploy` workflow publishes the update on channel `production` after the API is deployed, only when `apps/mobile`, a package it uses or the lockfile changed. Every update must work with the production API and with older outboxes (additive contracts only).
@@ -56,7 +58,7 @@ The value is the API base without `/v1` and without a trailing slash. The API al
 - The session cookie lives only in expo-secure-store, managed by the Better Auth Expo plugin (`storagePrefix: "habits"`); API calls send it as a `Cookie` header with `credentials: "omit"`. Never use AsyncStorage for it and never log headers, cookies or session data.
 - Any `unauthorized` error from a query, mutation or sync signs out (clears SecureStore) and the guard shows the login; the device database is kept for the same user. Network failures never sign out. "Sair" in Ajustes wipes the database after warning about unsynced changes; a different user signing in wipes it before anything shows.
 - Screens never touch the database, the outbox or the sync engine directly: hooks only (`useSyncStatus`, `useSyncFailures`, ...). Habit and completion writes are local and instant; only settings and push need the network.
-- Colors only from `@habits/design-tokens`: Tailwind classes from the preset, or token objects for style props NativeWind does not cover (navigation options, icons, heatmap cells, `boxShadow`), with alpha only through `withAlpha` on a token. No hex literals in `src/`. The preset equals the web's and since 2.6.0 has only the `night` set: `night-*` classes and `nightColors`; `src/tokens-guard.test.ts` fails on the removed names (`bg-surface`, `colors.muted`…).
+- Colors only from `@habits/design-tokens`: Tailwind classes from the preset, or token objects for style props NativeWind does not cover (navigation options, icons, heatmap cells, `boxShadow`), with alpha only through `withAlpha` on a token. No hex literals in `src/`. Keep `night-*` NativeWind classes for both palettes. Read `usePalette()` for JS styles. The root theme provider supplies NativeWind variables and navigation colors, using a device-local preference in expo-sqlite/kv-store. Keep `userInterfaceStyle` automatic for System mode. `src/tokens-guard.test.ts` fails on the removed names (`bg-surface`, `colors.muted`…).
 - Display text (numbers, year, panel titles, mark) uses `DisplayText` (Bricolage, `ui/fonts.ts`), never `font-display` (on Android the family name is per weight); other text stays in the system font. Motion uses Reanimated (`.get()`/`.set()` on shared values, React Compiler) and stops with `useReducedMotion()`.
 - NativeWind `className` works on React Native core components; for third-party ones (SafeAreaView, KeyboardAwareScrollView, Reanimated views) use `style` or wrap a core `View`.
 - Touch targets >= 44 dp (`min-h-touch`, `size-touch`); forms live inside `Screen` (keyboard-aware scroll, needed because Android is edge-to-edge).
@@ -82,4 +84,4 @@ SQLite v8 persists exceptions. Replay exception.set in order, preserving the out
 
 ## Overdue actions
 
-Use dayItems for the planned goal and recovered count. Keep historical map totals inclusive of recovered completions. See [overdue rules](../../docs/ARCHITECTURE.md#atrasados).
+Group today’s rows with `groupDayItems` after computing progress. Persist only the local day order preference and keep the manual sort keys intact. Use dayItems for the planned goal and recovered count. Keep historical map totals inclusive of recovered completions. See [overdue rules](../../docs/ARCHITECTURE.md#atrasados).

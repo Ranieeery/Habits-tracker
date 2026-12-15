@@ -1,7 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { CalendarDate } from "@habits/contracts";
 import { parseCalendarDate } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	type NativeScrollEvent,
@@ -15,6 +14,7 @@ import { useSyncStatus, useYearSummary } from "@/data/hooks.ts";
 import { useServices } from "@/data/services.ts";
 import { levelFill } from "@/features/heatmap/heatmap-layout.ts";
 import { SkeletonBlock } from "@/features/heatmap/heatmap-states.tsx";
+import { usePalette } from "@/ui/theme.tsx";
 import { Button } from "@/ui/button.tsx";
 import { DisplayText } from "@/ui/display-text.tsx";
 import { PressableScale } from "@/ui/pressable-scale.tsx";
@@ -44,6 +44,7 @@ export function WeekStrip({
 	filterIds?: readonly string[];
 	onSelect: (date: CalendarDate) => void;
 }) {
+	const palette = usePalette();
 	const year = parseCalendarDate(today).year;
 	const filterOption = useMemo(
 		() => (filterIds && filterIds.length > 0 ? { habitIds: filterIds } : {}),
@@ -124,7 +125,7 @@ export function WeekStrip({
 					<MaterialCommunityIcons
 						name="alert-circle-outline"
 						size={20}
-						color={nightColors.danger.DEFAULT}
+						color={palette.danger.DEFAULT}
 					/>
 					<Text className="flex-1 text-sm font-semibold text-night-foreground">
 						Não foi possível carregar os últimos dias.
@@ -213,12 +214,27 @@ export function WeekStrip({
 									<View
 										style={[
 											styles.level,
-											{ backgroundColor: levelFill(day.level) },
-											day.level === 0 && styles.empty,
+											{ backgroundColor: levelFill(palette.heat, day.level) },
+											day.level === 0 && {
+												borderWidth: 1,
+												borderColor: chosen
+													? palette.accent.on
+													: palette.border.strong,
+											},
 										]}
 									/>
 								) : (
-									<View style={[styles.level, styles.unscheduled]} />
+									<View
+										style={[
+											styles.level,
+											styles.unscheduled,
+											{
+												borderColor: chosen
+													? palette.accent.on
+													: palette.subtle,
+											},
+										]}
+									/>
 								)}
 								{day.isToday ? (
 									<View
@@ -226,8 +242,8 @@ export function WeekStrip({
 											styles.dot,
 											{
 												backgroundColor: chosen
-													? nightColors.accent.on
-													: nightColors.accent.text,
+													? palette.accent.on
+													: palette.accent.text,
 											},
 										]}
 									/>
@@ -251,7 +267,7 @@ export function WeekStrip({
 								: "cloud-alert-outline"
 						}
 						size={14}
-						color={nightColors.muted}
+						color={palette.muted}
 					/>
 					<Text className="flex-1 text-xs text-night-muted">
 						{staleMessage}
@@ -266,12 +282,9 @@ const styles = StyleSheet.create({
 	pillSlot: { flex: 1, minWidth: 46 },
 	pillButton: { flex: 1 },
 	level: { width: 12, height: 12, borderRadius: 3 },
-	empty: { borderWidth: 1, borderColor: nightColors.border.strong },
 	unscheduled: {
 		borderWidth: 1,
 		borderStyle: "dashed",
-		borderColor: nightColors.subtle,
-		opacity: 0.65,
 	},
 	dot: { width: 4, height: 4, borderRadius: 2 },
 	dotSpace: { height: 4 },

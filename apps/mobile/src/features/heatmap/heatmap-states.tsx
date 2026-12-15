@@ -1,5 +1,4 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { nightColors } from "@habits/design-tokens";
 import { type ReactNode, useEffect } from "react";
 import { Text, View } from "react-native";
 import Animated, {
@@ -11,6 +10,7 @@ import Animated, {
 	withTiming,
 } from "react-native-reanimated";
 import { DataError, errorMessage } from "@/data/errors.ts";
+import { usePalette } from "@/ui/theme.tsx";
 import { Button } from "@/ui/button.tsx";
 import { DisplayText } from "@/ui/display-text.tsx";
 import { useReducedMotion } from "@/ui/use-reduced-motion.ts";
@@ -63,6 +63,7 @@ export function SkeletonBlock({ className = "" }: { className?: string }) {
 
 /** The grid's shape in level-0 cells, so the screen does not jump. */
 export function HeatmapSkeleton({ width }: { width: number }) {
+	const palette = usePalette();
 	const weeks = visibleWeekCount(width - WEEKDAY_COLUMN_WIDTH);
 	return (
 		<View
@@ -83,7 +84,7 @@ export function HeatmapSkeleton({ width }: { width: number }) {
 										height: CELL_SIZE,
 										marginBottom: CELL_PITCH - CELL_SIZE,
 										borderRadius: 6,
-										backgroundColor: nightColors.heat[0],
+										backgroundColor: palette.heat[0],
 									}}
 								/>
 							))}
@@ -118,6 +119,7 @@ export function HeatmapError({
 	error: unknown;
 	onRetry: () => void;
 }) {
+	const palette = usePalette();
 	const offline = error instanceof DataError && error.kind === "offline";
 	return (
 		<View
@@ -128,7 +130,7 @@ export function HeatmapError({
 				<MaterialCommunityIcons
 					name={offline ? "cloud-off-outline" : "alert-circle-outline"}
 					size={22}
-					color={nightColors.danger.DEFAULT}
+					color={palette.danger.DEFAULT}
 				/>
 				<Text className="flex-1 text-base font-semibold text-night-foreground">
 					Não foi possível carregar o ano

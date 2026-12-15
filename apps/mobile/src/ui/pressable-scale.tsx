@@ -1,7 +1,7 @@
+import { FocusPressable } from "@/ui/focus-pressable.tsx";
 import type { ComponentProps } from "react";
 import {
 	type GestureResponderEvent,
-	Pressable,
 	type StyleProp,
 	type ViewStyle,
 } from "react-native";
@@ -31,7 +31,7 @@ export function PressableScale({
 	onPressIn,
 	onPressOut,
 	...props
-}: ComponentProps<typeof Pressable> & {
+}: ComponentProps<typeof FocusPressable> & {
 	className?: string;
 	outerStyle?: StyleProp<ViewStyle>;
 }) {
@@ -48,7 +48,7 @@ export function PressableScale({
 	};
 	return (
 		<Animated.View style={[outerStyle, animated]}>
-			<Pressable
+			<FocusPressable
 				{...props}
 				onPressIn={(event: GestureResponderEvent) => {
 					to(PRESSED);

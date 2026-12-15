@@ -256,7 +256,7 @@ export function HeatmapGrid({
 			<div
 				ref={scrollerRef}
 				data-scrollbar="night"
-				className="relative touch-manipulation overflow-x-auto overscroll-x-contain scroll-pl-10 pt-1 pb-3"
+				className="relative touch-manipulation overflow-x-auto overscroll-x-contain scroll-pr-2 scroll-pl-12 pt-1 pr-2 pb-3"
 				onScroll={hideSpot}
 				onWheel={stopEntrance}
 				onPointerDown={stopEntrance}

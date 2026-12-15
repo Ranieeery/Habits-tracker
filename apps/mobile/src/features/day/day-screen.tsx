@@ -22,7 +22,6 @@ import {
 	previewItems,
 	weekdayOf,
 } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import {
 	Stack,
 	useFocusEffect,
@@ -60,6 +59,7 @@ import {
 	formatShortDate,
 	weekdayName,
 } from "@/lib/format.ts";
+import { usePalette } from "@/ui/theme.tsx";
 import { Button, IconButton } from "@/ui/button.tsx";
 import { DisplayText } from "@/ui/display-text.tsx";
 import { ProgressBar } from "@/ui/progress-bar.tsx";
@@ -73,6 +73,9 @@ import {
 } from "@/ui/states.tsx";
 import { useToastAnchor } from "@/ui/toast.tsx";
 import { useReducedMotion } from "@/ui/use-reduced-motion.ts";
+import { dayRowKey } from "./day-order.ts";
+import { DayOrderButton } from "./day-order-button.tsx";
+import { useDayRows } from "./use-day-rows.ts";
 import { useDayItemsRenderer } from "./day-items-list.tsx";
 import { EditDayFooter } from "./edit-day-sheet.tsx";
 import { ExceptionNotes } from "./exception-notes.tsx";
@@ -149,6 +152,7 @@ export function DayView({
 	onSelectDate?: (next: CalendarDate) => void;
 	onReturnToToday?: () => void;
 }) {
+	const palette = usePalette();
 	const router = useRouter();
 	const insets = useSafeAreaInsets();
 	const reduced = useReducedMotion();
@@ -236,17 +240,22 @@ export function DayView({
 		[planned, view]
 	);
 
+	const list = useDayRows(listItems, isToday, reduced, handleToggle);
 	const { renderItem, sheets } = useDayItemsRenderer({
 		date,
 		today,
-		items: listItems,
+		items: list.rows,
+		dueStart: list.dueStart,
+		expanded: list.expanded,
+		toggleExpanded: list.toggleExpanded,
+		grouped: list.order === "pending",
 		disabled: !editable,
 		actions: true,
 		highlightedIds,
 		firstHabitId: isToday ? highlightedNewHabitId : null,
 		syncStates,
 		rowStates,
-		onToggle: handleToggle,
+		onToggle: list.toggle,
 	});
 
 	let footer: ReactNode;
@@ -280,7 +289,7 @@ export function DayView({
 			: capitalizeFirst(formatFullDate(date));
 
 	const listHeader = (
-		<View className="gap-6">
+		<View className={isToday ? "gap-3" : "gap-6"}>
 			{header}
 			<View className="gap-1">
 				<View className="flex-row items-start justify-between gap-2">
@@ -338,7 +347,10 @@ export function DayView({
 			<Animated.View
 				key={date}
 				entering={reduced ? undefined : DAY_ENTER}
-				style={{ gap: 24, marginBottom: listItems.length > 0 ? 24 : 0 }}
+				style={{
+					gap: isToday ? 8 : 24,
+					marginBottom: listItems.length > 0 ? (isToday ? 8 : 24) : 0,
+				}}
 			>
 				{day.data === undefined ? (
 					day.isPending && day.fetchStatus === "paused" ? (
@@ -379,6 +391,9 @@ export function DayView({
 						unlocked={unlocked}
 					/>
 				)}
+				{isToday && listItems.length > 0 ? (
+					<DayOrderButton order={list.order} onChange={list.chooseOrder} />
+				) : null}
 			</Animated.View>
 		</View>
 	);
@@ -401,7 +416,7 @@ export function DayView({
 	return (
 		<SafeAreaView
 			edges={inTabs ? ["top"] : []}
-			style={{ flex: 1, backgroundColor: nightColors.bg }}
+			style={{ flex: 1, backgroundColor: palette.bg }}
 		>
 			{inTabs ? null : (
 				<Stack.Screen
@@ -410,8 +425,8 @@ export function DayView({
 			)}
 			{sheets}
 			<FlatList
-				data={listItems}
-				keyExtractor={(item) => item.habit.id}
+				data={list.rows}
+				keyExtractor={dayRowKey}
 				renderItem={renderItem}
 				ListHeaderComponent={listHeader}
 				ListFooterComponent={listFooter}
@@ -425,9 +440,9 @@ export function DayView({
 					<RefreshControl
 						refreshing={day.isRefetching}
 						onRefresh={() => void day.refetch()}
-						colors={[nightColors.accent.DEFAULT]}
-						progressBackgroundColor={nightColors.surface.DEFAULT}
-						tintColor={nightColors.accent.text}
+						colors={[palette.accent.DEFAULT]}
+						progressBackgroundColor={palette.surface.DEFAULT}
+						tintColor={palette.accent.text}
 					/>
 				}
 			/>
@@ -486,13 +501,14 @@ function PreviewContent({
 	date: CalendarDate;
 	today: CalendarDate;
 }) {
+	const palette = usePalette();
 	return (
 		<>
 			<View className="flex-row items-center gap-2">
 				<MaterialCommunityIcons
 					name="eye-outline"
 					size={16}
-					color={nightColors.muted}
+					color={palette.muted}
 				/>
 				<Text className="flex-1 text-sm text-night-muted">
 					Dia futuro, somente leitura
@@ -564,6 +580,7 @@ function DaySummaryHeader({
 	editState: DayEditState;
 	unlocked: boolean;
 }) {
+	const palette = usePalette();
 	const { completed, possible } = view.progress;
 	const ratio = completionRatio(completed, possible);
 	const summary = `${completed} de ${possible} concluídos (${formatPercent(ratio)})`;
@@ -604,7 +621,7 @@ function DaySummaryHeader({
 					<MaterialCommunityIcons
 						name="alert-outline"
 						size={22}
-						color={nightColors.warning.DEFAULT}
+						color={palette.warning.DEFAULT}
 					/>
 					<Text className="flex-1 font-semibold text-night-warning">
 						Editando dia passado
@@ -615,7 +632,7 @@ function DaySummaryHeader({
 					<MaterialCommunityIcons
 						name="lock-outline"
 						size={16}
-						color={nightColors.muted}
+						color={palette.muted}
 					/>
 					<Text className="flex-1 text-sm text-night-muted">
 						{READ_ONLY[editState]}

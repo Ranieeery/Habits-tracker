@@ -1,9 +1,10 @@
+import { FocusPressable } from "@/ui/focus-pressable.tsx";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { ReminderTime } from "@habits/contracts";
 import { MORNING_DIGEST_TIME } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
+import { usePalette } from "@/ui/theme.tsx";
 import { type ComponentProps, useRef, useState } from "react";
-import { Linking, Pressable, Switch, Text, View } from "react-native";
+import { Linking, Switch, Text, View } from "react-native";
 import { errorMessage, isUnauthorized, toDataError } from "@/data/errors.ts";
 import {
 	DEFAULT_REMINDER_TIME,
@@ -47,8 +48,9 @@ function SwitchRow({
 	disabled: boolean;
 	onChange: (value: boolean) => void;
 }) {
+	const palette = usePalette();
 	return (
-		<Pressable
+		<FocusPressable
 			accessibilityRole="switch"
 			accessibilityLabel={title}
 			accessibilityHint={description}
@@ -57,7 +59,7 @@ function SwitchRow({
 			onPress={() => onChange(!value)}
 			className="min-h-touch flex-row items-center gap-3 rounded-xl border border-night-border bg-night-surface px-4 py-3"
 		>
-			<MaterialCommunityIcons name={icon} size={22} color={nightColors.muted} />
+			<MaterialCommunityIcons name={icon} size={22} color={palette.muted} />
 			<View className="flex-1">
 				<Text className="font-semibold text-night-foreground">{title}</Text>
 				<Text className="text-sm text-night-muted">{description}</Text>
@@ -68,12 +70,12 @@ function SwitchRow({
 				onValueChange={onChange}
 				importantForAccessibility="no-hide-descendants"
 				trackColor={{
-					false: nightColors.border.DEFAULT,
-					true: nightColors.accent.DEFAULT,
+					false: palette.border.control,
+					true: palette.accent.DEFAULT,
 				}}
-				thumbColor={nightColors.foreground}
+				thumbColor={palette.accent.on}
 			/>
-		</Pressable>
+		</FocusPressable>
 	);
 }
 
@@ -83,6 +85,7 @@ function SwitchRow({
  * this device's status.
  */
 export function RemindersSection() {
+	const palette = usePalette();
 	const settings = useLoadedSettings();
 	const reminderTime = settings.reminder_time;
 	const enabled = reminderTime !== null;
@@ -188,7 +191,7 @@ export function RemindersSection() {
 					<MaterialCommunityIcons
 						name="information-outline"
 						size={18}
-						color={nightColors.muted}
+						color={palette.muted}
 					/>
 					<Text
 						accessibilityLiveRegion="polite"

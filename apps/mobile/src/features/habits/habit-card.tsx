@@ -19,10 +19,10 @@ import {
 	weekdayOf,
 	type ScheduleOptions,
 } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import { useScheduleOptions } from "@/data/hooks.ts";
 import { memo, type ReactNode } from "react";
 import { Text, View } from "react-native";
+import { usePalette } from "@/ui/theme.tsx";
 import { PressableScale } from "@/ui/pressable-scale.tsx";
 import { weekdayInitial, formatFullDate } from "@/lib/format.ts";
 import type { IconName } from "@/ui/button.tsx";
@@ -52,6 +52,7 @@ export function ScheduleStrip({
 	today: CalendarDate;
 	muted: boolean;
 }) {
+	const palette = usePalette();
 	const { schedule } = habit;
 	if (!isSupportedSchedule(schedule)) {
 		return (
@@ -97,7 +98,7 @@ export function ScheduleStrip({
 			<MaterialCommunityIcons
 				name={TYPE_ICONS[schedule.type] ?? "calendar"}
 				size={16}
-				color={muted ? nightColors.subtle : nightColors.accent.text}
+				color={muted ? palette.subtle : palette.accent.text}
 			/>
 			<Text className="flex-1 text-sm text-night-muted">
 				{formatSchedule(schedule, { today })}
@@ -162,6 +163,7 @@ export const HabitCard = memo(function HabitCard({
 	management?: ManagementItem;
 	onPress?: () => void;
 }) {
+	const palette = usePalette();
 	const options = useScheduleOptions();
 	const supported = isSupportedSchedule(habit.schedule);
 	const badge = supported && !muted ? nextBadge(habit, today, options) : null;
@@ -235,7 +237,7 @@ export const HabitCard = memo(function HabitCard({
 						) : null}
 						{badge ? (
 							<Text
-								className={`rounded-full px-2 py-0.5 text-xs ${badge.today ? "bg-night-success-surface font-semibold text-night-success" : "border border-night-border text-night-muted"}`}
+								className={`rounded-full px-2 py-0.5 text-xs ${badge.today ? "bg-night-surface-overlay font-semibold text-night-foreground" : "border border-night-border text-night-muted"}`}
 							>
 								{badge.text}
 							</Text>
@@ -253,7 +255,7 @@ export const HabitCard = memo(function HabitCard({
 						<MaterialCommunityIcons
 							name="chevron-right"
 							size={24}
-							color={nightColors.muted}
+							color={palette.muted}
 						/>
 					</View>
 				) : null)}

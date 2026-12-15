@@ -106,9 +106,8 @@ export function HeatmapCell({
 				className={cn(
 					SHAPE,
 					cell.preview ? PREVIEW_CLASSES : LEVEL_CLASSES[cell.level],
-					// Hover and focus are marked by the grid's lens; the cell only
-					// brightens (no motion of its own).
-					"hover:brightness-125",
+					// Keep the intensity unchanged beneath the lens in either palette.
+					"relative",
 					isToday && "outline-2 outline-offset-2 outline-night-foreground",
 					selected &&
 						!isToday &&

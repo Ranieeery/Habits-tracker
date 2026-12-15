@@ -6,10 +6,10 @@ import {
 	type ManagementItem,
 	type ManagementStatus,
 } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import { useState } from "react";
 import { FlatList, Text, TextInput, View } from "react-native";
 import { formatFullDate } from "@/lib/format.ts";
+import { usePalette } from "@/ui/theme.tsx";
 import { BottomSheet } from "@/ui/bottom-sheet.tsx";
 import { Button, IconButton } from "@/ui/button.tsx";
 import { Choice } from "@/ui/choice.tsx";
@@ -41,6 +41,8 @@ export function HistorySearch({
 	onChange: (next: HistoryFilters) => void;
 	count: number;
 }) {
+	const palette = usePalette();
+	const [searchFocused, setSearchFocused] = useState(false);
 	const [expanded, setExpanded] = useState(false);
 	const { kind, status, search } = filters;
 	const active = [
@@ -51,20 +53,24 @@ export function HistorySearch({
 		.join(" · ");
 	return (
 		<View className="gap-2">
-			<View className="min-h-touch flex-row items-center gap-2 rounded-md border border-night-border-strong bg-night-surface pl-3">
+			<View
+				className={`min-h-touch flex-row items-center gap-2 rounded-md border-2 bg-night-surface pl-3 ${searchFocused ? "border-night-accent-text" : "border-night-border-control"}`}
+			>
 				<MaterialCommunityIcons
 					name="magnify"
 					size={20}
-					color={nightColors.muted}
+					color={palette.muted}
 				/>
 				<TextInput
+					onFocus={() => setSearchFocused(true)}
+					onBlur={() => setSearchFocused(false)}
 					value={search}
 					onChangeText={(value) => onChange({ ...filters, search: value })}
 					placeholder="Buscar por nome"
 					accessibilityLabel="Buscar por nome no histórico"
-					placeholderTextColor={nightColors.muted}
-					selectionColor={nightColors.accent.text}
-					cursorColor={nightColors.accent.text}
+					placeholderTextColor={palette.muted}
+					selectionColor={palette.accent.text}
+					cursorColor={palette.accent.text}
 					autoCorrect={false}
 					returnKeyType="search"
 					className="min-h-touch flex-1 py-2 text-base text-night-foreground"
@@ -87,7 +93,7 @@ export function HistorySearch({
 					<MaterialCommunityIcons
 						name="filter-variant"
 						size={19}
-						color={nightColors.accent.text}
+						color={palette.accent.text}
 					/>
 					<Text className="shrink text-sm font-semibold text-night-accent-text">
 						{active || "Filtros"}
@@ -95,7 +101,7 @@ export function HistorySearch({
 					<MaterialCommunityIcons
 						name={expanded ? "chevron-up" : "chevron-down"}
 						size={18}
-						color={nightColors.muted}
+						color={palette.muted}
 					/>
 				</PressableScale>
 				{search || active ? (

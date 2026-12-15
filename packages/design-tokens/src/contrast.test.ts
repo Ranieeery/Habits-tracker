@@ -1,9 +1,5 @@
-// WCAG contrast of the pairs the apps draw (DESIGN.md: text >= 4.5:1, UI
-// components >= 3:1). Since 2.5.0 the mobile screens not migrated yet read
-// the night values through the deprecated aliases, so their pairs are here
-// too: a palette change that makes one of them illegible fails this test.
 import { describe, expect, it } from "vitest";
-import { nightColors as n } from "./tokens.ts";
+import { nightColors, lightColors, HEATMAP_LEVELS } from "./tokens.ts";
 
 function luminance(hex: string): number {
 	const [r, g, b] = [1, 3, 5].map((i) => {
@@ -24,13 +20,17 @@ function contrast(a: string, b: string): number {
 const TEXT = 4.5;
 const UI = 3;
 
-const surfaces = {
-	bg: n.bg,
-	surface: n.surface.DEFAULT,
-	raised: n.surface.raised,
-};
+describe.each([
+	["dark", nightColors],
+	["light", lightColors],
+] as const)("%s palette", (mode, n) => {
+	const surfaces = {
+		bg: n.bg,
+		surface: n.surface.DEFAULT,
+		raised: n.surface.raised,
+		overlay: n.surface.overlay,
+	};
 
-describe("contrast of the night pairs", () => {
 	it.each(Object.entries(surfaces))("text on %s", (_, surface) => {
 		for (const text of [n.foreground, n.muted, n.subtle, n.accent.text]) {
 			expect(contrast(text, surface), text).toBeGreaterThanOrEqual(TEXT);
@@ -44,23 +44,8 @@ describe("contrast of the night pairs", () => {
 		}
 	});
 
-	// The web's description quick look (2.14.1) sets its title, secondary
-	// body and action on the popover surface; the mobile "Descartar
-	// alterações?" card (2.16.2) draws "Descartar" in the warning token there.
-	it("text on overlay", () => {
-		for (const text of [
-			n.foreground,
-			n.muted,
-			n.accent.text,
-			n.warning.DEFAULT,
-		]) {
-			expect(contrast(text, n.surface.overlay), text).toBeGreaterThanOrEqual(
-				TEXT
-			);
-		}
-	});
-
 	it("text and icons on the accent (primary button, chosen chip)", () => {
+		expect(contrast(n.accent.on, n.accent.hover)).toBeGreaterThanOrEqual(TEXT);
 		expect(contrast(n.accent.on, n.accent.DEFAULT)).toBeGreaterThanOrEqual(
 			TEXT
 		);
@@ -82,14 +67,28 @@ describe("contrast of the night pairs", () => {
 		).toBeGreaterThanOrEqual(TEXT);
 	});
 
-	// `border-strong` (empty cells, field outlines) is about 1.9:1: those are
-	// always identified by a label or by the grid, never by the outline alone.
-	it("UI components on the background", () => {
-		for (const ui of [n.accent.DEFAULT, n.accent.text, n.foreground]) {
-			expect(contrast(ui, n.bg), ui).toBeGreaterThanOrEqual(UI);
+	it.each(Object.entries(surfaces))(
+		"controls and focus on %s",
+		(_, surface) => {
+			for (const ui of [
+				n.border.control,
+				n.accent.DEFAULT,
+				n.accent.hover,
+				n.accent.text,
+				n.foreground,
+			])
+				expect(contrast(ui, surface), ui).toBeGreaterThanOrEqual(UI);
 		}
+	);
+	it("has six distinct, ordered heatmap levels", () => {
+		const levels = Object.values(n.heat);
+		expect(levels).toHaveLength(HEATMAP_LEVELS);
+		levels.slice(1).forEach((color, i) => {
+			const prev = levels[i]!;
+			expect(luminance(color) > luminance(prev)).toBe(mode === "dark");
+			expect(contrast(color, prev)).toBeGreaterThanOrEqual(1.25);
+		});
 	});
-
 	// 2.14.0: the dashed outline of the heatmap's preview days is its only
 	// shape (no fill), so it must reach 3:1 on the page and on the panels.
 	it("the preview cells' dashed outline", () => {

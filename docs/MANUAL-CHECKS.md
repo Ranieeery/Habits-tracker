@@ -4,6 +4,34 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.25.0 Hoje no desktop
+
+- [ ] Conferir o mapa, os indicadores e as setas do painel com zoom de 100% e 200%, nos dois temas. Ao reduzir a janela, verificar se Próximos aparece uma única vez e o dia selecionado permanece.
+- [ ] Usar o teclado para selecionar datas na semana, incluindo uma virada de ano. Filtrar hábitos e conferir os percentuais. Abrir uma prévia, voltar para hoje e conferir que a agenda continua relativa a amanhã.
+- [ ] Concluir e desfazer um atraso. Conferir a recuperação fora da meta, o progresso do mapa e da semana e a presença de uma única ação para cada tarefa com prazo.
+
+## 2.24.0 Hoje e pendências
+
+- [ ] Com várias rotinas intercaladas entre concluídas e pendentes, abrir Hoje no Android e na web em 390 × 844. Conferir se a primeira pendência aparece acima da navegação sem rolar. Testar também com fonte ampliada.
+- [ ] Na web estreita, selecionar um dia da faixa, expandir o ano, filtrar e recolher. Conferir o dia e o destaque dos hábitos. Testar a virada do ano e voltar para hoje.
+- [ ] Testar as duas ordens, fechar e reabrir o aplicativo, inclusive offline no Android. Conferir se a ordem definida em Hábitos permanece intacta nos outros aparelhos.
+- [ ] Recolher Concluídos, marcar duas linhas seguidas e recuperar um atraso. Conferir o contador, os prazos e a meta. Desfazer pelo aviso e pela lista. Concluir a última pendência e expandir novamente.
+- [ ] Testar teclado, TalkBack e movimento reduzido. Conferir o foco depois de marcar, a leitura do estado expandido e a mudança imediata com movimento reduzido. Na web, simular falha na gravação e confirmar que a linha volta ao grupo original.
+
+## 2.23.0 Temas e acessibilidade
+
+- [ ] Instalar o novo APK. Sem preferência salva, conferir o tema escuro. Em Ajustes → Tema, escolher Claro, fechar e reabrir offline. Conferir barra de status, abas, campos, teclado, modais e avisos. Repetir com Escuro.
+- [ ] Em Sistema, mudar a aparência do Android com o app aberto e em segundo plano. Conferir se os modos fixos ignoram a troca. Repetir na web, inclusive após recarregar a página.
+- [ ] Comparar os seis níveis do mapa com a legenda nos dois temas. Conferir Hoje, prévia tracejada, consulta por toque longo, foco com teclado e leitura do dia pelo TalkBack.
+- [ ] Conferir seleção do tema por leitor de tela, contorno de controle vazio, foco ao navegar e legibilidade dos botões ao passar o ponteiro. Verificar se só conclusões recebem verde.
+
+## 2.22.0 Versão e atualizações
+
+- [ ] No Android de produção, abrir Ajustes → Sobre o aplicativo. Comparar o build com as informações do Android e a versão ativa com a entrega do EAS. O primeiro acesso à seção exige que a atualização que a introduziu já esteja em execução.
+- [ ] Conferir sem rede e tentar novamente com internet. Com uma atualização compatível, aguardar o download, conferir que o app continua utilizável e reiniciar pelo botão. Verificar que a versão ativa mudou e o build permaneceu igual.
+- [ ] Na web publicada, manter uma aba antiga aberta durante um deploy. Conferir o aviso automático e a ação em Ajustes. Aplicar uma vez, verificar a versão após recarregar e repetir a consulta. Conferir também navegador sem service worker e modo offline.
+- [ ] Em Ajustes, enviar uma notificação de teste e confirmar o recebimento no aparelho com a assinatura de produção.
+
 ## 2.21.1 Integração e confiabilidade
 
 - [ ] Em aparelho de teste, atualizar com operações pendentes e reiniciar sem rede. Conferir término, pausas e decisões. Reconectar após a meia-noite da conta. Verificar na web se o adiamento apareceu uma única vez e se uma renomeação em outro aparelho foi mantida.

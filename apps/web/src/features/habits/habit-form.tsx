@@ -108,7 +108,7 @@ const toggleClass = (selected: boolean) =>
 		"flex items-center justify-center rounded-md border-2 text-sm font-bold transition-colors",
 		selected
 			? "border-night-accent bg-night-accent text-night-accent-on"
-			: "border-night-border-strong bg-night-bg text-night-muted hover:border-night-subtle hover:text-night-foreground"
+			: "border-night-border-control bg-night-bg text-night-muted hover:border-night-subtle hover:text-night-foreground"
 	);
 
 /** Sunday = 0 ... Saturday = 6, as toggle buttons. */
@@ -233,7 +233,7 @@ function RadioPicker<T extends string>({
 					/>
 					<span
 						className={cn(
-							"min-h-touch cursor-pointer px-3 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2",
+							"min-h-touch cursor-pointer px-3 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-night-accent-text",
 							toggleClass(value === kind)
 						)}
 					>

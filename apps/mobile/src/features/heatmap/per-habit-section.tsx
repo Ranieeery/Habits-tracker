@@ -5,11 +5,11 @@ import {
 	parseCalendarDate,
 	recentDays,
 } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import { memo, useMemo, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { useHabits, useHabitYearSummaries } from "@/data/hooks.ts";
 import { formatPercent, monthShortName } from "@/lib/format.ts";
+import { usePalette } from "@/ui/theme.tsx";
 import { DisplayText } from "@/ui/display-text.tsx";
 import { perHabitSummaryYears } from "./insights-format.ts";
 
@@ -129,10 +129,17 @@ const HabitRow = memo(function HabitRow({
 	divider: boolean;
 	onSelect: (habitId: string) => void;
 }) {
+	const palette = usePalette();
 	const stats = useMemo(
 		() => (days ? overviewStats({ days, today, year }) : null),
 		[days, today, year]
 	);
+	const fills = {
+		done: { backgroundColor: palette.heat[4] },
+		missed: { backgroundColor: palette.heat[0] },
+		// Nothing planned: only a thin baseline.
+		none: { height: 2, backgroundColor: palette.border.DEFAULT },
+	};
 	const strip = useMemo(
 		() => recentDays(days ?? [], today, STRIP_DAYS),
 		[days, today]
@@ -175,17 +182,7 @@ const HabitRow = memo(function HabitRow({
 				style={styles.strip}
 			>
 				{strip.map((day) => (
-					<View
-						key={day.date}
-						style={[
-							styles.cell,
-							day.state === "done"
-								? styles.done
-								: day.state === "missed"
-									? styles.missed
-									: styles.none,
-						]}
-					/>
+					<View key={day.date} style={[styles.cell, fills[day.state]]} />
 				))}
 			</View>
 			{runText ? (
@@ -203,8 +200,4 @@ const HabitRow = memo(function HabitRow({
 const styles = StyleSheet.create({
 	strip: { flexDirection: "row", alignItems: "flex-end", gap: 2, height: 8 },
 	cell: { flex: 1, height: 8, borderRadius: 2 },
-	done: { backgroundColor: nightColors.heat[4] },
-	missed: { backgroundColor: nightColors.heat[0] },
-	// Nothing planned: only a thin baseline, so empty days stay quiet.
-	none: { height: 2, backgroundColor: nightColors.border.DEFAULT },
 });

@@ -1,7 +1,8 @@
+import { FocusPressable } from "@/ui/focus-pressable.tsx";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { nightColors } from "@habits/design-tokens";
+import { usePalette } from "@/ui/theme.tsx";
 import type { ComponentProps, Ref } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { PressableScale } from "./pressable-scale.tsx";
 
 type Variant =
@@ -16,7 +17,7 @@ type Variant =
 const CONTAINER: Record<Variant, string> = {
 	primary: "bg-night-accent active:bg-night-accent-hover",
 	secondary:
-		"border border-night-border bg-night-surface active:bg-night-surface-raised",
+		"border border-night-border-control bg-night-surface active:bg-night-surface-raised",
 	outline: "border-2 border-night-accent active:bg-night-surface",
 	ghost: "active:bg-night-surface",
 	danger: "border border-night-danger active:bg-night-danger-surface",
@@ -31,15 +32,6 @@ const LABEL: Record<Variant, string> = {
 	ghost: "text-night-muted",
 	danger: "text-night-danger",
 	careful: "text-night-warning",
-};
-
-const ICON_COLOR: Record<Variant, string> = {
-	primary: nightColors.accent.on,
-	secondary: nightColors.foreground,
-	outline: nightColors.accent.text,
-	ghost: nightColors.muted,
-	danger: nightColors.danger.DEFAULT,
-	careful: nightColors.warning.DEFAULT,
 };
 
 export type IconName = ComponentProps<typeof MaterialCommunityIcons>["name"];
@@ -66,6 +58,15 @@ export function Button({
 	/** For giving the accessibility focus back (e.g. after a sheet closes). */
 	ref?: Ref<View>;
 }) {
+	const palette = usePalette();
+	const ICON_COLOR: Record<Variant, string> = {
+		primary: palette.accent.on,
+		secondary: palette.foreground,
+		outline: palette.accent.text,
+		ghost: palette.muted,
+		danger: palette.danger.DEFAULT,
+		careful: palette.warning.DEFAULT,
+	};
 	const inactive = disabled || pending;
 	return (
 		<PressableScale
@@ -106,8 +107,9 @@ export function IconButton({
 	disabled?: boolean;
 	onPress: () => void;
 }) {
+	const palette = usePalette();
 	return (
-		<Pressable
+		<FocusPressable
 			accessibilityRole="button"
 			accessibilityLabel={label}
 			accessibilityState={{ disabled }}
@@ -117,12 +119,8 @@ export function IconButton({
 			className={`size-touch items-center justify-center rounded-md active:bg-night-surface ${disabled ? "opacity-30" : ""}`}
 		>
 			<View>
-				<MaterialCommunityIcons
-					name={icon}
-					size={24}
-					color={nightColors.muted}
-				/>
+				<MaterialCommunityIcons name={icon} size={24} color={palette.muted} />
 			</View>
-		</Pressable>
+		</FocusPressable>
 	);
 }

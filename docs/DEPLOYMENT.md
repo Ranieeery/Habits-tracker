@@ -248,7 +248,11 @@ O job só envia o projeto ao EAS e termina. O build roda no EAS (de 10 a 30 minu
 
 Instale pelo link ou QR que o EAS mostra. Ele usa o mesmo package do development build, então **substitui** o dev client no aparelho. Se o Android recusar por conflito de assinatura, desinstale o dev build antes, mas **sincronize primeiro**: desinstalar apaga o banco local e as pendências.
 
-**Como o app recebe updates:** a cada abertura, o `expo-updates` consulta o canal `production`, baixa em segundo plano e aplica **na próxima** abertura. Para ver um update na hora, feche e abra o app duas vezes.
+**Como o app recebe updates.** A cada abertura, o `expo-updates` consulta o canal do APK, baixa em segundo plano e aplica na próxima abertura. A partir da 2.22.0, em **Ajustes → Sobre o aplicativo**, confira a versão em execução e o build Android separadamente. “Verificar atualizações” consulta somente atualizações compatíveis com o runtime e o canal do APK. Reinicie pelo botão quando o download estiver pronto ou aguarde a próxima abertura. Em versões anteriores, abra com internet e aguarde o download antes de fechar e abrir novamente.
+
+Na web, a mesma seção consulta o service worker e oferece o recarregamento quando houver uma atualização pronta. Confira a versão do cliente após recarregar. A versão de `/api/v1/health` identifica somente a API.
+
+**Android 2.23.0.** A opção Sistema exige `userInterfaceStyle: automatic`, que muda o fingerprint. Gerar e instalar um novo APK pelo workflow de produção. Para entregar a tela Sobre aos APKs anteriores via OTA, publicar antes a 2.22.0 em um runtime compatível.
 
 **Build novo ou OTA?** A política do `runtimeVersion` é `fingerprint`: um hash de tudo que é nativo.
 
@@ -477,7 +481,7 @@ No app e no navegador:
 5. **Atualização do service worker:** depois de um novo deploy do web, abrir o PWA mostra o "Atualizar", e tocar recarrega na versão nova.
 6. **Push de teste:** Ajustes → Lembretes → enviar teste, no web e no app.
 7. **Cron real:** defina o horário do lembrete alguns minutos à frente com um hábito pendente. Em até 15 minutos chega o lembrete, e os Logs mostram `cron_reminders` com `usersNotified: 1`.
-8. **OTA:** uma mudança só de JS, push e aprovação; abra e feche o app duas vezes e a mudança aparece.
+8. **OTA:** conferir a versão ativa em Ajustes após aplicar uma atualização compatível. A versão do APK deve permanecer igual.
 9. **Offline e sync:** modo avião, marcar hábitos ("Offline · N pendentes"), voltar a rede ("Sincronizado às HH:MM") e conferir no web.
 10. **Tempo de login:** [Medir o tempo de login](#medir-o-tempo-de-login-cpu).
 11. **Backup:** rode o `backup` à mão (`gh workflow run backup`) e confira o objeto em `habits-backups/weekly/`.

@@ -1,19 +1,19 @@
-import { nightColors } from "@habits/design-tokens";
+import { usePalette } from "@/ui/theme.tsx";
 import { StyleSheet, View } from "react-native";
 import { DisplayText } from "./display-text.tsx";
-
-const SQUARES = [
-	nightColors.heat[4],
-	nightColors.heat[5],
-	nightColors.heat[2],
-	nightColors.heat[3],
-];
 
 /**
  * The mark (same as the web): four heatmap squares climbing in intensity and
  * the name in the display face. Plain Views, no SVG module.
  */
 export function Wordmark() {
+	const palette = usePalette();
+	const SQUARES = [
+		palette.heat[4],
+		palette.heat[5],
+		palette.heat[2],
+		palette.heat[3],
+	];
 	return (
 		<View
 			accessible

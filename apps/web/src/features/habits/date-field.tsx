@@ -113,7 +113,7 @@ export function DateField({
 						aria-invalid={invalid ? true : undefined}
 						className={cn(
 							"flex min-h-touch w-48 items-center justify-between gap-2 rounded-md border bg-night-bg px-4 text-base text-night-foreground transition-colors hover:border-night-subtle",
-							invalid ? "border-night-danger" : "border-night-border-strong"
+							invalid ? "border-night-danger" : "border-night-border-control"
 						)}
 					>
 						<span

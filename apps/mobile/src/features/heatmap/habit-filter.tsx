@@ -1,7 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { type Habit, isSupportedSchedule } from "@habits/contracts";
 import { formatDayMonthYear, matchesHabitName } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	AccessibilityInfo,
@@ -12,6 +11,7 @@ import {
 	useWindowDimensions,
 	View,
 } from "react-native";
+import { usePalette } from "@/ui/theme.tsx";
 import { BottomSheet } from "@/ui/bottom-sheet.tsx";
 import { Button } from "@/ui/button.tsx";
 import { PressableScale } from "@/ui/pressable-scale.tsx";
@@ -52,6 +52,8 @@ export function HabitFilter({
 	selectedIds: readonly string[];
 	onChange: (ids: string[]) => void;
 }) {
+	const palette = usePalette();
+	const [searchFocused, setSearchFocused] = useState(false);
 	const { height } = useWindowDimensions();
 	const [open, setOpen] = useState(false);
 	const [search, setSearch] = useState("");
@@ -140,7 +142,7 @@ export function HabitFilter({
 				<MaterialCommunityIcons
 					name="filter-variant"
 					size={16}
-					color={active ? nightColors.accent.text : nightColors.muted}
+					color={active ? palette.accent.text : palette.muted}
 				/>
 				<Text
 					className={`text-sm font-semibold ${
@@ -161,7 +163,7 @@ export function HabitFilter({
 						<MaterialCommunityIcons
 							name="chevron-down"
 							size={16}
-							color={nightColors.muted}
+							color={palette.muted}
 						/>
 					)}
 				</View>
@@ -178,20 +180,24 @@ export function HabitFilter({
 					}
 				}}
 			>
-				<View className="min-h-touch flex-row items-center gap-2 rounded-md border-2 border-night-border-strong bg-night-bg px-3">
+				<View
+					className={`min-h-touch flex-row items-center gap-2 rounded-md border-2 bg-night-bg px-3 ${searchFocused ? "border-night-accent-text" : "border-night-border-control"}`}
+				>
 					<MaterialCommunityIcons
 						name="magnify"
 						size={20}
-						color={nightColors.muted}
+						color={palette.muted}
 					/>
 					<TextInput
+						onFocus={() => setSearchFocused(true)}
+						onBlur={() => setSearchFocused(false)}
 						value={search}
 						onChangeText={setSearch}
 						placeholder="Buscar por nome"
 						accessibilityLabel="Buscar por nome"
-						placeholderTextColor={nightColors.muted}
-						selectionColor={nightColors.accent.text}
-						cursorColor={nightColors.accent.text}
+						placeholderTextColor={palette.muted}
+						selectionColor={palette.accent.text}
+						cursorColor={palette.accent.text}
 						returnKeyType="search"
 						className="min-h-touch flex-1 py-2 text-base text-night-foreground"
 					/>
@@ -206,7 +212,7 @@ export function HabitFilter({
 							<MaterialCommunityIcons
 								name="close-circle"
 								size={18}
-								color={nightColors.muted}
+								color={palette.muted}
 							/>
 						</Pressable>
 					) : null}
@@ -258,7 +264,7 @@ export function HabitFilter({
 										<MaterialCommunityIcons
 											name="check"
 											size={20}
-											color={nightColors.accent.text}
+											color={palette.accent.text}
 										/>
 									) : null}
 								</View>

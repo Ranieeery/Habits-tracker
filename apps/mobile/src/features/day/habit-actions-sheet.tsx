@@ -19,7 +19,6 @@ import {
 	rescheduledToast,
 	UNARCHIVED_TOAST,
 } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import { useRouter } from "expo-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
@@ -49,6 +48,7 @@ import {
 	type HabitFormValues,
 } from "@/features/habits/habit-form.tsx";
 import { useDiscardGuard } from "@/features/habits/use-discard-guard.ts";
+import { usePalette } from "@/ui/theme.tsx";
 import { BottomSheet } from "@/ui/bottom-sheet.tsx";
 import { formatShortDate } from "@/lib/format.ts";
 import { Button, type IconName } from "@/ui/button.tsx";
@@ -102,6 +102,7 @@ export function HabitActionsSheet({
 	origin: View | null;
 	onClose: () => void;
 }) {
+	const palette = usePalette();
 	const router = useRouter();
 	const toast = useToast();
 	const update = useUpdateHabit();
@@ -636,7 +637,7 @@ export function HabitActionsSheet({
 								<MaterialCommunityIcons
 									name="archive-outline"
 									size={14}
-									color={nightColors.muted}
+									color={palette.muted}
 								/>
 								<Text className="text-xs font-medium text-night-muted">
 									{target.lifecycle?.cancelled ? "Cancelada" : ARCHIVED_BADGE}
@@ -667,9 +668,7 @@ export function HabitActionsSheet({
 									name={ICONS[action.id]}
 									size={22}
 									color={
-										action.careful
-											? nightColors.warning.DEFAULT
-											: nightColors.muted
+										action.careful ? palette.warning.DEFAULT : palette.muted
 									}
 								/>
 								<View className="flex-1">
@@ -705,7 +704,7 @@ export function HabitActionsSheet({
 								<MaterialCommunityIcons
 									name="calendar-edit"
 									size={22}
-									color={nightColors.muted}
+									color={palette.muted}
 								/>
 								<View className="flex-1">
 									<Text className="text-base font-medium text-night-foreground">
@@ -753,9 +752,7 @@ export function HabitActionsSheet({
 												name="call-split"
 												size={22}
 												color={
-													offline
-														? nightColors.subtle
-														: nightColors.warning.DEFAULT
+													offline ? palette.subtle : palette.warning.DEFAULT
 												}
 											/>
 											<View className="flex-1">
@@ -803,9 +800,7 @@ export function HabitActionsSheet({
 																		: "repeat"
 														}
 														size={22}
-														color={
-															disabled ? nightColors.subtle : nightColors.muted
-														}
+														color={disabled ? palette.subtle : palette.muted}
 													/>
 													<View className="flex-1">
 														<Text

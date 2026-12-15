@@ -11,11 +11,12 @@ import {
 	rescheduleAvailability,
 	rescheduledLabel,
 } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import * as Haptics from "expo-haptics";
 import { memo, type Ref, useMemo, useRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { DayHabitSyncState } from "@/data/hooks.ts";
+import { usePalette } from "@/ui/theme.tsx";
+import { FocusPressable } from "@/ui/focus-pressable.tsx";
 import { CheckboxBox } from "@/ui/checkbox.tsx";
 import type { RescheduleContext } from "./habit-actions-sheet.tsx";
 import { LONG_PRESS_MS } from "./long-press.ts";
@@ -41,7 +42,9 @@ export interface HabitRowProps {
 	syncState?: DayHabitSyncState | null;
 	writeError?: string | null;
 	retryCompleted?: boolean | null;
-	onToggle: (habit: Habit, completed: boolean) => void;
+	rowIndex: number;
+	registerRow?: (id: string, node: View | null) => void;
+	onToggle: (habit: Habit, completed: boolean, keyboardIndex?: number) => void;
 	onShowDescription?: (habit: Habit) => void;
 	onShowActions?: (
 		habit: Habit,
@@ -81,13 +84,17 @@ export const HabitRow = memo(function HabitRow({
 	syncState = null,
 	writeError = null,
 	retryCompleted = null,
+	rowIndex,
+	registerRow,
 	onToggle,
 	onShowDescription,
 	onShowActions,
 	onRetry,
 	onOpenSync,
 }: HabitRowProps) {
+	const palette = usePalette();
 	const more = useRef<View>(null);
+	const keyboard = useRef(false);
 	const archived = habit.archived_at !== null;
 
 	const overdue = useMemo(
@@ -173,7 +180,14 @@ export const HabitRow = memo(function HabitRow({
 			className={`${divider ? "border-t border-night-border" : ""} ${rowBgClass}`}
 		>
 			<View className="flex-row items-center">
-				<Pressable
+				<FocusPressable
+					ref={(node) => registerRow?.(habit.id, node)}
+					onFocus={() => {
+						keyboard.current = true;
+					}}
+					onBlur={() => {
+						keyboard.current = false;
+					}}
 					accessibilityRole="checkbox"
 					accessibilityLabel={[
 						habit.name,
@@ -198,7 +212,12 @@ export const HabitRow = memo(function HabitRow({
 					// Without the menu the row is simply disabled when locked.
 					disabled={!canShowActions && locked}
 					onPress={() => {
-						if (!locked && !writing) onToggle(habit, !checked);
+						if (!locked && !writing)
+							onToggle(
+								habit,
+								!checked,
+								keyboard.current ? rowIndex : undefined
+							);
 					}}
 					onLongPress={canShowActions ? () => showActions(true) : undefined}
 					delayLongPress={LONG_PRESS_MS}
@@ -239,7 +258,7 @@ export const HabitRow = memo(function HabitRow({
 								<MaterialCommunityIcons
 									name="calendar-clock"
 									size={14}
-									color={nightColors.warning.DEFAULT}
+									color={palette.warning.DEFAULT}
 								/>
 								<Text className="text-xs font-medium text-night-warning">
 									{overdue.text}
@@ -255,9 +274,7 @@ export const HabitRow = memo(function HabitRow({
 									name="calendar-end"
 									size={14}
 									color={
-										due.dueToday
-											? nightColors.warning.DEFAULT
-											: nightColors.accent.text
+										due.dueToday ? palette.warning.DEFAULT : palette.accent.text
 									}
 								/>
 								<Text
@@ -275,7 +292,7 @@ export const HabitRow = memo(function HabitRow({
 								<MaterialCommunityIcons
 									name="calendar-arrow-right"
 									size={14}
-									color={nightColors.muted}
+									color={palette.muted}
 								/>
 								<Text className="text-xs font-medium text-night-muted">
 									{moved.text}
@@ -290,7 +307,7 @@ export const HabitRow = memo(function HabitRow({
 								<MaterialCommunityIcons
 									name="archive-outline"
 									size={14}
-									color={nightColors.muted}
+									color={palette.muted}
 								/>
 								<Text className="text-xs font-medium text-night-muted">
 									{habit.lifecycle?.cancelled ? "Cancelada" : ARCHIVED_BADGE}
@@ -320,7 +337,7 @@ export const HabitRow = memo(function HabitRow({
 								<MaterialCommunityIcons
 									name="cloud-upload-outline"
 									size={13}
-									color={nightColors.muted}
+									color={palette.muted}
 								/>
 								<Text className="text-xs text-night-muted">
 									Pendente de sincronização
@@ -328,7 +345,7 @@ export const HabitRow = memo(function HabitRow({
 							</View>
 						) : null}
 					</View>
-				</Pressable>
+				</FocusPressable>
 				{/* Its own target, outside the checkbox: marking stays a tap on the row. */}
 				{showNote && onShowDescription ? (
 					<Pressable
@@ -340,7 +357,7 @@ export const HabitRow = memo(function HabitRow({
 						<MaterialCommunityIcons
 							name="text-box-outline"
 							size={22}
-							color={nightColors.muted}
+							color={palette.muted}
 						/>
 					</Pressable>
 				) : null}
@@ -391,7 +408,7 @@ export const HabitRow = memo(function HabitRow({
 						<MaterialCommunityIcons
 							name="cloud-alert-outline"
 							size={15}
-							color={nightColors.danger.DEFAULT}
+							color={palette.danger.DEFAULT}
 						/>
 						<Text className="text-xs font-medium text-night-danger">
 							Falha ao sincronizar
@@ -430,6 +447,7 @@ export function MoreOptionsButton({
 	name: string;
 	onPress: () => void;
 }) {
+	const palette = usePalette();
 	return (
 		<Pressable
 			ref={ref}
@@ -442,7 +460,7 @@ export function MoreOptionsButton({
 			<MaterialCommunityIcons
 				name="dots-vertical"
 				size={22}
-				color={nightColors.muted}
+				color={palette.muted}
 			/>
 		</Pressable>
 	);

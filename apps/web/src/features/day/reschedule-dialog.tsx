@@ -127,7 +127,7 @@ function RescheduleForm({
 				? "cursor-not-allowed border-night-border text-night-subtle"
 				: selected
 					? "border-night-accent bg-night-accent/15 text-night-foreground"
-					: "border-night-border-strong hover:bg-night-surface-raised"
+					: "border-night-border-control hover:bg-night-surface-raised"
 		);
 
 	return (

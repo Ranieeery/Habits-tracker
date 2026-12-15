@@ -10,7 +10,6 @@ import {
 	habitClassification,
 	isDeadlineSettled,
 } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	AccessibilityInfo,
@@ -30,6 +29,7 @@ import {
 	useSyncStatus,
 } from "@/data/hooks.ts";
 import { useToday } from "@/data/today.ts";
+import { usePalette } from "@/ui/theme.tsx";
 import { BottomSheet } from "@/ui/bottom-sheet.tsx";
 import { Button } from "@/ui/button.tsx";
 import { PressableScale } from "@/ui/pressable-scale.tsx";
@@ -110,6 +110,7 @@ export function TaskMergeSheet({
 	visible: boolean;
 	onClose: () => void;
 }) {
+	const palette = usePalette();
 	const { height } = useWindowDimensions();
 	const toast = useToast();
 	const newId = useNewId();
@@ -316,7 +317,7 @@ export function TaskMergeSheet({
 								<MaterialCommunityIcons
 									name="alert-outline"
 									size={20}
-									color={nightColors.warning.DEFAULT}
+									color={palette.warning.DEFAULT}
 								/>
 								<Text className="flex-1 text-sm text-night-warning">
 									Há histórico anterior a {review.impact.fromYear}. A prévia
@@ -370,7 +371,7 @@ export function TaskMergeSheet({
 									<MaterialCommunityIcons
 										name={expandedAdded ? "chevron-up" : "chevron-down"}
 										size={20}
-										color={nightColors.muted}
+										color={palette.muted}
 									/>
 								</PressableScale>
 								{expandedAdded ? (
@@ -405,7 +406,7 @@ export function TaskMergeSheet({
 									<MaterialCommunityIcons
 										name={expandedDays ? "chevron-up" : "chevron-down"}
 										size={20}
-										color={nightColors.muted}
+										color={palette.muted}
 									/>
 								</PressableScale>
 								{expandedDays ? (
@@ -513,9 +514,7 @@ export function TaskMergeSheet({
 															}
 															size={22}
 															color={
-																selected
-																	? nightColors.accent.text
-																	: nightColors.muted
+																selected ? palette.accent.text : palette.muted
 															}
 														/>
 													</PressableScale>
@@ -573,9 +572,7 @@ export function TaskMergeSheet({
 															}
 															size={22}
 															color={
-																selected
-																	? nightColors.accent.text
-																	: nightColors.muted
+																selected ? palette.accent.text : palette.muted
 															}
 														/>
 													</PressableScale>

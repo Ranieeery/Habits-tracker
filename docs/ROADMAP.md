@@ -4,17 +4,16 @@ As prioridades orientam o desenvolvimento ocasional do projeto, sem prazos defin
 
 ## P0 · Publicação e verificações em produção
 
-- [ ] Publicar a 2.21.2 pelo fluxo normal. Conferir a auditoria de dependências no PR, os [testes pós-deploy](DEPLOYMENT.md#checklist-pós-deploy) e a entrega da atualização Android.
-- [ ] Confirmar no Google Cloud Console se a chave do Firebase de `google-services.json` está restrita ao pacote Android e ao SHA-1 do certificado de assinatura. Ajustar se necessário.
-- [ ] Conferir a versão instalada em Ajustes e executar as [verificações manuais por versão](MANUAL-CHECKS.md). Priorizar reconexão com ações pendentes, virada do dia, término de rotinas e contagem de atrasados no resumo da manhã.
+- [ ] Validar no aparelho de produção o recebimento da notificação de teste após a restrição da chave do Firebase.
+- [ ] Após publicar a 2.22.0, conferir a versão ativa e a atualização manual em Ajustes. Seguir as [verificações em aparelho](MANUAL-CHECKS.md), incluindo reconexão com ações pendentes, virada do dia, término de rotinas e contagem de atrasados no resumo da manhã.
 
 ## P1 · Redesign e modo claro
 
 Seguir a [auditoria de interface](AUDITORIA-UX.md) e o [guia de design](../DESIGN.md). Preservar o tema escuro, o roxo, a tipografia e o mapa como parte central da identidade. Validar cada etapa na web e no Android.
 
-1. **Temas e acessibilidade.** Definir tokens compartilhados para os modos claro e escuro. Corrigir contraste de controles vazios, texto no hover, foco e uso do verde. Validar a escala do mapa nos dois fundos antes de aplicar os temas às demais telas.
-2. **Hoje e pendências.** Mostrar a primeira ação sem rolagem em telas estreitas. Oferecer ordem personalizada ou pendentes primeiro, preservando a ordem manual dentro dos grupos. Permitir recolher concluídos e dar retorno antes de mover a linha. Avaliar agrupamento por período do dia quando houver horário por hábito.
-3. **Desktop.** Dar mais largura ao painel do dia, alinhar indicadores ao mapa e testar uma faixa semanal e Próximos abaixo da grade. Manter os prazos acionáveis e as recuperações separadas da meta.
+1. **Temas e acessibilidade · implementados na 2.23.0.** Falta validar o [novo build Android](DEPLOYMENT.md) em aparelho com os [testes de tema, foco e mapa](MANUAL-CHECKS.md).
+2. **Hoje e pendências · implementados na 2.24.0.** Validar a [ordenação e a conclusão no aparelho](MANUAL-CHECKS.md). Avaliar agrupamento por período do dia quando houver horário por hábito.
+3. **Desktop · implementado na 2.25.0.** Painel do dia ampliado, indicadores alinhados ao mapa, semana navegável e agenda de 14 dias. Ver [guia visual](../DESIGN.md#hoje-e-pendências).
 4. **Criação e edição.** Simplificar os caminhos de Rotina e Tarefa, recolher opções avançadas e manter visíveis a prévia, os erros e a ação de salvar. Preservar o reaproveitamento de tarefas anteriores.
 5. **Mapa.** Distinguir dias sem obrigação, zero conclusões, pausas confirmadas e dias perfeitos. Preservar a regra de 80% da sequência. Manter a data visível ao redimensionar e ao voltar para hoje. Avaliar brilho reduzido, mês, trimestre e resumo do período.
 6. **Demais telas e acabamento.** Revisar Hábitos, Histórico, Insights e Ajustes nos dois temas. Validar teclado, TalkBack, fonte ampliada e movimento reduzido. Ampliar o suporte a Markdown nas descrições com listas numeradas e aninhadas, citações, código, títulos e itálico com sublinhados.

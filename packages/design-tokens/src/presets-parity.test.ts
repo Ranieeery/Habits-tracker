@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { tailwindV3Preset } from "./tailwind-v3-preset.ts";
 import { renderThemeCss } from "./theme-css.ts";
-import { HEATMAP_LEVELS, nightColors, nightFonts } from "./tokens.ts";
+import { lightColors, nightColors, nightFonts } from "./tokens.ts";
 
+import {
+	nativeThemeVariables,
+	parseThemePreference,
+	resolveTheme,
+} from "./theme.ts";
 type Tree = { readonly [key: string]: string | readonly string[] | Tree };
 
 // Flattens a Tailwind v3 theme section the way Tailwind v4 names CSS vars.
@@ -26,9 +31,9 @@ function v3Vars(): Map<string, string> {
 	]);
 }
 
-function v4Vars(): Map<string, string> {
+function v4Vars(css: string): Map<string, string> {
 	const vars = new Map<string, string>();
-	for (const match of renderThemeCss().matchAll(/^\t(--[\w-]+):\s+(.+);$/gm)) {
+	for (const match of css.matchAll(/^\t(--[\w-]+):\s+(.+);$/gm)) {
 		// `\s+` also takes the line break Prettier puts in long declarations.
 		const [, name, value] = match;
 		// Font stacks are quoted in CSS; compare the bare family names.
@@ -37,39 +42,53 @@ function v4Vars(): Map<string, string> {
 	return vars;
 }
 
-// Since 2.5.0 the mobile uses the same identity as the web: both outputs
-// must expose exactly the same tokens with the same values, in both
-// directions (a token only one side has would be a drift). Since 2.6.0 the
-// only colors are the night set.
 describe("Tailwind v3 preset and v4 theme", () => {
-	it("expose exactly the same tokens with the same values", () => {
-		const v3 = Object.fromEntries(v3Vars());
-		const v4 = Object.fromEntries(v4Vars());
-		expect(v3).toEqual(v4);
+	const [base, override] = renderThemeCss().split(':root[data-theme="light"]');
+	const preset = v3Vars();
+	it("shares fonts and dimensions", () => {
+		const nonColor = (vars: Map<string, string>) =>
+			Object.fromEntries(
+				[...vars].filter(([key]) => !key.startsWith("--color-"))
+			);
+		expect(nonColor(preset)).toEqual(nonColor(v4Vars(base!)));
+		expect(preset.get("--font-display")).toBe(nightFonts.display.join(","));
 	});
-
-	it("include the night set and the display font", () => {
-		const v3 = v3Vars();
-		for (const [name, value] of flatten(nightColors, "--color-night")) {
-			expect(v3.get(name), name).toBe(value);
+	it.each([
+		[nightColors, base],
+		[lightColors, override],
+	] as const)(
+		"maps all colors to the same RGB values in both apps (%#)",
+		(palette, css) => {
+			const expected = flatten(palette, "--color-night");
+			const native = nativeThemeVariables(palette);
+			const colors = (vars: Map<string, string>) =>
+				[...vars].filter(([key]) => key.startsWith("--color-"));
+			expect(colors(v4Vars(css!))).toEqual(expected);
+			expect(colors(preset)).toEqual(
+				expected.map(([name]) => [
+					name,
+					"rgb(var(" + name + ") / <alpha-value>)",
+				])
+			);
+			for (const [key, value] of expected) {
+				expect(value).toMatch(/^#[0-9a-f]{6}$/);
+				expect(native[key]).toBe(
+					value
+						.slice(1)
+						.match(/../g)!
+						.map((channel) => parseInt(channel, 16))
+						.join(" ")
+				);
+			}
 		}
-		expect(v3.get("--font-display")).toBe(nightFonts.display.join(","));
-	});
-
-	it("carry no color outside the night set (2.6.0)", () => {
-		const colorsOutside = [...v4Vars().keys()].filter(
-			(name) => name.startsWith("--color-") && !name.startsWith("--color-night")
-		);
-		expect(colorsOutside).toEqual([]);
-	});
-
-	it("define one night color per heatmap level", () => {
-		expect(Object.keys(nightColors.heat)).toHaveLength(HEATMAP_LEVELS);
-	});
-
-	it("use lowercase 6-digit hex for every color", () => {
-		for (const [name, value] of flatten(nightColors, "--color-night")) {
-			expect(value, name).toMatch(/^#[0-9a-f]{6}$/);
+	);
+	it("defaults to dark and only follows the OS on request", () => {
+		for (const value of [null, undefined, "dark", "auto", {}])
+			expect(parseThemePreference(value)).toBe("dark");
+		for (const mode of ["light", "dark"] as const) {
+			expect(resolveTheme(parseThemePreference("system"), mode)).toBe(mode);
+			expect(resolveTheme(parseThemePreference("light"), mode)).toBe("light");
+			expect(resolveTheme("dark", mode)).toBe("dark");
 		}
 	});
 });

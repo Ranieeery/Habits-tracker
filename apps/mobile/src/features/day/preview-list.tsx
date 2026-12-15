@@ -1,3 +1,4 @@
+import { usePalette } from "@/ui/theme.tsx";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { CalendarDate, Habit } from "@habits/contracts";
 import {
@@ -7,7 +8,6 @@ import {
 	rescheduleAvailability,
 	rescheduledLabel,
 } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import * as Haptics from "expo-haptics";
 import { useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -73,6 +73,7 @@ function PreviewRow({
 	onShowDescription: () => void;
 	onShowActions: ReturnType<typeof useHabitActionsSheet>["show"];
 }) {
+	const palette = usePalette();
 	const more = useRef<View>(null);
 	const firstLine = descriptionFirstLine(habit.description);
 	const moved =
@@ -121,7 +122,7 @@ function PreviewRow({
 				<MaterialCommunityIcons
 					name="circle-outline"
 					size={20}
-					color={nightColors.subtle}
+					color={palette.subtle}
 				/>
 				<View className="flex-1 items-start gap-1.5">
 					<Text className="text-base font-medium text-night-foreground">
@@ -140,7 +141,7 @@ function PreviewRow({
 							<MaterialCommunityIcons
 								name="calendar-end"
 								size={14}
-								color={nightColors.accent.text}
+								color={palette.accent.text}
 							/>
 							<Text className="text-xs font-medium text-night-accent-text">
 								Vence neste dia
@@ -152,7 +153,7 @@ function PreviewRow({
 							<MaterialCommunityIcons
 								name="calendar-arrow-right"
 								size={14}
-								color={nightColors.muted}
+								color={palette.muted}
 							/>
 							<Text className="text-xs font-medium text-night-muted">
 								{moved.text}
@@ -171,7 +172,7 @@ function PreviewRow({
 					<MaterialCommunityIcons
 						name="text-box-outline"
 						size={22}
-						color={nightColors.muted}
+						color={palette.muted}
 					/>
 				</Pressable>
 			) : null}

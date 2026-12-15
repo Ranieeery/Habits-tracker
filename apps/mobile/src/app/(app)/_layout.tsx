@@ -1,4 +1,4 @@
-import { nightColors } from "@habits/design-tokens";
+import { usePalette } from "@/ui/theme.tsx";
 import { Stack } from "expo-router";
 import { useEffect, useRef } from "react";
 import { useSession } from "@/data/hooks.ts";
@@ -47,6 +47,7 @@ function TodayStateSessionSync() {
  * blocks it), then needs the user's settings (time zone) to know "today".
  */
 export default function AppLayout() {
+	const palette = usePalette();
 	return (
 		<InitialSyncGate>
 			<SettingsGate>
@@ -55,11 +56,11 @@ export default function AppLayout() {
 					<NotificationResponder />
 					<Stack
 						screenOptions={{
-							headerStyle: { backgroundColor: nightColors.bg },
-							headerTintColor: nightColors.foreground,
+							headerStyle: { backgroundColor: palette.bg },
+							headerTintColor: palette.foreground,
 							headerTitleStyle: { fontWeight: "700" },
 							headerShadowVisible: false,
-							contentStyle: { backgroundColor: nightColors.bg },
+							contentStyle: { backgroundColor: palette.bg },
 						}}
 					>
 						<Stack.Screen name="(tabs)" options={{ headerShown: false }} />

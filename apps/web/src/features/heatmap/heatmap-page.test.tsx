@@ -3,7 +3,7 @@
 // TODAY = Friday 2026-10-09; the week started on Sunday 2026-10-04.
 import type { SummaryDay } from "@habits/contracts";
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	apiError,
 	defaultRoutes,
@@ -117,6 +117,136 @@ describe("overview numbers", () => {
 		expect(value.nextElementSibling).toHaveTextContent(
 			"nenhum hábito previsto"
 		);
+	});
+});
+
+it("keeps deadlines actionable once and upcoming dates outside the desktop panel", async () => {
+	const due = habit({
+		id: "0199c9a0-1111-7000-8000-000000000003",
+		name: "Enviar relatório",
+		schedule: { type: "deadline", due_date: "2026-10-12" },
+	});
+	const once = habit({
+		id: "0199c9a0-1111-7000-8000-000000000004",
+		name: "Consulta",
+		schedule: { type: "once", date: "2026-10-10" },
+	});
+	const { user } = renderApp("/", {
+		routes: routes(
+			{ 2026: [day(TODAY, 1, 2)] },
+			{
+				"GET /v1/habits": () => json({ habits: [read, run, once, due] }),
+				"GET /v1/day": (req) =>
+					json({
+						date: new URL(req.url).searchParams.get("date"),
+						possible_habits: [read, run],
+						completed_habit_ids: [read.id],
+						overdue: [],
+						deadline: [
+							{ habit: due, due_date: "2026-10-12", completed_today: false },
+						],
+					}),
+			}
+		),
+	});
+	const agenda = await screen.findByRole("region", { name: "Próximos" });
+	const panel = within(screen.getByRole("group", { name: "Dia selecionado" }));
+	expect(panel.queryByRole("region", { name: "Próximos" })).toBeNull();
+	expect(agenda).toHaveTextContent("Consulta");
+	expect(agenda).not.toHaveTextContent(due.name);
+	expect(within(agenda).queryByRole("checkbox")).toBeNull();
+	expect(
+		await panel.findByRole("checkbox", { name: /Enviar relatório/ })
+	).toBeEnabled();
+	expect(panel.getByText("1 de 2 concluídos (50%)")).toBeInTheDocument();
+	const week = within(screen.getByRole("group", { name: "Nesta semana" }));
+	await user.click(
+		week.getByRole("button", { name: /quinta-feira, 8 de outubro/ })
+	);
+	expect(
+		panel.getByRole("heading", { name: /quinta-feira/i })
+	).toBeInTheDocument();
+	expect(week.getByRole("button", { pressed: true })).toHaveAccessibleName(
+		/8 de outubro/
+	);
+	expect(agenda).toBeInTheDocument();
+});
+describe("compact home", () => {
+	function compactScreen() {
+		const original = window.matchMedia;
+		vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+			query === "(width < 64rem)"
+				? { ...original(query), matches: true }
+				: original(query)
+		);
+	}
+
+	it("shows the last seven days first and keeps the selection and filter when collapsing the year", async () => {
+		compactScreen();
+		const { user } = renderApp("/", {
+			routes: routes(
+				{ 2026: [day("2026-10-08", 1, 2)] },
+				{
+					"GET /v1/day": (request) =>
+						json({
+							date: new URL(request.url).searchParams.get("date"),
+							possible_habits: [read, run],
+							completed_habit_ids: [],
+						}),
+				}
+			),
+		});
+		const week = within(
+			await screen.findByRole("group", { name: "Últimos 7 dias" })
+		);
+		expect(week.getAllByRole("button")).toHaveLength(7);
+		expect(week.getByRole("button", { name: /hoje/ })).toHaveAttribute(
+			"aria-pressed",
+			"true"
+		);
+		expect(screen.queryByRole("grid")).not.toBeInTheDocument();
+		expect(screen.queryByText("Sequência atual")).not.toBeInTheDocument();
+		const past = await week.findByRole("button", {
+			name: /8 de outubro, 1 de 2/,
+		});
+		await user.click(past);
+		const filter = await screen.findByRole("button", {
+			name: "Filtrar por hábito",
+		});
+		await user.click(filter);
+		const choices = within(
+			await screen.findByRole("dialog", { name: "Filtrar o mapa por hábito" })
+		);
+		await user.click(choices.getByRole("checkbox", { name: read.name }));
+		await user.keyboard("{Escape}");
+		const toggle = screen.getByRole("button", {
+			name: "Exibir histórico",
+			expanded: false,
+		});
+		await user.click(toggle);
+		await overview();
+		expect(screen.getByRole("grid")).toBeInTheDocument();
+		expect(toggle).toHaveAttribute("aria-expanded", "true");
+		await user.click(toggle);
+		expect(screen.queryByRole("grid")).not.toBeInTheDocument();
+		expect(filter).toHaveAccessibleName(/Ler/);
+		expect(past).toHaveAttribute("aria-pressed", "true");
+		expect(
+			screen.getByRole("group", { name: "Dia selecionado" })
+		).toHaveTextContent(/8 de outubro/);
+	});
+	it("uses last year's summary when a short week crosses January", async () => {
+		compactScreen();
+		renderApp("/", {
+			now: Date.UTC(2026, 0, 6, 15),
+			routes: routes({
+				2025: [day("2025-12-31", 2, 3)],
+				2026: [day("2026-01-04", 0, 1)],
+			}),
+		});
+		expect(
+			await screen.findByRole("button", { name: /31 de dezembro, 2 de 3/ })
+		).toBeInTheDocument();
 	});
 });
 

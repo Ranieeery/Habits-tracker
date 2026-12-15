@@ -16,10 +16,13 @@ import {
 } from "@/components/ui/dialog.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Label } from "@/components/ui/label.tsx";
+import { Select } from "@/components/ui/select.tsx";
 import { formatLongDate } from "@/lib/format.ts";
 import { queryKeys, sessionQuery } from "@/lib/queries.ts";
 import { useServices } from "@/lib/services.ts";
+import { useTheme } from "@/lib/theme.ts";
 import { useToday, useUserTimeZone } from "@/lib/use-today.ts";
+import { AboutSection } from "./about-section.tsx";
 import { RemindersSection } from "./reminders-section.tsx";
 import { unregisterThisBrowser } from "./use-reminders.ts";
 import { useUpdateTimeZone } from "./use-update-time-zone.ts";
@@ -54,10 +57,41 @@ export function SettingsPage() {
 				deviceTimeZone={deviceTimeZone()}
 			/>
 
+			<ThemeSection />
 			<RemindersSection />
 
 			<AccountSection />
+
+			<AboutSection />
 		</section>
+	);
+}
+
+function ThemeSection() {
+	const theme = useTheme();
+	const id = useId();
+	const hint = useId();
+	if (!theme) return null;
+	return (
+		<div className="flex flex-col gap-3 border-t border-night-border pt-6">
+			<Label htmlFor={id} className="font-display text-xl font-bold">
+				Tema
+			</Label>
+			<p id={hint} className="text-sm text-night-muted">
+				A escolha vale só neste navegador. Com Sistema, o tema acompanha o
+				dispositivo.
+			</p>
+			<Select
+				id={id}
+				aria-describedby={hint}
+				value={theme.preference}
+				onChange={(event) => theme.changeTheme(event.target.value)}
+			>
+				<option value="dark">Escuro</option>
+				<option value="light">Claro</option>
+				<option value="system">Sistema</option>
+			</Select>
+		</div>
 	);
 }
 

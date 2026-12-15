@@ -1,6 +1,6 @@
 // Pure layout, touch and labelling for the heatmap. The grid itself (weeks,
 // levels, month starts) comes from @habits/core.
-import { nightColors } from "@habits/design-tokens";
+import type { ThemeColors } from "@habits/design-tokens";
 import type { GridCell, GridWeek, HeatmapLevel } from "@habits/core";
 import {
 	formatCompactDate,
@@ -28,8 +28,11 @@ export const GRID_HEIGHT = MONTH_ROW_HEIGHT + CELL_PITCH * 7;
 export const SWEEP_CELL_MS = 220;
 export const SWEEP_COLUMN_DELAY_MS = 6;
 
-export function levelFill(level: HeatmapLevel): string {
-	return nightColors.heat[level];
+export function levelFill(
+	heat: ThemeColors["heat"],
+	level: HeatmapLevel
+): string {
+	return heat[level];
 }
 
 /** Levels 4 and 5 get the static glow. */

@@ -1,10 +1,10 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { nightColors } from "@habits/design-tokens";
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSyncNow, useSyncStatus } from "@/data/hooks.ts";
 import { useSyncTriggers } from "@/data/sync/triggers.ts";
+import { usePalette } from "@/ui/theme.tsx";
 import { Button } from "@/ui/button.tsx";
 import { ProgressBar } from "@/ui/progress-bar.tsx";
 import { useHideSplashWhen } from "@/ui/splash.ts";
@@ -15,6 +15,7 @@ import { useHideSplashWhen } from "@/ui/splash.ts";
  * instead of the app: screens read only the device database.
  */
 export function InitialSyncGate({ children }: { children: ReactNode }) {
+	const palette = usePalette();
 	useSyncTriggers();
 	const status = useSyncStatus();
 	// Its own screen replaces the splash; otherwise the app's screens hide it.
@@ -22,7 +23,7 @@ export function InitialSyncGate({ children }: { children: ReactNode }) {
 
 	if (status.initialSyncDone) return children;
 	return (
-		<SafeAreaView style={{ flex: 1, backgroundColor: nightColors.bg }}>
+		<SafeAreaView style={{ flex: 1, backgroundColor: palette.bg }}>
 			<View className="flex-1 justify-center gap-6 px-6">
 				<InitialSyncState />
 			</View>
@@ -92,12 +93,13 @@ function Notice({
 	text: string;
 	children: ReactNode;
 }) {
+	const palette = usePalette();
 	return (
 		<View
 			accessibilityRole="alert"
 			className="items-center gap-4 rounded-xl border border-night-border bg-night-surface p-6"
 		>
-			<MaterialCommunityIcons name={icon} size={32} color={nightColors.muted} />
+			<MaterialCommunityIcons name={icon} size={32} color={palette.muted} />
 			<Text className="text-center text-base text-night-foreground">
 				{text}
 			</Text>

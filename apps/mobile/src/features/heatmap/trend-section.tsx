@@ -1,6 +1,5 @@
 import type { SummaryDay } from "@habits/contracts";
 import { type CalendarDate, trendChange, weeklyTrend } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import { useEffect, useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Animated, {
@@ -10,6 +9,7 @@ import Animated, {
 	withTiming,
 } from "react-native-reanimated";
 import { formatPercent } from "@/lib/format.ts";
+import { usePalette } from "@/ui/theme.tsx";
 import { DisplayText } from "@/ui/display-text.tsx";
 import { useReducedMotion } from "@/ui/use-reduced-motion.ts";
 import { trendSentence } from "./insights-format.ts";
@@ -30,6 +30,7 @@ export function TrendSection({
 	days: readonly SummaryDay[];
 	today: CalendarDate;
 }) {
+	const palette = usePalette();
 	const trend = useMemo(() => weeklyTrend(days, today, WEEKS), [days, today]);
 	const sentence = trendSentence(trendChange(trend));
 	const reduced = useReducedMotion();
@@ -89,10 +90,10 @@ export function TrendSection({
 											: Math.max(3, Math.round(week.ratio * HEIGHT)),
 									backgroundColor:
 										week.possible === 0
-											? nightColors.border.strong
+											? palette.border.strong
 											: week.current
-												? nightColors.accent.text
-												: nightColors.heat[3],
+												? palette.accent.text
+												: palette.heat[3],
 								},
 							]}
 						/>

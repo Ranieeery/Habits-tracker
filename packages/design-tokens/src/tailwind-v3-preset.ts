@@ -6,15 +6,20 @@ import {
 	spacing,
 } from "./tokens.ts";
 
-/**
- * Tailwind v3 preset for NativeWind v4 (mobile). Since 2.5.0 it carries the
- * same tokens as the web's v4 theme (`presets-parity.test.ts`): the `night`
- * set (`bg-night-surface`, `font-display`…), the only colors since 2.6.0.
- */
+import { colorEntries } from "./theme.ts";
+
+// Tailwind accepts flattened names, including the bare name for DEFAULT.
+const dynamicColors = Object.fromEntries(
+	colorEntries(nightColors).map(([name]) => [
+		name.slice("--color-".length),
+		`rgb(var(${name}) / <alpha-value>)`,
+	])
+);
+
 export const tailwindV3Preset = {
 	theme: {
 		extend: {
-			colors: { night: nightColors },
+			colors: dynamicColors,
 			borderRadius: radius,
 			spacing,
 			fontFamily: { ...fontFamily, display: nightFonts.display },

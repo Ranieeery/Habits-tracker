@@ -12,11 +12,12 @@
 	--color-night-surface-overlay: #262234;
 	--color-night-border: #2c2939;
 	--color-night-border-strong: #403c53;
+	--color-night-border-control: #77728c;
 	--color-night-foreground: #f2f0f9;
 	--color-night-muted: #b1aec3;
 	--color-night-subtle: #8c89a0;
 	--color-night-accent: #8456e8;
-	--color-night-accent-hover: #946cf8;
+	--color-night-accent-hover: #8050df;
 	--color-night-accent-text: #bba7ff;
 	--color-night-accent-on: #ffffff;
 	--color-night-glow: #7c49e3;
@@ -34,4 +35,34 @@
 	--color-night-warning-surface: #311d03;
 	--font-display:
 		"Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+}
+
+:root[data-theme="light"] {
+	--color-night-bg: #f8f7fc;
+	--color-night-surface: #ffffff;
+	--color-night-surface-raised: #f0edf8;
+	--color-night-surface-overlay: #f5f3fc;
+	--color-night-border: #ddd9e9;
+	--color-night-border-strong: #c5bed9;
+	--color-night-border-control: #827c95;
+	--color-night-foreground: #201932;
+	--color-night-muted: #58536b;
+	--color-night-subtle: #68637b;
+	--color-night-accent: #6741c7;
+	--color-night-accent-hover: #5730b8;
+	--color-night-accent-text: #6032bd;
+	--color-night-accent-on: #ffffff;
+	--color-night-glow: #cdb8fc;
+	--color-night-heat-0: #efecf7;
+	--color-night-heat-1: #d7ccf8;
+	--color-night-heat-2: #b59bed;
+	--color-night-heat-3: #9167df;
+	--color-night-heat-4: #7044c4;
+	--color-night-heat-5: #4a2494;
+	--color-night-success: #167244;
+	--color-night-success-surface: #e3f7eb;
+	--color-night-danger: #ba2846;
+	--color-night-danger-surface: #ffebee;
+	--color-night-warning: #8c5306;
+	--color-night-warning-surface: #fff2d9;
 }

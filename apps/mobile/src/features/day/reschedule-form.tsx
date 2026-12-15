@@ -6,9 +6,9 @@ import {
 	rescheduleShortcuts,
 	rescheduleSummary,
 } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import { useState } from "react";
 import { Text, View } from "react-native";
+import { usePalette } from "@/ui/theme.tsx";
 import { Button } from "@/ui/button.tsx";
 import { DatePicker } from "@/ui/date-picker.tsx";
 import { PressableScale } from "@/ui/pressable-scale.tsx";
@@ -46,6 +46,7 @@ export function RescheduleForm({
 	onCancel: () => void;
 	onSubmit: (to: CalendarDate) => void;
 }) {
+	const palette = usePalette();
 	const bounds = rescheduleBounds(habit, occurrence, today);
 	const shortcuts = bounds
 		? rescheduleShortcuts(occurrence.effective, today, bounds)
@@ -114,7 +115,7 @@ export function RescheduleForm({
 				<MaterialCommunityIcons
 					name="calendar-month-outline"
 					size={20}
-					color={nightColors.muted}
+					color={palette.muted}
 				/>
 			)}
 		</PressableScale>

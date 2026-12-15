@@ -1,7 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { Habit } from "@habits/contracts";
 import { descriptionPreview } from "@habits/core";
-import { nightColors } from "@habits/design-tokens";
 import { useRouter } from "expo-router";
 import {
 	Modal,
@@ -14,6 +13,7 @@ import {
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { withAlpha } from "@/lib/color.ts";
+import { usePalette } from "@/ui/theme.tsx";
 import { IconButton } from "@/ui/button.tsx";
 import { DescriptionText } from "@/ui/description-text.tsx";
 import { DisplayText } from "@/ui/display-text.tsx";
@@ -40,6 +40,7 @@ export function DescriptionSheet({
 	habit: Pick<Habit, "id" | "name" | "description"> | null;
 	onClose: () => void;
 }) {
+	const palette = usePalette();
 	const insets = useSafeAreaInsets();
 	const router = useRouter();
 	const reduced = useReducedMotion();
@@ -95,7 +96,12 @@ export function DescriptionSheet({
 								<View
 									pointerEvents="none"
 									importantForAccessibility="no-hide-descendants"
-									style={styles.fade}
+									style={[
+										styles.fade,
+										{
+											experimental_backgroundImage: `linear-gradient(to bottom, ${withAlpha(palette.surface.DEFAULT, 0)} 0%, ${withAlpha(palette.surface.DEFAULT, 0.92)} 100%)`,
+										},
+									]}
 								/>
 							) : null}
 						</View>
@@ -116,7 +122,7 @@ export function DescriptionSheet({
 							<MaterialCommunityIcons
 								name="arrow-right"
 								size={20}
-								color={nightColors.accent.text}
+								color={palette.accent.text}
 							/>
 						</PressableScale>
 					</View>
@@ -139,6 +145,5 @@ const styles = StyleSheet.create({
 		right: 0,
 		bottom: 0,
 		height: 56,
-		experimental_backgroundImage: `linear-gradient(to bottom, ${withAlpha(nightColors.surface.DEFAULT, 0)} 0%, ${withAlpha(nightColors.surface.DEFAULT, 0.92)} 100%)`,
 	},
 });

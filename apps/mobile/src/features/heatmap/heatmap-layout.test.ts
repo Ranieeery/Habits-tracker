@@ -1,4 +1,4 @@
-import { nightColors } from "@habits/design-tokens";
+import { nightColors, lightColors } from "@habits/design-tokens";
 import { buildYearGrid, type GridCell, type GridWeek } from "@habits/core";
 import { describe, expect, it } from "vitest";
 import {
@@ -196,9 +196,14 @@ describe("screen reader day choice", () => {
 });
 
 describe("levels", () => {
-	it("fills each level with its night token and lights levels 4-5", () => {
-		expect(levelFill(0)).toBe(nightColors.heat[0]);
-		expect(levelFill(5)).toBe(nightColors.heat[5]);
+	it.each([nightColors, lightColors])(
+		"fills all six levels from the active palette",
+		({ heat }) => {
+			for (const level of [0, 1, 2, 3, 4, 5] as const)
+				expect(levelFill(heat, level)).toBe(heat[level]);
+		}
+	);
+	it("lights levels 4-5", () => {
 		expect([0, 1, 2, 3, 4, 5].map((l) => hasGlow(l as 0))).toEqual([
 			false,
 			false,

@@ -4,6 +4,18 @@ Referência visual do Habits desde a 2.4.0. Os valores ficam só em `packages/de
 
 ## Identidade e tom
 
+### Hoje e pendências
+
+Na página inicial web, a partir de 64 rem, alinhar o ano, filtro e indicadores à largura do mapa. Usar até 90 rem no conjunto, reservando de 22,5 a 25 rem para o painel do dia. Posicionar a criação abaixo da data, livre das setas de navegação. Manter os prazos acionáveis no painel e exibir recuperações fora da meta.
+
+Abaixo do mapa, **Nesta semana** usa o filtro e a semana do resumo, de domingo a sábado. Cada dia abre o painel correspondente. Destacar a seleção com contorno e sublinhar hoje. Usar porcentagens para dias com previsão e traços para dias sem meta ou futuros. **Próximos** continua ancorado em amanhã ao consultar outro dia. Exibir a agenda somente quando houver ocorrências nos próximos 14 dias.
+
+Em telas estreitas, mostrar os últimos sete dias e manter o ano recolhido na abertura. Em 390 × 844, a primeira pendência deve aparecer acima da navegação inferior. Expandir ou recolher o ano preserva o dia selecionado e os filtros.
+
+**Pendentes primeiro** é o padrão de Hoje. O controle de ordem também oferece **Ordem personalizada**. No primeiro modo, **Concluídos (N)** inicia expandido. Manter o contador e a opção de reabrir a seção quando a última pendência sair da lista. Prazos e recuperações mantêm seus rótulos.
+
+Confirmar o toque na posição original antes de mover a linha, com até 150 ms de espera. Com movimento reduzido, mover imediatamente. O foco de teclado deve acompanhar a próxima pendência ou o controle de concluídos.
+
 ### Desktop em validação
 
 O card usa o dia da semana como título e a data por extenso abaixo, com o ano quando difere do atual. Em Hoje, a segunda linha inclui o dia da semana. O aviso de leitura fica separado. No formulário completo, Rotina / Tarefa precede Nome. A ação de usar uma tarefa arquivada fica junto ao rótulo do campo de busca.
@@ -16,7 +28,7 @@ No web, **Hoje** reúne a grade anual do Histórico e o painel do dia selecionad
 
 Estas regras substituem as referências anteriores à navegação e ao painel web neste documento. As regras visuais, os tokens e as telas nativas continuam vigentes. A implementação mobile aguarda validação do desktop.
 
-**Noite calma.** Um instrumento silencioso que mostra constância. O fundo é quase preto com leve tom violeta, as superfícies sobem em camadas discretas e o roxo fica reservado para **dado e ação**: o heatmap é a única coisa que brilha. Só tema escuro. Texto direto, em pt-BR, na segunda pessoa, sem exclamações.
+**Noite calma.** Um instrumento silencioso que mostra constância. O fundo é quase preto com leve tom violeta, as superfícies sobem em camadas discretas e o roxo fica reservado para **dado e ação**: o heatmap é a única coisa que brilha. Escuro é o padrão. Em Ajustes → Tema, Claro usa superfícies claras com matiz violeta e Sistema acompanha o dispositivo. A preferência é local. Texto direto, em pt-BR, na segunda pessoa, sem exclamações.
 
 ## Princípios
 
@@ -32,13 +44,13 @@ Estas regras substituem as referências anteriores à navegação e ao painel we
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Fundo da página | `night-bg` (+ brilho radial com `night-glow` em alpha baixo, fixo)                                                                                                             |
 | Superfícies     | `night-surface` (painéis) → `night-surface-raised` (hover, elevação) → `night-surface-overlay` (tooltip, popover)                                                              |
-| Bordas          | `night-border` (divisórias), `night-border-strong` (campos, célula vazia)                                                                                                      |
+| Bordas          | `night-border` (divisórias), `night-border-strong` (célula vazia), `night-border-control` (campos e controles vazios)                                                          |
 | Texto           | `night-foreground` (principal), `night-muted` (secundário), `night-subtle` (rótulos pequenos; ainda AA)                                                                        |
 | Ação            | `night-accent` (fundo de botão primário, toggle ligado), `night-accent-hover`, `night-accent-on` (texto sobre o acento), `night-accent-text` (links, anel de foco, item ativo) |
-| Heatmap         | `night-heat-0` … `night-heat-5` (mais feito = mais claro; passos iguais de luminosidade)                                                                                       |
+| Heatmap         | `night-heat-0` … `night-heat-5` (mais progresso clareia o roxo no tema escuro e escurece no claro)                                                                             |
 | Estados         | `night-success`/`-surface`, `night-danger`/`-surface`, `night-warning`/`-surface`                                                                                              |
 
-Regras: só tokens (nada de hex nem classes de cor do Tailwind); alpha só por modificador (`/40`) ou `color-mix` sobre um token. Texto sempre ≥ 4,5:1 sobre o fundo onde aparece; componentes de UI ≥ 3:1. Web e mobile recebem exatamente os mesmos tokens; desde a 2.6.0 só existe o conjunto `night` (a paleta antiga e seus nomes foram removidos, e um teste em cada app falha com classes antigas).
+Regras: só tokens (nada de hex nem classes de cor do Tailwind); alpha só por modificador (`/40`) ou `color-mix` sobre um token. Texto sempre ≥ 4,5:1 sobre o fundo onde aparece; componentes de UI ≥ 3:1. Web e Android compartilham os nomes `night-*` nas duas paletas. As imagens nativas de abertura e o ícone mantêm a identidade escura.
 
 ## Tipografia
 
@@ -55,7 +67,9 @@ Regras: só tokens (nada de hex nem classes de cor do Tailwind); alpha só por m
 
 ## Componentes e estados
 
-**Célula do heatmap**: quadrado `night-heat-N`; nível 0 com contorno interno `night-border-strong`; níveis 4-5 com brilho estático (`night-glow`). Hoje: anel `night-foreground` com afastamento. Hover: só `brightness` (a célula não se move). Hover e foco são marcados pela **lente** da grade. Ativo: abre o dia. Todo dia tem rótulo acessível com data e "N de M".
+**Sobre o aplicativo.** Em Ajustes, após Conta, alinhar a versão em execução e, no Android, o build nativo em linhas distintas. Usar rótulos explícitos para datas e estados da atualização. Anunciar mudanças de estado, evitar verificações simultâneas e oferecer a ação de reiniciar ou recarregar somente quando a atualização estiver pronta.
+
+**Célula do heatmap**: quadrado `night-heat-N`; nível 0 com contorno interno `night-border-strong`; níveis 4-5 com brilho estático (`night-glow`). Hoje: anel `night-foreground` com afastamento. A **lente** acompanha o ponteiro sem alterar a intensidade da célula. O foco por teclado tem contorno próprio. Ativo: abre o dia. Todo dia tem rótulo acessível com data e "N de M".
 
 **Prévia dos próximos dias** (2.14.0): no ano corrente, os 7 dias depois de hoje (`PREVIEW_DAYS`) são quadrados com **contorno tracejado** `night-subtle` (≥ 3:1 sobre o fundo e os painéis), sem preenchimento e sem nível. **Nenhum indicador de conteúdo** na grade (nada de ponto, contagem ou cor por tipo): o que está programado só aparece ao abrir o dia. A grade continua até 31/12: os dias depois da prévia seguem como marcadores inertes (nível 0 a 40%, sem abrir). Só quando os 7 dias passam de 31/12 a grade entra no ano seguinte, com o rótulo "jan", até o 7º dia; depois dele não se desenha nada. Rótulo "20 de outubro, dia futuro, toque para ver o que está programado"; tooltip (web) ou balão (celular) só com a data e "Dia futuro". Mesma varredura de entrada das outras células. A legenda termina com um quadrado tracejado e "Futuro".
 
@@ -81,7 +95,7 @@ Regras: só tokens (nada de hex nem classes de cor do Tailwind); alpha só por m
 
 **Tarefas com prazo** (2.13.0): em Hoje, um grupo "Com prazo" depois dos hábitos do dia, com título e ícone de calendário em `night-accent-text`. O selo da tarefa traz ícone e texto ("Até 20/10 · faltam 7 dias", "Vence amanhã") em `night-accent-text` sobre `night-accent/15`; "Vence hoje" usa `warning`. Depois do prazo, a tarefa vai para os atrasados com o selo deles. Num dia passado com o prazo perdido e cumprido depois, a linha diz "Já concluída em DD/MM", com o checkbox marcado e desativado.
 
-**Campos e toggles**: borda `night-border-strong`, fundo `night-bg`; marcado = `night-success` com ícone `night-bg`; erro = texto `night-danger` abaixo do campo, ligado por `aria-describedby`.
+**Campos e toggles**: borda `night-border-control`, fundo `night-bg`; marcado = `night-success` com ícone `night-bg`; erro = texto `night-danger` abaixo do campo, ligado por `aria-describedby`.
 
 **Linha de hábito** (dia e painel Hoje): a linha inteira é o alvo (44 px), checkbox à esquerda, nome riscado em `night-muted` quando feito, pulso ao marcar. Em toda tela de dia, o botão "mais opções" na ponta (2.15.0, abaixo).
 
@@ -116,7 +130,7 @@ Regras: só tokens (nada de hex nem classes de cor do Tailwind); alpha só por m
 
 **Descartar alterações** (2.16.2): fechar o formulário de hábito (criar ou editar) com algo diferente do que ele tinha ao abrir pergunta antes; sem mudança (ou digitando e apagando de volta, ou só espaços) fecha direto. Mesmo texto nos dois apps: título "Descartar alterações?", "Você tem alterações que não foram salvas." e dois botões, "Continuar editando" (o botão primário, preenchido em `night-accent`, e o foco começa nele: destaque, foco e ação segura no mesmo botão, e um Enter ou toque por engano nunca descarta) e "Descartar" (ação cuidadosa: borda e texto `night-warning`, pressionado/hover `night-warning-surface`; nunca vermelho, igual a "Arquivar"). Sem terceiro botão. O aviso fica por cima do formulário: Esc, clique ou toque fora e o voltar do Android fecham só o aviso e voltam à edição, com os dados e o foco onde estavam. Entra em 150 ms (opacidade e escala), nada com movimento reduzido. Salvar, criar ou arquivar fecham sem perguntar; sair da página ou fechar a aba do navegador não pergunta (sem aviso nativo).
 
-**Chips de escolha** (repetição, dias): selecionado em `night-accent` + `night-accent-on`; os demais com borda `night-border-strong`.
+**Chips de escolha** (repetição, dias): selecionado em `night-accent` + `night-accent-on`; os demais com borda `night-border-control`.
 
 **Calendário**: dias em `tabular-nums`, selecionado em `night-accent`, indisponíveis em `night-subtle`; mês com só a primeira letra maiúscula.
 

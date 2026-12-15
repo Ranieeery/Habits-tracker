@@ -1,5 +1,7 @@
-import { nightColors, TOUCH_TARGET_MIN } from "@habits/design-tokens";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { FocusPressable } from "@/ui/focus-pressable.tsx";
+import { usePalette } from "@/ui/theme.tsx";
+import { TOUCH_TARGET_MIN } from "@habits/design-tokens";
+import { StyleSheet, Text, View } from "react-native";
 import { IconButton } from "./button.tsx";
 
 /**
@@ -106,8 +108,9 @@ function DayButton({
 	selected: boolean;
 	onPress: () => void;
 }) {
+	const palette = usePalette();
 	return (
-		<Pressable
+		<FocusPressable
 			accessibilityRole={role}
 			accessibilityLabel={`Dia ${day}`}
 			accessibilityState={
@@ -120,17 +123,29 @@ function DayButton({
 				<View
 					style={[
 						styles.day,
-						selected ? styles.selected : pressed ? styles.pressed : undefined,
+						{
+							backgroundColor: selected
+								? palette.accent.DEFAULT
+								: pressed
+									? palette.surface.raised
+									: palette.surface.DEFAULT,
+						},
 					]}
 				>
 					<Text
-						style={[styles.label, selected ? styles.labelSelected : undefined]}
+						style={[
+							styles.label,
+							{
+								color: selected ? palette.accent.on : palette.foreground,
+								fontWeight: selected ? "700" : "400",
+							},
+						]}
 					>
 						{day}
 					</Text>
 				</View>
 			)}
-		</Pressable>
+		</FocusPressable>
 	);
 }
 
@@ -143,14 +158,10 @@ const styles = StyleSheet.create({
 		borderRadius: 8,
 		// Always a background (the panel's own color): on Android a View that
 		// gets its first background after mounting drew square corners.
-		backgroundColor: nightColors.surface.DEFAULT,
 	},
-	selected: { backgroundColor: nightColors.accent.DEFAULT },
-	pressed: { backgroundColor: nightColors.surface.raised },
 	label: {
 		fontSize: 16,
-		color: nightColors.foreground,
+
 		fontVariant: ["tabular-nums"],
 	},
-	labelSelected: { fontWeight: "700", color: nightColors.accent.on },
 });

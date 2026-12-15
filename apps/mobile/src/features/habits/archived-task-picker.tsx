@@ -1,9 +1,9 @@
 import { type ArchivedTask, isSupportedSchedule } from "@habits/contracts";
 import { formatDayMonthYear, matchesHabitName } from "@habits/core";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
-import { nightColors } from "@habits/design-tokens";
 import { DataError } from "@/data/errors.ts";
 import { useArchivedTasks } from "@/data/hooks.ts";
+import { usePalette } from "@/ui/theme.tsx";
 import { Button } from "@/ui/button.tsx";
 import { PressableScale } from "@/ui/pressable-scale.tsx";
 
@@ -28,6 +28,7 @@ export function ArchivedTaskPicker({
 	search: string;
 	onChoose: (task: ArchivedTask) => void;
 }) {
+	const palette = usePalette();
 	const query = useArchivedTasks();
 	const offline =
 		(query.isPending && query.fetchStatus === "paused") ||
@@ -45,7 +46,7 @@ export function ArchivedTaskPicker({
 					accessibilityLabel="Buscando tarefas anteriores"
 					className="flex-row items-center gap-2 py-2"
 				>
-					<ActivityIndicator color={nightColors.accent.DEFAULT} size="small" />
+					<ActivityIndicator color={palette.accent.DEFAULT} size="small" />
 					<Text className="text-sm text-night-muted">
 						Buscando tarefas anteriores…
 					</Text>

@@ -1,4 +1,4 @@
-import { nightColors } from "@habits/design-tokens";
+import { usePalette } from "@/ui/theme.tsx";
 import { type Ref, useId } from "react";
 import { Text, TextInput, type TextInputProps, View } from "react-native";
 
@@ -15,6 +15,7 @@ export function TextField({
 	hint?: string;
 	ref?: Ref<TextInput>;
 }) {
+	const palette = usePalette();
 	const id = useId();
 	return (
 		<View className="gap-2">
@@ -29,10 +30,10 @@ export function TextField({
 				accessibilityLabel={label}
 				accessibilityLabelledBy={id}
 				accessibilityHint={hint}
-				placeholderTextColor={nightColors.muted}
-				selectionColor={nightColors.accent.text}
-				cursorColor={nightColors.accent.text}
-				className={`min-h-touch rounded-md border-2 bg-night-bg px-4 py-3 text-base text-night-foreground ${error ? "border-night-danger" : "border-night-border-strong focus:border-night-accent-text"}`}
+				placeholderTextColor={palette.muted}
+				selectionColor={palette.accent.text}
+				cursorColor={palette.accent.text}
+				className={`min-h-touch rounded-md border-2 bg-night-bg px-4 py-3 text-base text-night-foreground ${error ? "border-night-danger" : "border-night-border-control focus:border-night-accent-text"}`}
 				{...input}
 			/>
 			{hint && !error ? (
