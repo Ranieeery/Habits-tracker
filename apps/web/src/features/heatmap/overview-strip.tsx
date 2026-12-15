@@ -56,7 +56,7 @@ export function OverviewStrip({
 			<dl
 				aria-label="Resumo"
 				aria-busy={!stats}
-				className="grid grid-cols-2 gap-x-10 gap-y-4 sm:flex sm:flex-wrap"
+				className="grid grid-cols-2 gap-x-10 gap-y-4 sm:flex sm:flex-wrap lg:gap-x-6 xl:gap-x-8"
 			>
 				<Stat
 					label="Sequência atual"

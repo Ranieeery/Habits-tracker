@@ -120,6 +120,57 @@ describe("overview numbers", () => {
 	});
 });
 
+it("keeps deadlines actionable once and upcoming dates outside the desktop panel", async () => {
+	const due = habit({
+		id: "0199c9a0-1111-7000-8000-000000000003",
+		name: "Enviar relatório",
+		schedule: { type: "deadline", due_date: "2026-10-12" },
+	});
+	const once = habit({
+		id: "0199c9a0-1111-7000-8000-000000000004",
+		name: "Consulta",
+		schedule: { type: "once", date: "2026-10-10" },
+	});
+	const { user } = renderApp("/", {
+		routes: routes(
+			{ 2026: [day(TODAY, 1, 2)] },
+			{
+				"GET /v1/habits": () => json({ habits: [read, run, once, due] }),
+				"GET /v1/day": (req) =>
+					json({
+						date: new URL(req.url).searchParams.get("date"),
+						possible_habits: [read, run],
+						completed_habit_ids: [read.id],
+						overdue: [],
+						deadline: [
+							{ habit: due, due_date: "2026-10-12", completed_today: false },
+						],
+					}),
+			}
+		),
+	});
+	const agenda = await screen.findByRole("region", { name: "Próximos" });
+	const panel = within(screen.getByRole("group", { name: "Dia selecionado" }));
+	expect(panel.queryByRole("region", { name: "Próximos" })).toBeNull();
+	expect(agenda).toHaveTextContent("Consulta");
+	expect(agenda).not.toHaveTextContent(due.name);
+	expect(within(agenda).queryByRole("checkbox")).toBeNull();
+	expect(
+		await panel.findByRole("checkbox", { name: /Enviar relatório/ })
+	).toBeEnabled();
+	expect(panel.getByText("1 de 2 concluídos (50%)")).toBeInTheDocument();
+	const week = within(screen.getByRole("group", { name: "Nesta semana" }));
+	await user.click(
+		week.getByRole("button", { name: /quinta-feira, 8 de outubro/ })
+	);
+	expect(
+		panel.getByRole("heading", { name: /quinta-feira/i })
+	).toBeInTheDocument();
+	expect(week.getByRole("button", { pressed: true })).toHaveAccessibleName(
+		/8 de outubro/
+	);
+	expect(agenda).toBeInTheDocument();
+});
 describe("compact home", () => {
 	function compactScreen() {
 		const original = window.matchMedia;

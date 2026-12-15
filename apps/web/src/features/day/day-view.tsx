@@ -47,6 +47,7 @@ export function DayView({
 	today,
 	actions = false,
 	panel = false,
+	showUpcoming = true,
 	backToToday,
 	highlightedHabits,
 	firstHabit,
@@ -54,13 +55,10 @@ export function DayView({
 }: {
 	date: CalendarDate;
 	today: CalendarDate;
-	/**
-	 * The habit actions menu on each row (2.15.0): on the Hoje tab
-	 * (`/today`) and, since 2.16.1, on the days of `/day/*`; never on the
-	 * home screen's "Hoje" panel.
-	 */
+	/** Enable row actions in the home panel and on day routes. */
 	actions?: boolean;
 	panel?: boolean;
+	showUpcoming?: boolean;
 	backToToday?: React.ReactNode;
 	highlightedHabits?: readonly string[];
 	firstHabit?: string;
@@ -92,7 +90,13 @@ export function DayView({
 					: "mx-auto flex w-full max-w-2xl flex-col gap-6"
 			}
 		>
-			<header className="flex flex-wrap items-end justify-between gap-4">
+			<header
+				className={
+					panel
+						? "flex flex-col items-start gap-4"
+						: "flex flex-wrap items-end justify-between gap-4"
+				}
+			>
 				{panel ? (
 					<PanelDate date={date} today={today} />
 				) : (
@@ -198,7 +202,7 @@ export function DayView({
 				<MovedOutNotes items={view.movedOut} today={today} />
 			)}
 
-			{isToday && <UpcomingSection today={today} />}
+			{isToday && showUpcoming && <UpcomingSection today={today} />}
 		</section>
 	);
 }

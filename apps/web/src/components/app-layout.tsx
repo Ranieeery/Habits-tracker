@@ -79,14 +79,22 @@ function NavLinks({ variant }: { variant: "top" | "bottom" }) {
 /**
  * The shared frame (2.4.0 identity): wordmark, navigation (top from `md`,
  * bottom bar on phones) and the night backdrop. Screens set their own
- * reading width inside the `max-w-6xl` column.
+ * reading width. Today gets extra room for the calendar and the day panel.
  */
 export function AppLayout() {
+	const home = useLocation({
+		select: ({ pathname }) => pathname === "/" || pathname === "/today",
+	});
 	useRefreshOnNewDay();
 	useRefreshPushSubscription();
 
 	return (
-		<div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col">
+		<div
+			className={cn(
+				"mx-auto flex min-h-dvh w-full flex-col",
+				home ? "max-w-[90rem] xl:px-4" : "max-w-6xl"
+			)}
+		>
 			<Backdrop />
 			<header className="flex items-center justify-between gap-4 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-4">
 				<Link to="/" aria-label="Habits, início" className="rounded-md">

@@ -13,7 +13,7 @@ Seguir a [auditoria de interface](AUDITORIA-UX.md) e o [guia de design](../DESIG
 
 1. **Temas e acessibilidade · implementados na 2.23.0.** Falta validar o [novo build Android](DEPLOYMENT.md) em aparelho com os [testes de tema, foco e mapa](MANUAL-CHECKS.md).
 2. **Hoje e pendências · implementados na 2.24.0.** Validar a [ordenação e a conclusão no aparelho](MANUAL-CHECKS.md). Avaliar agrupamento por período do dia quando houver horário por hábito.
-3. **Desktop.** Dar mais largura ao painel do dia, alinhar indicadores ao mapa e testar uma faixa semanal e Próximos abaixo da grade. Manter os prazos acionáveis e as recuperações separadas da meta.
+3. **Desktop · implementado na 2.25.0.** Painel do dia ampliado, indicadores alinhados ao mapa, semana navegável e agenda de 14 dias. Ver [guia visual](../DESIGN.md#hoje-e-pendências).
 4. **Criação e edição.** Simplificar os caminhos de Rotina e Tarefa, recolher opções avançadas e manter visíveis a prévia, os erros e a ação de salvar. Preservar o reaproveitamento de tarefas anteriores.
 5. **Mapa.** Distinguir dias sem obrigação, zero conclusões, pausas confirmadas e dias perfeitos. Preservar a regra de 80% da sequência. Manter a data visível ao redimensionar e ao voltar para hoje. Avaliar brilho reduzido, mês, trimestre e resumo do período.
 6. **Demais telas e acabamento.** Revisar Hábitos, Histórico, Insights e Ajustes nos dois temas. Validar teclado, TalkBack, fonte ampliada e movimento reduzido. Ampliar o suporte a Markdown nas descrições com listas numeradas e aninhadas, citações, código, títulos e itálico com sublinhados.

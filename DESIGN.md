@@ -6,6 +6,10 @@ Referência visual do Habits desde a 2.4.0. Os valores ficam só em `packages/de
 
 ### Hoje e pendências
 
+Na página inicial web, a partir de 64 rem, alinhar o ano, filtro e indicadores à largura do mapa. Usar até 90 rem no conjunto, reservando de 22,5 a 25 rem para o painel do dia. Posicionar a criação abaixo da data, livre das setas de navegação. Manter os prazos acionáveis no painel e exibir recuperações fora da meta.
+
+Abaixo do mapa, **Nesta semana** usa o filtro e a semana do resumo, de domingo a sábado. Cada dia abre o painel correspondente. Destacar a seleção com contorno e sublinhar hoje. Usar porcentagens para dias com previsão e traços para dias sem meta ou futuros. **Próximos** continua ancorado em amanhã ao consultar outro dia. Exibir a agenda somente quando houver ocorrências nos próximos 14 dias.
+
 Em telas estreitas, mostrar os últimos sete dias e manter o ano recolhido na abertura. Em 390 × 844, a primeira pendência deve aparecer acima da navegação inferior. Expandir ou recolher o ano preserva o dia selecionado e os filtros.
 
 **Pendentes primeiro** é o padrão de Hoje. O controle de ordem também oferece **Ordem personalizada**. No primeiro modo, **Concluídos (N)** inicia expandido. Manter o contador e a opção de reabrir a seção quando a última pendência sair da lista. Prazos e recuperações mantêm seus rótulos.

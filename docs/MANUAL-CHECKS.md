@@ -4,6 +4,12 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.25.0 Hoje no desktop
+
+- [ ] Conferir o mapa, os indicadores e as setas do painel com zoom de 100% e 200%, nos dois temas. Ao reduzir a janela, verificar se Próximos aparece uma única vez e o dia selecionado permanece.
+- [ ] Usar o teclado para selecionar datas na semana, incluindo uma virada de ano. Filtrar hábitos e conferir os percentuais. Abrir uma prévia, voltar para hoje e conferir que a agenda continua relativa a amanhã.
+- [ ] Concluir e desfazer um atraso. Conferir a recuperação fora da meta, o progresso do mapa e da semana e a presença de uma única ação para cada tarefa com prazo.
+
 ## 2.24.0 Hoje e pendências
 
 - [ ] Com várias rotinas intercaladas entre concluídas e pendentes, abrir Hoje no Android e na web em 390 × 844. Conferir se a primeira pendência aparece acima da navegação sem rolar. Testar também com fonte ampliada.

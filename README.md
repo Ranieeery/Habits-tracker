@@ -19,7 +19,7 @@ Rastreador de hábitos pessoal com heatmap no estilo das contribuições do GitH
 
 - **Heatmap do ano** com navegação entre anos, sequência atual, melhor sequência, semana e mês, e a **prévia dos próximos 7 dias** (somente leitura).
 - **Repetições flexíveis:** dias da semana, a cada N dias, dias do mês, data única, todo ano e **tarefas com prazo** ("Até uma data").
-- **Hoje** com pendentes primeiro ou ordem personalizada, concluídos recolhíveis, opção de desfazer e grupos Com prazo e Próximos. Em telas estreitas, a faixa dos últimos sete dias permite consultar o histórico sem abrir o mapa anual.
+- **Hoje** com pendentes primeiro ou ordem personalizada, concluídos recolhíveis, opção de desfazer e grupos Com prazo e Próximos. No desktop, selecione um dia da semana abaixo do mapa e consulte a agenda dos próximos 14 dias. Em telas estreitas, a faixa dos últimos sete dias permite consultar o histórico sem abrir o mapa anual.
 - **Editar dias passados** até 30 dias atrás, depois de uma confirmação.
 - **Insights** com comparação de períodos, filtros no mapa e organização de tarefas em grupos. Ao reutilizar uma tarefa anterior, o histórico fica reunido.
 - **Exceções por ocorrência** com dispensa, falta justificada ou sem justificativa e opção de desfazer.
