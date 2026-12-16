@@ -1,6 +1,7 @@
 import type { CalendarDate } from "@habits/contracts";
 import { type GridCell, monthLabels, type YearGrid } from "@habits/core";
 import {
+	type CSSProperties,
 	type FocusEvent,
 	type KeyboardEvent,
 	type PointerEvent,
@@ -47,10 +48,14 @@ const TOOLTIP_HALF_WIDTH = 96;
  */
 export function HeatmapGrid({
 	grid,
+	label,
+	recenter,
 	selectedDate,
 	onSelect,
 }: {
 	grid: YearGrid;
+	label?: string;
+	recenter?: number;
 	selectedDate?: CalendarDate;
 	onSelect?: (date: CalendarDate) => void;
 }) {
@@ -58,7 +63,17 @@ export function HeatmapGrid({
 	const scrollerRef = useRef<HTMLDivElement>(null);
 	const reducedMotion = usePrefersReducedMotion();
 	const [entering, setEntering] = useState(true);
-	const [activeDate, setActiveDate] = useState<string | null>(null);
+	// External day navigation and the explicit today shortcut replace the
+	// last keyboard position, including when the current day was already selected.
+	const [cursor, setCursor] = useState<{
+		date: string;
+		selection?: CalendarDate;
+		recenter?: number;
+	} | null>(null);
+	const activeDate =
+		cursor && cursor.selection === selectedDate && cursor.recenter === recenter
+			? cursor.date
+			: null;
 	// The cell under the pointer or focus: the lens and the tooltip follow it
 	// together. The last spot is kept while hidden so both fade out in place.
 	const [spot, setSpot] = useState<Spot | null>(null);
@@ -83,7 +98,9 @@ export function HeatmapGrid({
 	}, [grid]);
 	const navigable = useMemo(() => cells.map(isNavigable), [cells]);
 	const currentWeek = grid.today_week_index;
-	const todayCell = cells.find((cell) => cell.relation === "today");
+	const todayCell = cells.find(
+		(cell) => cell.shown && cell.relation === "today"
+	);
 	// The sweep starts at the present (today's week, or the end of a past
 	// year) and unfolds into the past, so what is on screen lights first.
 	const anchor = currentWeek ?? grid.weeks.length - 1;
@@ -91,6 +108,9 @@ export function HeatmapGrid({
 	const tabStop =
 		(activeDate !== null && navigable[indexOf.get(activeDate) ?? -1]
 			? activeDate
+			: null) ??
+		(selectedDate && navigable[indexOf.get(selectedDate) ?? -1]
+			? selectedDate
 			: null) ??
 		todayCell?.date ??
 		cells[navigable.lastIndexOf(true)]?.date;
@@ -128,20 +148,48 @@ export function HeatmapGrid({
 		scroller.scrollLeft = column
 			? scrollLeftFor(column, scroller.clientWidth)
 			: scroller.scrollWidth;
-	}, [grid.year, currentWeek, previewWeek]);
+	}, [grid.year, currentWeek, previewWeek, recenter]);
 
 	// Keep panel navigation visible without moving the page or stealing focus.
 	useLayoutEffect(() => {
 		const scroller = scrollerRef.current;
-		const cell = scroller?.querySelector<HTMLElement>(
-			'[data-date="' + selectedDate + '"]'
-		);
-		if (!cell || !scroller) return;
-		const box = scroller.getBoundingClientRect(),
-			target = cell.getBoundingClientRect();
-		if (target.left < box.left + 40 || target.right > box.right - 4)
-			scroller.scrollLeft += target.left - box.left - scroller.clientWidth / 2;
-	}, [selectedDate, grid.year]);
+		if (!scroller) return;
+		const reveal = () => {
+			const focused = document.activeElement;
+			const cell =
+				focused instanceof HTMLElement &&
+				scroller.contains(focused) &&
+				focused.dataset.date
+					? focused
+					: (scroller.querySelector<HTMLElement>(
+							'[data-date="' + selectedDate + '"]'
+						) ??
+						scroller.querySelector<HTMLElement>('[data-date][tabindex="0"]'));
+			if (!cell) return;
+			const box = scroller.getBoundingClientRect(),
+				target = cell.getBoundingClientRect();
+			if (target.left < box.left + 40 || target.right > box.right - 4)
+				scroller.scrollLeft +=
+					target.left - box.left - scroller.clientWidth / 2;
+		};
+		reveal();
+		if (typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(() => {
+			scroller.toggleAttribute(
+				"data-overflow",
+				scroller.scrollWidth > scroller.clientWidth
+			);
+			// A hidden, transformed tooltip would otherwise retain its desktop
+			// coordinates and widen the document after a mobile resize.
+			spotShown.current = false;
+			setSpotVisible(false);
+			setSpot(null);
+			reveal();
+		});
+		observer.observe(scroller);
+		if (gridRef.current) observer.observe(gridRef.current);
+		return () => observer.disconnect();
+	}, [selectedDate, grid.year, recenter]);
 
 	// Pulse today's square when its completed count goes up, dip it when it
 	// goes down.
@@ -183,6 +231,7 @@ export function HeatmapGrid({
 				x: element.offsetLeft,
 				y: element.offsetTop,
 				size: element.offsetWidth,
+				round: element.dataset.state === "perfect",
 			},
 			tooltip: {
 				cell,
@@ -228,7 +277,7 @@ export function HeatmapGrid({
 	const onFocus = (event: FocusEvent) => {
 		const date = (event.target as HTMLElement).dataset.date;
 		if (date === undefined) return;
-		setActiveDate(date);
+		setCursor({ date, selection: selectedDate, recenter });
 		showSpot(event.target as HTMLElement);
 	};
 
@@ -252,11 +301,19 @@ export function HeatmapGrid({
 	};
 
 	return (
-		<div ref={containerRef} className="relative">
+		<div
+			ref={containerRef}
+			className="@container relative overflow-x-clip"
+			style={
+				{
+					"--heat-cell": `clamp(1.75rem, (100cqw - 2.5rem) / ${grid.weeks.length} - 0.25rem, 2.75rem)`,
+				} as CSSProperties
+			}
+		>
 			<div
 				ref={scrollerRef}
 				data-scrollbar="night"
-				className="relative touch-manipulation overflow-x-auto overscroll-x-contain scroll-pr-2 scroll-pl-12 pt-1 pr-2 pb-3"
+				className="group relative touch-manipulation overflow-x-auto overscroll-x-contain scroll-pr-2 scroll-pl-12 pt-1 pr-2 pb-3"
 				onScroll={hideSpot}
 				onWheel={stopEntrance}
 				onPointerDown={stopEntrance}
@@ -264,11 +321,11 @@ export function HeatmapGrid({
 				<div
 					ref={gridRef}
 					role="grid"
-					aria-label={`Histórico de ${grid.year}`}
+					aria-label={`Histórico de ${label ?? grid.year}`}
 					aria-rowcount={7}
 					aria-colcount={grid.weeks.length + 1}
 					data-animate={animate ? "" : undefined}
-					className="inline-flex flex-col gap-1"
+					className="mx-auto flex w-max flex-col gap-1"
 					onKeyDown={onKeyDown}
 					onFocus={onFocus}
 					onBlur={onBlur}
@@ -278,7 +335,7 @@ export function HeatmapGrid({
 						<div
 							className={cn(
 								WEEKDAY_COLUMN,
-								"sticky left-0 z-10 shrink-0 bg-night-bg after:pointer-events-none after:absolute after:inset-y-0 after:left-full after:w-3 after:bg-linear-to-r after:from-night-bg after:to-transparent"
+								"sticky left-0 z-10 shrink-0 bg-night-bg after:pointer-events-none after:absolute after:inset-y-0 after:left-full after:w-3 group-data-[overflow]:after:bg-linear-to-r after:from-night-bg after:to-transparent"
 							)}
 						/>
 						{grid.weeks.map((week, index) => {
@@ -286,7 +343,7 @@ export function HeatmapGrid({
 							return (
 								<div
 									key={week.start}
-									className="relative h-5 w-touch shrink-0 md:w-7"
+									className="relative h-5 w-touch shrink-0 md:w-[var(--heat-cell)]"
 								>
 									{month !== undefined && (
 										<span className="absolute left-0 font-display text-xs font-semibold whitespace-nowrap text-night-subtle capitalize">
@@ -304,7 +361,7 @@ export function HeatmapGrid({
 								role="rowheader"
 								className={cn(
 									WEEKDAY_COLUMN,
-									"sticky left-0 z-10 flex h-touch shrink-0 items-center bg-night-bg text-xs font-medium text-night-subtle md:h-7 after:pointer-events-none after:absolute after:inset-y-0 after:left-full after:w-3 after:bg-linear-to-r after:from-night-bg after:to-transparent"
+									"sticky left-0 z-10 flex h-touch shrink-0 items-center bg-night-bg text-xs font-medium text-night-subtle md:h-[var(--heat-cell)] after:pointer-events-none after:absolute after:inset-y-0 after:left-full after:w-3 group-data-[overflow]:after:bg-linear-to-r after:from-night-bg after:to-transparent"
 								)}
 							>
 								<span aria-hidden="true">{weekdayInitial(weekday)}</span>
@@ -335,7 +392,16 @@ export function HeatmapGrid({
 				/>
 			</div>
 			<HeatmapTooltip
-				target={spot?.tooltip ?? null}
+				target={
+					spot
+						? {
+								...spot.tooltip,
+								cell:
+									cells[indexOf.get(spot.tooltip.cell.date) ?? -1] ??
+									spot.tooltip.cell,
+							}
+						: null
+				}
 				visible={spotVisible}
 				jump={jump}
 			/>

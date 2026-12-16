@@ -15,7 +15,7 @@ Seguir a [auditoria de interface](AUDITORIA-UX.md) e o [guia de design](../DESIG
 2. **Hoje e pendências · ajustados na 2.25.1.** Ordem personalizada única e correção do Desfazer na web. Validar [conclusão e ordem no aparelho](MANUAL-CHECKS.md).
 3. **Desktop · implementado na 2.25.0.** Painel do dia ampliado, indicadores alinhados ao mapa, semana navegável e agenda de 14 dias. Ver [guia visual](../DESIGN.md#hoje-e-pendências).
 4. **Criação e edição · implementadas na 2.27.0.** Ver [formulários de rotina e tarefa](../DESIGN.md#criação-e-edição). Validar [teclado, foco, reaproveitamento e edição no aparelho](MANUAL-CHECKS.md).
-5. **Mapa.** Distinguir dias sem obrigação, zero conclusões, pausas confirmadas e dias perfeitos. Preservar a regra de 80% da sequência. Manter a data visível ao redimensionar e ao voltar para hoje. Avaliar brilho reduzido, mês, trimestre e resumo do período.
+5. **Mapa · implementado na 2.28.0.** Ver [legenda e navegação](../DESIGN.md#mapa-de-atividade). Validar [gestos, rotação, TalkBack e brilho no aparelho](MANUAL-CHECKS.md).
 6. **Demais telas e acabamento.** A divisão [Geral e Arquivados](ARCHITECTURE.md#geral-e-arquivados) foi implementada na 2.26.0 e aguarda [validação no aparelho](MANUAL-CHECKS.md). Revisar Hábitos, Histórico, Insights e Ajustes nos dois temas. Validar teclado, TalkBack, fonte ampliada e movimento reduzido. Ampliar o suporte a Markdown nas descrições com listas numeradas e aninhadas, citações, código, títulos e itálico com sublinhados.
 
 ## P2 · Insights

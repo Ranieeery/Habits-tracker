@@ -100,7 +100,7 @@ export function weekSignature(week: GridWeek): string {
 	return week.days
 		.map(
 			(day) =>
-				`${day.shown ? 1 : 0}${day.preview ? 1 : 0}${day.relation[0]}${day.level}:${day.completed}/${day.possible}`
+				`${day.shown ? 1 : 0}${day.preview ? 1 : 0}${day.relation[0]}${day.level}:${day.paused ? 1 : 0}:${day.completed}/${day.possible}`
 		)
 		.join(",");
 }
@@ -112,7 +112,13 @@ export function weekSignature(week: GridWeek): string {
 export function cellLabel(
 	cell: Pick<
 		GridCell,
-		"date" | "relation" | "preview" | "completed" | "possible" | "ratio"
+		| "date"
+		| "relation"
+		| "preview"
+		| "completed"
+		| "possible"
+		| "ratio"
+		| "paused"
 	>
 ): string {
 	if (cell.preview) {
@@ -121,6 +127,7 @@ export function cellLabel(
 	const date = formatFullDate(cell.date);
 	const today = cell.relation === "today" ? " (hoje)" : "";
 	if (cell.relation === "future") return `${date}: dia futuro`;
+	if (cell.paused) return date + today + ": rotina pausada";
 	if (cell.possible === 0) return `${date}${today}: nenhum hábito previsto`;
 	return `${date}${today}: ${cell.completed} de ${cell.possible} hábitos concluídos (${formatPercent(cell.ratio)})`;
 }
@@ -160,7 +167,9 @@ export function defaultDayIndex(
 		);
 		if (selected >= 0) return selected;
 	}
-	const today = week.days.findIndex((day) => day.relation === "today");
+	const today = week.days.findIndex(
+		(day) => day.shown && day.relation === "today"
+	);
 	if (today >= 0) return today;
 	for (let i = week.days.length - 1; i >= 0; i--) {
 		if (canOpen(week.days[i])) return i;
@@ -233,12 +242,19 @@ export function cellAt(
 export function previewLines(
 	cell: Pick<
 		GridCell,
-		"date" | "relation" | "preview" | "completed" | "possible" | "ratio"
+		| "date"
+		| "relation"
+		| "preview"
+		| "completed"
+		| "possible"
+		| "ratio"
+		| "paused"
 	>,
 	{ filtered }: { filtered: boolean }
 ): { title: string; detail: string } {
 	const title = `${formatCompactDate(cell.date)}${cell.relation === "today" ? " (hoje)" : ""}`;
 	if (cell.preview) return { title, detail: "Dia futuro" };
+	if (cell.paused) return { title, detail: "Rotina pausada" };
 	if (filtered) {
 		// One habit (the history filter): it was due that day or not.
 		if (cell.possible === 0) return { title, detail: "Sem previsão" };
@@ -262,4 +278,20 @@ export function bubbleLeft(
 ): number {
 	const max = Math.max(0, containerWidth - width);
 	return Math.min(max, Math.max(0, centerX - width / 2));
+}
+
+// When the device rotates or the selected day changes, scroll only as far
+// as needed to bring its whole column inside the measured viewport.
+export function revealWeek(
+	week: number | null,
+	offset: number,
+	width: number,
+	count: number
+) {
+	const limit = Math.max(0, count * CELL_PITCH - width);
+	const bounded = Math.max(0, Math.min(offset, limit));
+	if (week === null) return bounded;
+	const x = week * CELL_PITCH;
+	if (x < bounded) return x;
+	return Math.min(limit, Math.max(bounded, x + CELL_PITCH - width));
 }

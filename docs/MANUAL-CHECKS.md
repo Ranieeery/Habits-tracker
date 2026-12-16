@@ -4,6 +4,13 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.28.0 Mapa de atividade
+
+- [ ] Em Hoje → Exibir histórico, alternar entre Ano, Trimestre e Mês nos dois temas. Conferir o total do intervalo com e sem filtro. Atravessar dezembro e janeiro e voltar para hoje. Conferir a prévia de sete dias.
+- [ ] Comparar dias com 0 de 0, 0 de 5, 4 de 5 e 5 de 5. Os dois últimos mantêm a sequência, só o último vira círculo. Conferir o formato também na faixa semanal, na legenda e com o anel de hoje. Verificar o brilho em ambiente escuro e o contraste em modo claro.
+- [ ] Filtrar uma rotina pausada e conferir a diagonal, o retorno e uma conclusão preservada. Ampliar o filtro e confirmar que a diagonal some.
+- [ ] Girar o aparelho com uma data selecionada, consultar dias por toque longo e arraste, navegar por semana com TalkBack e voltar para hoje. Na web, conferir setas, Home, End, Enter, foco após redimensionar e movimento reduzido.
+
 ## 2.27.0 Criação e edição
 
 - [ ] Na web com 320 e 390 px e no Android com fonte ampliada, abrir o formulário por Hoje e Hábitos. Digitar um nome longo, abrir o teclado e conferir se o campo em foco, a prévia e a ação de salvar podem ser alcançados sem sobreposição.

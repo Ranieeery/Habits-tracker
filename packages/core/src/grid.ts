@@ -1,3 +1,5 @@
+import type { HeatmapInterval } from "./heatmap.ts";
+import { previousVersion } from "./schedule-history.ts";
 import type { Habit, SummaryDay } from "@habits/contracts";
 import {
 	addDays,
@@ -18,13 +20,9 @@ export type DayRelation = "past" | "today" | "future";
 
 export interface GridCell {
 	date: CalendarDate;
-	/** False for the padding days of the first and last weeks. */
+	/** Calendar year membership. Use shown to test period boundaries. */
 	in_year: boolean;
-	/**
-	 * Whether the cell is drawn: every day of the year (future ones beyond
-	 * the preview stay inert placeholders), plus the preview days that fall
-	 * in the next year. Without a preview, equal to `in_year`.
-	 */
+	/** In the selected interval, or a preview day spilling into the next one. */
 	shown: boolean;
 	/**
 	 * A future day inside the preview window (`isPreviewDate`, 2.14.0): drawn
@@ -36,6 +34,8 @@ export interface GridCell {
 	possible: number;
 	ratio: number;
 	level: HeatmapLevel;
+	/** Only confirmed for a single, unmerged routine. */
+	paused?: boolean;
 }
 
 export interface GridWeek {
@@ -57,38 +57,31 @@ export interface BuildYearGridInput {
 	/** The user's local date, from `todayIn(timeZone, nowMs)`. */
 	today: CalendarDate;
 	summary?: readonly SummaryDay[];
-	/**
-	 * Future days to add after today (2.14.0, `PREVIEW_DAYS` in the apps;
-	 * default 0: no preview). Only for the year that holds `today`: those days
-	 * are marked `preview`. The grid still covers the whole year; only when
-	 * the preview goes past December 31 does it grow into the next year, up to
-	 * the week of `today + previewDays`, where later days are not shown.
-	 */
+	/** Add read-only days only to the interval containing today. */
 	previewDays?: number;
+	interval?: HeatmapInterval;
+	filteredHabit?: Habit;
 }
 
-/**
- * Full-year heatmap grid in weeks starting on Sunday, from the week containing
- * January 1 to the week containing December 31 (or, when the preview crosses
- * New Year, the week containing its last day). Rendering (rows or columns,
- * scrolling) is up to each client. The counts come only from `summary`:
- * preview days are always 0 of 0.
- */
+/** Sunday-first weeks covering the selected interval (a full year by default). */
 export function buildYearGrid({
 	year,
 	today,
 	summary = [],
 	previewDays = 0,
+	interval,
+	filteredHabit,
 }: BuildYearGridInput): YearGrid {
 	const byDate = new Map(summary.map((day) => [day.date, day]));
 	const yearPrefix = `${String(year).padStart(4, "0")}-`;
+	const from = interval?.start ?? firstDayOfYear(year);
+	const to = interval?.end ?? lastDayOfYear(year);
 	const previewTo =
-		previewDays > 0 && today.startsWith(yearPrefix)
+		previewDays > 0 && today >= from && today <= to
 			? addDays(today, previewDays)
 			: null;
-	const first = startOfWeek(firstDayOfYear(year));
-	const yearEnd = lastDayOfYear(year);
-	const last = previewTo !== null && previewTo > yearEnd ? previewTo : yearEnd;
+	const first = startOfWeek(from);
+	const last = previewTo !== null && previewTo > to ? previewTo : to;
 	const weekCount = Math.floor(diffInDays(first, last) / 7) + 1;
 
 	let todayWeekIndex: number | null = null;
@@ -96,7 +89,8 @@ export function buildYearGrid({
 		const start = addDays(first, weekIndex * 7);
 		const days = Array.from({ length: 7 }, (_, dayIndex): GridCell => {
 			const date = addDays(start, dayIndex);
-			const day = byDate.get(date);
+			const inPeriod = date >= from && date <= to;
+			const day = inPeriod && date <= today ? byDate.get(date) : undefined;
 			const completed = day?.completed ?? 0;
 			const possible = day?.possible ?? 0;
 			const ratio = completionRatio(completed, possible);
@@ -106,7 +100,14 @@ export function buildYearGrid({
 			return {
 				date,
 				in_year: inYear,
-				shown: inYear || preview,
+				shown: inPeriod || preview,
+				...(inPeriod &&
+				date <= today &&
+				possible === 0 &&
+				filteredHabit &&
+				isHeatmapPaused(filteredHabit, date)
+					? { paused: true }
+					: {}),
 				preview,
 				relation: date < today ? "past" : date === today ? "today" : "future",
 				completed,
@@ -119,6 +120,17 @@ export function buildYearGrid({
 	});
 
 	return { year, weeks, today_week_index: todayWeekIndex };
+}
+
+export function isHeatmapPaused(habit: Habit, date: CalendarDate): boolean {
+	if (habit.deleted_at !== null || date < habit.start_date) return false;
+	const snapshot = previousVersion(habit, date) ?? habit;
+	const life = snapshot.lifecycle;
+	return (
+		!!life &&
+		(!life.end_date || date <= life.end_date) &&
+		life.pauses.some((p) => p.start_date <= date && date < p.resume_date)
+	);
 }
 
 export interface MonthLabel {

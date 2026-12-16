@@ -5,6 +5,7 @@ export interface LensBox {
 	x: number;
 	y: number;
 	size: number;
+	round: boolean;
 }
 
 /** How far the ring sits outside the cell. */
@@ -38,7 +39,8 @@ export function HeatmapLens({
 				transform: `translate(${box.x - GAP}px, ${box.y - GAP}px)`,
 			}}
 			className={cn(
-				"pointer-events-none absolute top-0 left-0 z-[5] rounded-lg ring-2 ring-night-accent-text",
+				"pointer-events-none absolute top-0 left-0 z-[5] ring-2 ring-night-accent-text",
+				box.round ? "rounded-full" : "rounded-lg",
 				visible ? "opacity-100" : "opacity-0",
 				!jump &&
 					"motion-safe:transition-[transform,opacity] motion-safe:duration-120 motion-safe:ease-out"

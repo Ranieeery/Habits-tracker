@@ -93,3 +93,7 @@ Use the account-scoped `/v1/history-archive` resource for History placement. Kee
 ## Habit forms
 
 Follow [creation and editing](../../DESIGN.md#criação-e-edição). Keep the first-habit shortcut, task reuse and schedule change confirmation. Test field errors in collapsed sections and check the save action with the keyboard open.
+
+## Heatmap periods
+
+Use the shared grid, interval and summary helpers in core. Keep the [heatmap legend](../../DESIGN.md#mapa-de-atividade) consistent with the week strip and preserve the seven-day preview across period boundaries.

@@ -1,5 +1,5 @@
 import type { CalendarDate } from "@habits/contracts";
-import { parseCalendarDate } from "@habits/core";
+import { firstDayOfYear, type HeatmapPeriod } from "@habits/core";
 import {
 	createContext,
 	type ReactNode,
@@ -16,11 +16,12 @@ export interface TodayStateValue {
 	/** Whether the annual heatmap is expanded in Hoje. */
 	historyExpanded: boolean;
 	setHistoryExpanded: (expanded: boolean) => void;
-	/** Displayed heatmap year (`null` follows `today`'s year). */
-	year: number | null;
-	setYear: (year: number | null) => void;
-	/** Horizontal scroll offset of the expanded heatmap grid, preserved across collapse/tab switches. */
-	scrollOffset: number;
+	/** A null anchor follows today, even across period boundaries. */
+	period: HeatmapPeriod;
+	anchor: CalendarDate | null;
+	moveMap: (period: HeatmapPeriod, anchor: CalendarDate | null) => void;
+	mapRevision: number;
+	scrollOffset: number | null;
 	setScrollOffset: (offset: number) => void;
 	/** Selected habit IDs in the heatmap filter (empty = all habits). */
 	filterIds: string[];
@@ -43,8 +44,19 @@ const TodayStateContext = createContext<TodayStateValue | null>(null);
 export function TodayStateProvider({ children }: { children: ReactNode }) {
 	const [selectedDate, setSelectedDate] = useState<CalendarDate | null>(null);
 	const [historyExpanded, setHistoryExpanded] = useState(false);
-	const [year, setYear] = useState<number | null>(null);
-	const [scrollOffset, setScrollOffset] = useState(0);
+	const [period, setPeriod] = useState<HeatmapPeriod>("year");
+	const [anchor, setAnchor] = useState<CalendarDate | null>(null);
+	const [mapRevision, setMapRevision] = useState(0);
+	const [scrollOffset, setScrollOffset] = useState<number | null>(null);
+	const moveMap = useCallback(
+		(period: HeatmapPeriod, anchor: CalendarDate | null) => {
+			setPeriod(period);
+			setAnchor(anchor);
+			setScrollOffset(null);
+			setMapRevision((value) => value + 1);
+		},
+		[]
+	);
 	const [filterIds, setFilterIds] = useState<string[]>([]);
 	const [highlightedNewHabitId, setHighlightedNewHabitId] = useState<
 		string | null
@@ -57,25 +69,24 @@ export function TodayStateProvider({ children }: { children: ReactNode }) {
 	const openHabitInHistory = useCallback(
 		(habitId: string, nextYear?: number) => {
 			setFilterIds([habitId]);
-			if (nextYear !== undefined) setYear(nextYear);
+			moveMap("year", nextYear === undefined ? null : firstDayOfYear(nextYear));
 			setHistoryExpanded(true);
 		},
-		[]
+		[moveMap]
 	);
 
-	const returnToToday = useCallback((today: CalendarDate) => {
+	const returnToToday = useCallback(() => {
 		setSelectedDate(null);
-		setYear(parseCalendarDate(today).year);
-	}, []);
+		moveMap(period, null);
+	}, [period, moveMap]);
 
 	const resetAll = useCallback(() => {
 		setSelectedDate(null);
 		setHistoryExpanded(false);
-		setYear(null);
-		setScrollOffset(0);
+		moveMap("year", null);
 		setFilterIds([]);
 		setHighlightedNewHabitId(null);
-	}, []);
+	}, [moveMap]);
 
 	const value = useMemo<TodayStateValue>(
 		() => ({
@@ -83,8 +94,10 @@ export function TodayStateProvider({ children }: { children: ReactNode }) {
 			setSelectedDate,
 			historyExpanded,
 			setHistoryExpanded,
-			year,
-			setYear,
+			period,
+			anchor,
+			moveMap,
+			mapRevision,
 			scrollOffset,
 			setScrollOffset,
 			filterIds,
@@ -99,7 +112,10 @@ export function TodayStateProvider({ children }: { children: ReactNode }) {
 		[
 			selectedDate,
 			historyExpanded,
-			year,
+			period,
+			anchor,
+			moveMap,
+			mapRevision,
 			scrollOffset,
 			filterIds,
 			highlightedNewHabitId,

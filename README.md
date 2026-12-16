@@ -17,7 +17,7 @@ Rastreador de hábitos pessoal com heatmap no estilo das contribuições do GitH
 - **Ativos e Histórico** em Hábitos. No Histórico, use Geral e Arquivados para organizar itens. A busca por nome encontra registros nas duas abas, com filtros por tipo e situação.
 - **Ciclo de vida** com término por data ou duração, prorrogação, pausa, modo férias e retomada de rotinas. Tarefas podem ser canceladas, reabertas ou refeitas com histórico vinculado.
 
-- **Heatmap do ano** com navegação entre anos, sequência atual, melhor sequência, semana e mês, e a **prévia dos próximos 7 dias** (somente leitura).
+- **Heatmap por ano, trimestre ou mês** com resumo do período filtrado, atalho para hoje e [legenda dos dias](DESIGN.md#mapa-de-atividade). A prévia dos próximos 7 dias é somente leitura.
 - **Repetições flexíveis:** dias da semana, a cada N dias, dias do mês, data única, todo ano e **tarefas com prazo** ("Até uma data").
 - **Hoje** com ordem personalizada, opção de desfazer e grupos Com prazo e Próximos. No desktop, selecione um dia da semana abaixo do mapa e consulte a agenda dos próximos 14 dias. Em telas estreitas, a faixa dos últimos sete dias permite consultar o histórico sem abrir o mapa anual.
 - **Editar dias passados** até 30 dias atrás, depois de uma confirmação.

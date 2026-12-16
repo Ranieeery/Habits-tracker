@@ -147,6 +147,10 @@ A leitura usa `StoredSchedule`, que guarda um tipo desconhecido como `Unsupporte
 - **Contado em D** (`isHabitCountedOn`): possível em D **ou concluído em D**. Assim uma conclusão nunca some do mapa e a proporção nunca passa de 100%. Hábitos apagados nunca contam.
 - A proporção do dia (concluídos / contados) define o nível do heatmap (6 níveis, `heatmapLevel`). Um dia "forte" é o nível 5 (≥ 80%). As sequências e o resumo (`overviewStats`) usam dias fortes.
 
+Na 2.28.0, `heatmapPeriod` delimita ano, trimestre civil ou mês no calendário da conta. `heatmapSummary` soma as conclusões e as ocorrências contadas do filtro até hoje. O percentual é a razão entre os totais. Sem ocorrências, o resumo informa “Sem atividades previstas”. A grade mantém semanas completas de domingo a sábado, com espaços inativos nas bordas. A prévia pode atravessar o fim do intervalo e fica fora da conta.
+
+A diagonal exige uma rotina filtrada, sem união, e uma pausa explícita na versão de recorrência vigente naquele dia. O primeiro dia conta como pausa e a data de retorno já fica fora. Uma conclusão registrada tem precedência sobre a pausa. A posição no Histórico não afeta a grade.
+
 ### Janela de escrita e dias passados
 
 - `BACKFILL_DAYS` = 30. O servidor aceita datas em `[hoje - 30, hoje + 1]` (o +1 é folga de relógio); fora disso, 422 `date_out_of_range` com `details: { from, to }`.

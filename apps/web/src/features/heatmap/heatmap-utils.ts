@@ -1,3 +1,4 @@
+import { heatmapState } from "@habits/core";
 import type { GridCell, HeatmapLevel } from "@habits/core";
 import {
 	formatDayMonth,
@@ -6,18 +7,18 @@ import {
 	formatPercent,
 } from "@/lib/format.ts";
 
-// Literal class names so Tailwind generates them (no string building). Level
-// 0 is outlined so empty days still read as cells; the two brightest levels
-// glow softly (static shadow, never animated).
-const GLOW =
-	"shadow-[0_0_14px_-3px_color-mix(in_oklab,var(--color-night-glow)_70%,transparent)]";
+// Only the highest level has a soft, static glow.
+export const ZERO_MARK = "inset-ring inset-ring-night-subtle";
+export const PAUSE_MARK =
+	"relative after:absolute after:inset-x-[20%] after:top-1/2 after:h-0.5 after:-translate-y-1/2 after:-rotate-45 after:rounded-full after:bg-night-muted";
+export const PERFECT_MARK = "rounded-full";
 export const LEVEL_CLASSES: Record<HeatmapLevel, string> = {
-	0: "bg-night-heat-0 inset-ring inset-ring-night-border-strong",
+	0: "bg-night-heat-0",
 	1: "bg-night-heat-1",
 	2: "bg-night-heat-2",
 	3: "bg-night-heat-3",
-	4: `bg-night-heat-4 ${GLOW}`,
-	5: `bg-night-heat-5 ${GLOW}`,
+	4: "bg-night-heat-4",
+	5: "bg-night-heat-5 shadow-[0_0_9px_-4px_color-mix(in_oklab,var(--color-night-glow)_35%,transparent)]",
 };
 
 /**
@@ -29,7 +30,7 @@ export const PREVIEW_CLASSES =
 	"border border-dashed border-night-subtle bg-transparent";
 
 /** 44px touch targets on phones, 28px squares from `md` up. */
-export const CELL_SIZE = "size-touch md:size-7";
+export const CELL_SIZE = "size-touch md:size-[var(--heat-cell,1.75rem)]";
 
 /** Width of the sticky weekday column (kept out of the scroll padding). */
 export const WEEKDAY_COLUMN = "w-8";
@@ -44,6 +45,7 @@ export function cellLabel(cell: GridCell): string {
 	}
 	const date = formatFullDate(cell.date);
 	const today = cell.relation === "today" ? " (hoje)" : "";
+	if (heatmapState(cell) === "paused") return `${date}${today}: rotina pausada`;
 	if (cell.possible === 0) return `${date}${today}: nenhum hábito previsto`;
 	return `${date}${today}: ${cell.completed} de ${cell.possible} hábitos concluídos (${formatPercent(cell.ratio)})`;
 }
@@ -55,6 +57,8 @@ export function cellLabel(cell: GridCell): string {
 export function tooltipText(cell: GridCell): { title: string; detail: string } {
 	const title = `${formatLongDate(cell.date)}${cell.relation === "today" ? " (hoje)" : ""}`;
 	if (cell.preview) return { title, detail: "Dia futuro" };
+	if (heatmapState(cell) === "paused")
+		return { title, detail: "Rotina pausada" };
 	if (cell.possible === 0) return { title, detail: "Nenhum hábito previsto" };
 	return {
 		title,

@@ -275,3 +275,33 @@ describe("nextCellIndex", () => {
 		expect(scrollLeftFor({ offsetLeft: 50, offsetWidth: 32 }, 400)).toBe(0);
 	});
 });
+
+it("keeps the selected day visible when the grid narrows", async () => {
+	let resize = () => {};
+	class Observer {
+		constructor(callback: () => void) {
+			resize = callback;
+		}
+		observe() {}
+		disconnect() {}
+	}
+	vi.stubGlobal("ResizeObserver", Observer);
+	try {
+		await renderInRouter(<HeatmapGrid grid={grid} selectedDate="2026-10-05" />);
+		const container = screen.getByRole("grid").parentElement!;
+		const cell = cellLink("2026-10-05");
+		Object.defineProperty(container, "clientWidth", { value: 280 });
+		vi.spyOn(container, "getBoundingClientRect").mockReturnValue(
+			new DOMRect(0, 0, 280, 420)
+		);
+		vi.spyOn(cell, "getBoundingClientRect").mockReturnValue(
+			new DOMRect(300, 0, 44, 44)
+		);
+		container.scrollLeft = 0;
+		resize();
+		expect(container.scrollLeft).toBeGreaterThan(0);
+		expect(cell).toHaveAttribute("tabindex", "0");
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});

@@ -79,9 +79,23 @@ Regras: só tokens (nada de hex nem classes de cor do Tailwind); alpha só por m
 
 **Sobre o aplicativo.** Em Ajustes, após Conta, alinhar a versão em execução e, no Android, o build nativo em linhas distintas. Usar rótulos explícitos para datas e estados da atualização. Anunciar mudanças de estado, evitar verificações simultâneas e oferecer a ação de reiniciar ou recarregar somente quando a atualização estiver pronta.
 
-**Célula do heatmap**: quadrado `night-heat-N`; nível 0 com contorno interno `night-border-strong`; níveis 4-5 com brilho estático (`night-glow`). Hoje: anel `night-foreground` com afastamento. A **lente** acompanha o ponteiro sem alterar a intensidade da célula. O foco por teclado tem contorno próprio. Ativo: abre o dia. Todo dia tem rótulo acessível com data e "N de M".
+### Mapa de atividade
 
-**Prévia dos próximos dias** (2.14.0): no ano corrente, os 7 dias depois de hoje (`PREVIEW_DAYS`) são quadrados com **contorno tracejado** `night-subtle` (≥ 3:1 sobre o fundo e os painéis), sem preenchimento e sem nível. **Nenhum indicador de conteúdo** na grade (nada de ponto, contagem ou cor por tipo): o que está programado só aparece ao abrir o dia. A grade continua até 31/12: os dias depois da prévia seguem como marcadores inertes (nível 0 a 40%, sem abrir). Só quando os 7 dias passam de 31/12 a grade entra no ano seguinte, com o rótulo "jan", até o 7º dia; depois dele não se desenha nada. Rótulo "20 de outubro, dia futuro, toque para ver o que está programado"; tooltip (web) ou balão (celular) só com a data e "Dia futuro". Mesma varredura de entrada das outras células. A legenda termina com um quadrado tracejado e "Futuro".
+**Ano, Trimestre e Mês** mostram o intervalo escolhido, a navegação anterior e seguinte e um atalho para hoje. O resumo acompanha o filtro e o intervalo. Os indicadores de sequência, semana e mês mantêm suas referências. Ao redimensionar, conservar a data em consulta visível. Preservar os alvos da grade e a navegação por teclado na web e por semana no TalkBack.
+
+| Situação                                 | Marca na grade e na faixa semanal                          |
+| ---------------------------------------- | ---------------------------------------------------------- |
+| Sem previsão                             | Fundo discreto sem contorno de pendência                   |
+| Zero conclusões com atividades previstas | Contorno contínuo                                          |
+| Parcial                                  | Escala roxa do tema com brilho reduzido nos níveis altos   |
+| 100%                                     | Círculo no nível máximo, com anel circular quando for hoje |
+| Pausa confirmada                         | Diagonal ao filtrar uma única rotina                       |
+| Hoje                                     | Anel externo que preserva a marca interna                  |
+| Prévia                                   | Contorno tracejado na grade                                |
+
+A lente acompanha o ponteiro sem alterar a intensidade da célula. Usar foco próprio por teclado e rótulos com data e resultado. A [regra de contagem](docs/ARCHITECTURE.md#possível-contado-e-o-heatmap) é comum aos dois clientes.
+
+**Prévia dos próximos dias** (2.14.0): no período corrente, os 7 dias depois de hoje (`PREVIEW_DAYS`) são quadrados com **contorno tracejado** `night-subtle` (≥ 3:1 sobre o fundo e os painéis), sem preenchimento e sem nível. **Nenhum indicador de conteúdo** na grade (nada de ponto, contagem ou cor por tipo): o que está programado só aparece ao abrir o dia. A grade continua até 31/12: os dias depois da prévia seguem como marcadores inertes (nível 0 a 40%, sem abrir). Só quando os 7 dias passam de 31/12 a grade entra no ano seguinte, com o rótulo "jan", até o 7º dia; depois dele não se desenha nada. Rótulo "20 de outubro, dia futuro, toque para ver o que está programado"; tooltip (web) ou balão (celular) só com a data e "Dia futuro". Mesma varredura de entrada das outras células. A legenda termina com um quadrado tracejado e "Futuro".
 
 **Dia futuro**: o cabeçalho de sempre, o aviso com ícone de olho "Dia futuro, somente leitura" e os hábitos programados numa lista **sem checkbox** (um círculo tracejado `night-subtle` no lugar), com a primeira linha da descrição e o ícone de nota; tarefa com prazo naquele dia leva o selo "Vence neste dia" (ícone e texto, estilo do selo de prazo). Sem nada: "Nada programado para este dia". Sem barra de progresso, "Novo hábito", edição ou "Desfazer". Uma data além de hoje+7 nunca abre: "Este dia ainda está longe" com o caminho de volta.
 

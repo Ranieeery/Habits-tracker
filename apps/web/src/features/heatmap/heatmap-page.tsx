@@ -3,7 +3,10 @@ import {
 	addDays,
 	firstDayOfYear,
 	buildYearGrid,
-	clampYear,
+	filteredHeatmapRoutine,
+	heatmapPeriod,
+	heatmapSummary,
+	type HeatmapPeriod,
 	heatmapYearRange,
 	overviewNeedsPreviousYear,
 	overviewStats,
@@ -12,6 +15,7 @@ import {
 } from "@habits/core";
 import { useQuery } from "@tanstack/react-query";
 import {
+	CalendarDaysIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
 	ChevronDownIcon,
@@ -61,17 +65,21 @@ export function HeatmapPage() {
 	const { api } = useServices();
 	const today = useToday();
 	const compact = useSyncExternalStore(subscribeLayout, compactLayout);
-	const [expanded, setExpanded] = useState(false);
+	const [expanded, setExpanded] = useState(!compact);
 	const showYear = !compact || expanded;
 	const YearTitle = compact ? "h2" : "h1";
 	const habits = useQuery(habitsQuery(api));
 	const organization = useQuery(organizationQuery(api));
-	const starts = (organization.data?.merges ?? [])
-		.filter((m) => habits.data?.some((h) => h.id === m.primaryId))
-		.map((m) => ({ start_date: m.startDate, deleted_at: null }));
-	const range = heatmapYearRange([...(habits.data ?? []), ...starts], today);
-	// null: the current year, which follows "today" across New Year.
-	const [chosen, setChosen] = useState<number | null>(null);
+	const range = useMemo(() => {
+		const starts = (organization.data?.merges ?? [])
+			.filter((m) => habits.data?.some((h) => h.id === m.primaryId))
+			.map((m) => ({ start_date: m.startDate, deleted_at: null }));
+		return heatmapYearRange([...(habits.data ?? []), ...starts], today);
+	}, [habits.data, organization.data, today]);
+	// An unset anchor follows today across period boundaries.
+	const [chosen, setChosen] = useState<CalendarDate | null>(null);
+	const [period, setPeriod] = useState<HeatmapPeriod>("year");
+	const [recenter, setRecenter] = useState(0);
 	const [selected, setSelected] = useState<CalendarDate | null>(null);
 	const [selectedIds, setIds] = useState<string[]>([]);
 	const [firstHabit, setFirstHabit] = useState<string>();
@@ -87,10 +95,14 @@ export function HeatmapPage() {
 	const scope = ids.join(",");
 	const earliest = firstDayOfYear(range.first);
 	const latest = addDays(today, PREVIEW_DAYS);
-	const year = chosen === null ? range.last : clampYear(chosen, range);
-	const goTo = (next: number) => setChosen(next >= range.last ? null : next);
+	const interval = useMemo(
+		() => heatmapPeriod(period, chosen ?? today, today, range),
+		[period, chosen, today, range]
+	);
+	const { year } = interval;
+	const unit = { year: "Ano", quarter: "Trimestre", month: "Mês" }[period];
 	const selectDate = (next: CalendarDate) => {
-		goTo(Number(next.slice(0, 4)));
+		setChosen(next >= today ? null : next);
 		setFirstHabit(undefined);
 		setSelected(next === today ? null : next);
 	};
@@ -118,6 +130,9 @@ export function HeatmapPage() {
 			(compact && addDays(today, -6) < firstDayOfYear(range.last)),
 	});
 
+	const filteredHabit = summary.isPlaceholderData
+		? undefined
+		: filteredHeatmapRoutine(ids, habits.data, organization.data);
 	const grid = useMemo(
 		// The current year also shows the next PREVIEW_DAYS (2.14.0): read-only
 		// cells without counts; core ignores it for other years.
@@ -126,10 +141,13 @@ export function HeatmapPage() {
 				year,
 				today,
 				summary: summary.data,
+				interval,
+				filteredHabit,
 				previewDays: PREVIEW_DAYS,
 			}),
-		[year, today, summary.data]
+		[year, today, summary.data, interval, filteredHabit]
 	);
+	const totals = useMemo(() => heatmapSummary(grid), [grid]);
 	const stats = useMemo(() => {
 		if (!current.data || !summary.data) return null;
 		if (needsPrevious && previous.isPending) return null;
@@ -148,6 +166,11 @@ export function HeatmapPage() {
 		year,
 	]);
 
+	const showToday = () => {
+		setChosen(null);
+		setSelected(null);
+		setRecenter((x) => x + 1);
+	};
 	const backToToday = date !== today && (
 		<Button
 			type="button"
@@ -155,8 +178,7 @@ export function HeatmapPage() {
 			className="self-start border-0 px-0 shadow-none focus-visible:underline"
 			onClick={() => {
 				returnFocus.current = true;
-				setChosen(null);
-				setSelected(null);
+				showToday();
 			}}
 		>
 			Voltar para hoje
@@ -180,6 +202,11 @@ export function HeatmapPage() {
 					{!noHabits && (
 						<>
 							<WeekStrip
+								filteredHabit={
+									current.isPlaceholderData || previous.isPlaceholderData
+										? undefined
+										: filteredHabit
+								}
 								today={today}
 								selected={date}
 								earliest={earliest}
@@ -216,25 +243,29 @@ export function HeatmapPage() {
 									<Button
 										variant="ghost"
 										size="icon"
-										aria-label="Ano anterior"
-										disabled={year <= range.first}
-										onClick={() => goTo(year - 1)}
+										aria-label={unit + " anterior"}
+										disabled={!interval.previous}
+										onClick={() => setChosen(interval.previous)}
 									>
 										<ChevronLeftIcon aria-hidden="true" />
 									</Button>
 									<YearTitle
 										id={compact ? undefined : "heatmap-title"}
 										aria-live="polite"
-										className="font-display text-5xl lg:text-4xl font-bold tracking-tight tabular-nums"
+										className={
+											period === "year"
+												? "font-display text-4xl font-bold tracking-tight tabular-nums"
+												: "font-display text-xl font-bold tracking-tight tabular-nums sm:text-2xl"
+										}
 									>
-										{year}
+										{interval.label}
 									</YearTitle>
 									<Button
 										variant="ghost"
 										size="icon"
-										aria-label="Próximo ano"
-										disabled={year >= range.last}
-										onClick={() => goTo(year + 1)}
+										aria-label={"Próximo " + unit.toLowerCase()}
+										disabled={!interval.next}
+										onClick={() => setChosen(interval.next)}
 									>
 										<ChevronRightIcon aria-hidden="true" />
 									</Button>
@@ -259,14 +290,54 @@ export function HeatmapPage() {
 								<HeatmapEmpty />
 							) : (
 								<>
+									<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+										<div
+											role="group"
+											aria-label="Período do mapa"
+											className="flex items-center gap-1"
+										>
+											{(["year", "quarter", "month"] as const).map((value) => (
+												<Button
+													key={value}
+													variant="ghost"
+													className="px-2 aria-pressed:bg-night-surface-raised aria-pressed:text-night-accent-text aria-pressed:underline underline-offset-4"
+													aria-pressed={period === value}
+													onClick={() => setPeriod(value)}
+												>
+													{
+														{ year: "Ano", quarter: "Trimestre", month: "Mês" }[
+															value
+														]
+													}
+												</Button>
+											))}
+											<Button
+												variant="ghost"
+												size="icon"
+												aria-label="Mostrar hoje no mapa"
+												title="Mostrar hoje no mapa"
+												onClick={showToday}
+											>
+												<CalendarDaysIcon aria-hidden="true" />
+											</Button>
+										</div>
+										<p
+											aria-live="polite"
+											className="text-sm text-night-muted tabular-nums"
+										>
+											<span className="sr-only">
+												Resumo de {interval.label}:{" "}
+											</span>
+											{summary.isPlaceholderData ? "Atualizando…" : totals.text}
+										</p>
+									</div>
 									<HeatmapGrid
-										key={year}
+										key={period + interval.start}
+										label={interval.label}
+										recenter={recenter}
 										grid={grid}
 										selectedDate={date}
-										onSelect={(nextDate) => {
-											if (nextDate !== today) setFirstHabit(undefined);
-											setSelected(nextDate === today ? null : nextDate);
-										}}
+										onSelect={selectDate}
 									/>
 									<div className="flex flex-wrap items-center justify-between gap-3">
 										<p className="text-sm text-night-muted">

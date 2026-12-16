@@ -1,10 +1,13 @@
 import type { CalendarDate } from "@habits/contracts";
-import type { GridCell } from "@habits/core";
+import { type GridCell, heatmapState } from "@habits/core";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 import { cn } from "@/lib/utils.ts";
 import {
 	CELL_SIZE,
+	PAUSE_MARK,
+	ZERO_MARK,
+	PERFECT_MARK,
 	cellLabel,
 	LEVEL_CLASSES,
 	PREVIEW_CLASSES,
@@ -70,6 +73,7 @@ export function HeatmapCell({
 		);
 	}
 
+	const state = heatmapState(cell);
 	const isToday = cell.relation === "today";
 	return (
 		<div
@@ -84,6 +88,7 @@ export function HeatmapCell({
 				aria-label={cellLabel(cell)}
 				tabIndex={tabbable ? 0 : -1}
 				data-date={cell.date}
+				data-state={state}
 				data-level={cell.preview ? undefined : cell.level}
 				data-relation={cell.relation}
 				data-preview={cell.preview ? "" : undefined}
@@ -106,6 +111,9 @@ export function HeatmapCell({
 				className={cn(
 					SHAPE,
 					cell.preview ? PREVIEW_CLASSES : LEVEL_CLASSES[cell.level],
+					state === "paused" && PAUSE_MARK,
+					state === "zero" && ZERO_MARK,
+					state === "perfect" && [PERFECT_MARK, "md:rounded-full"],
 					// Keep the intensity unchanged beneath the lens in either palette.
 					"relative",
 					isToday && "outline-2 outline-offset-2 outline-night-foreground",

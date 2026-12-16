@@ -527,3 +527,30 @@ it("steps from today to yesterday and forward to the read-only preview", async (
 	for (let n = 1; n < 7; n++) await user.click(next);
 	expect(next).toBeDisabled();
 });
+
+it("limits the summary and grid to the chosen period and returns to today", async () => {
+	const { user } = renderApp("/", {
+		routes: routes({ 2026: [day("2026-09-30", 1, 1), day(TODAY, 4, 5)] }),
+	});
+	await overview();
+	const button = (name: string) => screen.getByRole("button", { name });
+	await user.click(button("Mês"));
+	expect(
+		screen.getByRole("grid", { name: "Histórico de Outubro 2026" })
+	).toBeVisible();
+	expect(screen.getByText("4 de 5 · 80%")).toBeVisible();
+	expect(document.querySelector('[data-date="2026-09-30"]')).toBeNull();
+	await user.click(button("Mês anterior"));
+	expect(screen.getByText("1 de 1 · 100%")).toBeVisible();
+	await user.click(button("Trimestre"));
+	expect(
+		screen.getByRole("grid", { name: "Histórico de 3º tri. 2026" })
+	).toBeVisible();
+	await user.click(button("Mostrar hoje no mapa"));
+	expect(button("Próximo trimestre")).toBeDisabled();
+	expect(
+		document.querySelector('[aria-current="date"][data-date]')
+	).toHaveAttribute("tabindex", "0");
+	await user.click(button("Ano"));
+	expect(screen.getByText("5 de 6 · 83%")).toBeVisible();
+});
