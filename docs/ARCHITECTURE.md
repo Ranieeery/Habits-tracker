@@ -101,6 +101,14 @@ O `GET /v1/habits` mantém `deadline_completions` e acrescenta `once_completions
 
 Cada cartão representa um item ou uma união explícita. Com a principal ativa, as ocorrências anteriores permanecem consultáveis em um grupo no Histórico. Quando a principal vai para o Histórico, o grupo inclui todas. As origens são somente leitura. A busca ignora maiúsculas e acentos. Nome, tipo e situação precisam corresponder à mesma ocorrência. Nomes iguais nunca criam vínculos.
 
+#### Geral e Arquivados
+
+Na 2.26.0, `isHistoryArchived` usa a preferência do cartão, identificada por `primaryId`. Sem escolha explícita, a situação Arquivada coloca o cartão em Arquivados. Itens cancelados começam no Geral, mesmo quando têm `archived_at`. Um valor explícito `false` devolve inclusive um arquivo antigo ao Geral. O cartão inteiro muda de aba, preservando as ocorrências vinculadas e a situação de cada uma.
+
+A divisão só organiza a consulta. Mover um cartão preserva programação, conclusões, estatísticas, reaproveitamento e a lista de Ativos. Uma busca por nome consulta as duas abas. Ao limpar o nome, volta a valer a aba selecionada. Os filtros por tipo e situação continuam aplicados.
+
+O recurso autenticado `/v1/history-archive` tem uma versão por conta, independente da classificação e do protocolo de sincronização. O GET retorna `{ version, placements }`. O PUT recebe `{ version, habitId, archived }`, verifica a propriedade do item e grava uma posição por vez. Uma versão antiga retorna 409 e requer nova leitura. A ausência de registro equivale à versão zero, sem escolhas explícitas. No Android, mover requer conexão e a leitura offline usa a última divisão salva no aparelho.
+
 ### Ciclo de vida
 
 `habits.lifecycle` é JSON opcional (D1 0012, SQLite 6). Um valor ausente mantém a agenda sem término. O contrato valida datas locais e pausas ordenadas, sem sobreposição. O núcleo verifica a compatibilidade com o início e o tipo de agenda.

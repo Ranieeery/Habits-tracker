@@ -85,3 +85,7 @@ SQLite v8 persists exceptions. Replay exception.set in order, preserving the out
 ## Overdue actions
 
 Preserve manual order in Today when toggling completions. Use dayItems for the planned goal and recovered count. Keep historical map totals inclusive of recovered completions. See [overdue rules](../../docs/ARCHITECTURE.md#atrasados).
+
+## History placement
+
+Use the account-scoped `/v1/history-archive` resource for History placement. Keep this separate from habit lifecycle and classification. See [history rules](../../docs/ARCHITECTURE.md#geral-e-arquivados).

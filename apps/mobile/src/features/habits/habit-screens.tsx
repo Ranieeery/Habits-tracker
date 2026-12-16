@@ -611,7 +611,7 @@ export function EditHabitScreen() {
 										<Button
 											variant="secondary"
 											icon="archive-arrow-up-outline"
-											label={task ? "Reabrir tarefa" : "Desarquivar"}
+											label={task ? "Reabrir tarefa" : "Reativar rotina"}
 											disabled={
 												exit.dirty || update.isPending || remove.isPending
 											}

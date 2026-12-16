@@ -1,6 +1,7 @@
 import { type ArchivedTask, type Habit } from "@habits/contracts";
 import {
 	managementLists,
+	isHistoryArchived,
 	findMergeWriteConflict,
 	type ManagementItem,
 	canRepeatTask,
@@ -46,6 +47,9 @@ import { habitClassification } from "@/lib/desktop-organization.ts";
 import { errorMessage } from "@/lib/errors.ts";
 import {
 	archivedTasksQuery,
+	historyArchiveQuery,
+	putHistoryArchive,
+	queryKeys,
 	createHabit,
 	dayQuery,
 	managementHabitsQuery,
@@ -98,6 +102,25 @@ export function HabitsPage() {
 	const toggle = useToggleCompletion(today);
 	const organization = useHabitOrganization();
 	const [historyOpen, setHistoryOpen] = useState(false);
+	const folders = useQuery({
+		...historyArchiveQuery(api),
+		enabled: historyOpen,
+	});
+	const move = useMutation({
+		mutationFn: (request: Parameters<typeof putHistoryArchive>[1]) =>
+			putHistoryArchive(api, request),
+		onSuccess: async (snapshot, request) => {
+			await queryClient.cancelQueries({ queryKey: queryKeys.historyArchive });
+			queryClient.setQueryData(queryKeys.historyArchive, snapshot);
+			toast(request.archived ? "Movido para Arquivados" : "Movido para Geral");
+		},
+		onError: async (error) => {
+			notifyError("Não foi possível mover o item")(error);
+			await queryClient.invalidateQueries({
+				queryKey: queryKeys.historyArchive,
+			});
+		},
+	});
 	const [merging, setMerging] = useState(false);
 	const [editing, setEditing] = useState<Editing>(null);
 	const [routine, setRoutine] = useState<RoutineAction | null>(null);
@@ -317,32 +340,25 @@ export function HabitsPage() {
 			</>
 		);
 	};
-	const classificationMenu = (habit: Habit) =>
-		(arrangement ||
-			scheduleKind(habit) === "task" ||
-			routineStatus(habit, today) === "ended") && (
-			<DropdownMenu>
-				<DropdownMenuTrigger asChild>
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={
-							scheduleKind(habit) === "task" ||
-							routineStatus(habit, today) === "ended"
-								? `Mais ações para ${habit.name}`
-								: `Classificar ${habit.name}`
-						}
-					>
-						<EllipsisVerticalIcon aria-hidden="true" />
-					</Button>
-				</DropdownMenuTrigger>
-				<DropdownMenuContent align="end">
-					{actionItems(habit)}
-				</DropdownMenuContent>
-			</DropdownMenu>
-		);
+	const classificationMenu = (habit: Habit, placement: ReactNode) => (
+		<DropdownMenu>
+			<DropdownMenuTrigger asChild>
+				<Button
+					variant="ghost"
+					size="icon"
+					aria-label={`Mais ações para ${habit.name}`}
+				>
+					<EllipsisVerticalIcon aria-hidden="true" />
+				</Button>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end">
+				{placement}
+				{actionItems(habit)}
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
 
-	const editAndArchive = (habit: Habit) => (
+	const editAndArchive = (habit: Habit, placement: ReactNode) => (
 		<>
 			<Button
 				variant="ghost"
@@ -357,11 +373,11 @@ export function HabitsPage() {
 				disabled={archive.isPending}
 				onClick={() => archive.mutate({ id: habit.id, archived: true })}
 			/>
-			{classificationMenu(habit)}
+			{classificationMenu(habit, placement)}
 		</>
 	);
 
-	const classifyLinked = (habit: Habit) => (
+	const classifyLinked = (habit: Habit, placement: ReactNode) => (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
 				<Button
@@ -373,6 +389,7 @@ export function HabitsPage() {
 				</Button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end">
+				{placement}
 				{classifyItems(habit)}
 			</DropdownMenuContent>
 		</DropdownMenu>
@@ -381,8 +398,25 @@ export function HabitsPage() {
 		<ul aria-label="Histórico de hábitos" className="flex flex-col gap-2">
 			{items.map((item) => {
 				const { habit } = item;
+				const archived = isHistoryArchived(item, folders.data?.placements);
+				const placement = (
+					<DropdownMenuItem
+						disabled={!folders.data || folders.isError || move.isPending}
+						onSelect={() => {
+							if (folders.data)
+								move.mutate({
+									habitId: item.primaryId,
+									version: folders.data.version,
+									archived: !archived,
+								});
+						}}
+					>
+						{archived ? "Voltar ao Geral" : "Mover para Arquivados"}
+					</DropdownMenuItem>
+				);
 				return (
 					<HabitCard
+						inArchive={archived}
 						key={habit.id}
 						habit={habit}
 						management={item}
@@ -392,9 +426,9 @@ export function HabitsPage() {
 						merged={isPrincipal(habit)}
 						actions={
 							item.primaryId !== habit.id ? (
-								classifyLinked(habit)
+								classifyLinked(habit, placement)
 							) : habit.archived_at === null ? (
-								editAndArchive(habit)
+								editAndArchive(habit, placement)
 							) : (
 								<>
 									<Button
@@ -408,14 +442,14 @@ export function HabitsPage() {
 										<ArchiveRestoreIcon aria-hidden="true" />
 										{scheduleKind(habit) === "task"
 											? "Reabrir tarefa"
-											: "Desarquivar"}
+											: "Reativar rotina"}
 									</Button>
 									<DeleteHabitButton
 										habit={habit}
 										disabled={archive.isPending || deletion.isPending}
 										onDelete={deletion.remove}
 									/>
-									{classificationMenu(habit)}
+									{classificationMenu(habit, placement)}
 								</>
 							)
 						}
@@ -545,6 +579,9 @@ export function HabitsPage() {
 						setHistoryOpen={setHistoryOpen}
 						active={active}
 						history={history}
+						placements={folders.data?.placements}
+						unavailable={folders.isError}
+						retry={() => void folders.refetch()}
 						renderActive={renderActive}
 						renderHistory={renderInactive}
 					/>

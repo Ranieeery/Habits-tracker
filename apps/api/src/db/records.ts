@@ -9,6 +9,7 @@ import {
 	Completion,
 	Habit,
 	HabitReschedule,
+	HistoryArchive,
 	PushSubscription,
 	Schedule,
 	UserSettings,
@@ -19,6 +20,7 @@ import type {
 	completions,
 	HabitRescheduleRow,
 	HabitRow,
+	historyArchive,
 	habitReschedules,
 	habits,
 	PushSubscriptionRow,
@@ -26,6 +28,22 @@ import type {
 	UserSettingsRow,
 	userSettings,
 } from "./schema.ts";
+
+export function fromHistoryArchiveRow(
+	row: Pick<typeof historyArchive.$inferSelect, "placements" | "version">
+): HistoryArchive {
+	return HistoryArchive.parse({
+		version: row.version,
+		placements: row.placements,
+	});
+}
+
+export function toHistoryArchiveRow(
+	userId: string,
+	value: HistoryArchive
+): typeof historyArchive.$inferInsert {
+	return { user_id: userId, ...HistoryArchive.parse(value) };
+}
 
 type HabitInsert = typeof habits.$inferInsert;
 type CompletionInsert = typeof completions.$inferInsert;

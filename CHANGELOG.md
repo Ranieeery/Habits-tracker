@@ -8,6 +8,10 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+### Added
+
+- Version 2.26.0 splits History into General and Archived on web and Android. Search both sections and move records without reopening them or changing past activity.
+
 ### Fixed
 
 - Version 2.25.1 fixes Undo after checking or unchecking a habit on the web. Today keeps completed items in their custom order on Android and the web.

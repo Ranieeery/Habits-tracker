@@ -56,3 +56,7 @@ D1 migration 0014 stores decisions in habits.exceptions. REST and sync must vali
 ## Overdue actions
 
 Validate overdue postponements using the account timezone and rollout on the action date. See [overdue rules](../../docs/ARCHITECTURE.md#atrasados).
+
+## History placement
+
+Use the account-scoped `/v1/history-archive` resource for History placement. Keep this separate from habit lifecycle and classification. See [history rules](../../docs/ARCHITECTURE.md#geral-e-arquivados).

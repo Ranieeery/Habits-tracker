@@ -4,6 +4,13 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.26.0 Geral e Arquivados
+
+- [ ] Em Hábitos → Histórico, conferir Geral, Arquivados e o total de cartões. Verificar arquivos antigos, tarefas canceladas e itens com nomes iguais.
+- [ ] Mover uma tarefa concluída e uma união de tarefas no navegador. Atualizar no Android e conferir as ocorrências, a situação, o mapa e a meta de Hoje. Voltar ao Geral no Android e conferir na web.
+- [ ] Buscar sem acentos pelas duas abas, aplicar os filtros e limpar o nome. Conferir a aba selecionada, os rótulos de arquivo, o foco do teclado e a leitura pelo TalkBack.
+- [ ] Reabrir o Android sem conexão, consultar as duas listas e confirmar que mover requer conexão. Testar uma edição concorrente e verificar se um aparelho preserva a escolha do outro ao atualizar.
+
 ## 2.25.0 Hoje no desktop
 
 - [ ] Conferir o mapa, os indicadores e as setas do painel com zoom de 100% e 200%, nos dois temas. Ao reduzir a janela, verificar se Próximos aparece uma única vez e o dia selecionado permanece.

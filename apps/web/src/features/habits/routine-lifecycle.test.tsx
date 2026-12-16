@@ -51,6 +51,9 @@ function setup(input: Habit[], failOnce?: string) {
 							...fields,
 							...(archived !== undefined && {
 								archived_at: archived ? NOW : null,
+								lifecycle: archived
+									? { cancelled: true, pauses: [], end_date: null }
+									: undefined,
 							}),
 						}
 			);
@@ -223,6 +226,7 @@ it("schedules another linked task from its past card", async () => {
 	});
 	const { user } = renderApp("/habits", { routes });
 	await user.click(await screen.findByText("Histórico (1)"));
+	await user.click(await screen.findByRole("tab", { name: /Arquivados/ }));
 	await user.click(await button("Mais ações para Pagar"));
 	await user.click(
 		await screen.findByRole("menuitem", { name: "Fazer novamente" })

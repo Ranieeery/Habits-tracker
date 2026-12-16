@@ -461,6 +461,8 @@ Fica de fora: alerta em tempo real de erros 5xx, CPU ou cron, e monitoramento de
 
 ### Checklist pós-deploy
 
+**Histórico na 2.26.0.** Aplicar a migração D1 `0015_history_archive.sql` e publicar a API antes dos clientes. O workflow normal já segue essa ordem.
+
 Depois do primeiro deploy pelo CI (e de mudanças grandes). Os comandos são para o Git Bash; no PowerShell use `curl.exe`.
 
 ```bash

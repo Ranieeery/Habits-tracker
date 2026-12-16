@@ -2,7 +2,7 @@
 // archived-task reuse, and push registration), plus the authenticated `fetch`.
 // With `sync/transport.ts`, the only modules that talk to `@habits/api-client`.
 import { type ApiClient, createApiClient, unwrap } from "@habits/api-client";
-import { DesktopOrganizationSchema } from "@habits/contracts";
+import { DesktopOrganizationSchema, HistoryArchive } from "@habits/contracts";
 import { toDataError } from "./errors.ts";
 import type {
 	NotificationsRepository,
@@ -20,6 +20,16 @@ async function call<T>(request: () => Promise<T>): Promise<T> {
 
 export function createRemoteRepository(api: ApiClient): RemoteRepository {
 	return {
+		getHistoryArchive: () =>
+			call(async () =>
+				HistoryArchive.parse(await unwrap(api.v1["history-archive"].$get()))
+			),
+		updateHistoryArchive: (json) =>
+			call(async () =>
+				HistoryArchive.parse(
+					await unwrap(api.v1["history-archive"].$put({ json }))
+				)
+			),
 		getSettings: () =>
 			call(async () => (await unwrap(api.v1.settings.$get())).settings),
 		updateSettings: (changes) =>

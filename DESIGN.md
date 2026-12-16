@@ -4,6 +4,10 @@ Referência visual do Habits desde a 2.4.0. Os valores ficam só em `packages/de
 
 ## Identidade e tom
 
+### Histórico
+
+Em Hábitos → Histórico, mostrar Geral e Arquivados com contagem de cartões. Preservar a situação original em cada cartão. Na busca por nome, indicar que os resultados incluem as duas abas e identificar os itens de Arquivados por texto. Usar **Mover para Arquivados** e **Voltar ao Geral** para organização. Manter as ações de retomar ou reabrir separadas.
+
 ### Hoje e pendências
 
 Na página inicial web, a partir de 64 rem, alinhar o ano, filtro e indicadores à largura do mapa. Usar até 90 rem no conjunto, reservando de 22,5 a 25 rem para o painel do dia. Posicionar a criação abaixo da data, livre das setas de navegação. Manter os prazos acionáveis no painel e exibir recuperações fora da meta.

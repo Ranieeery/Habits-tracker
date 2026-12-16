@@ -2,6 +2,7 @@ import type { CalendarDate } from "@habits/contracts";
 import type { QueryClient } from "@tanstack/react-query";
 
 export const queryKeys = {
+	historyArchive: ["history-archive"] as const,
 	session: ["session"] as const,
 	settings: ["settings"] as const,
 	habits: ["habits"] as const,

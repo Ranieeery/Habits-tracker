@@ -96,9 +96,10 @@ it("classifies an archived item, previews a merge, and restores the source when 
 	const { user } = renderApp("/habits", { routes, ids: [mergeId] });
 
 	await user.click(await screen.findByText("Histórico (1)"));
+	await user.click(await screen.findByRole("tab", { name: /Arquivados/ }));
 	await user.click(
 		await screen.findByRole("button", {
-			name: "Classificar Conferir comprovantes",
+			name: "Mais ações para Conferir comprovantes",
 		})
 	);
 	await user.click(
@@ -150,6 +151,7 @@ it("classifies an archived item, previews a merge, and restores the source when 
 	);
 	await user.click(screen.getByRole("menuitem", { name: "Desfazer união" }));
 	await user.click(await screen.findByText("Histórico (1)"));
+	await user.click(await screen.findByRole("tab", { name: /Arquivados/ }));
 	expect(await screen.findByText("Conferir comprovantes")).toBeVisible();
 	expect(organization.classifications[archivedId]).toBe("task");
 }, 15000);

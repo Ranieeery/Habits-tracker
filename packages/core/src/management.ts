@@ -179,23 +179,45 @@ export function managementLists({
 	return { active, history };
 }
 
+/** The whole history card follows its primary, even while the primary is active.
+ * An explicit false brings a legacy archive back to General without reactivation. */
+export function isHistoryArchived(
+	item: ManagementItem,
+	placements?: Readonly<Record<string, boolean>>
+): boolean {
+	return placements?.[item.primaryId] ?? item.status === "archived";
+}
+
 export function filterManagementHistory(
 	history: readonly ManagementItem[],
 	{
 		search,
 		kind,
 		status,
+		archived,
+		placements,
 	}: {
 		search: string;
 		kind: DesktopHabitClassification | null;
 		status: ManagementStatus | null;
+		archived?: boolean;
+		placements?: Readonly<Record<string, boolean>>;
 	}
 ): ManagementItem[] {
 	const matches = (item: ManagementItem) =>
 		(!kind || item.kind === kind) &&
 		(!status || item.status === status) &&
 		matchesHabitName(item.habit.name, search);
-	return history.filter((item) =>
-		item.occurrences.length ? item.occurrences.some(matches) : matches(item)
-	);
+	const globalSearch = search.trim().length > 0;
+	return history.filter((item) => {
+		if (
+			!globalSearch &&
+			archived !== undefined &&
+			isHistoryArchived(item, placements) !== archived
+		)
+			return false;
+		return item.occurrences.length
+			? item.occurrences.some(matches)
+			: matches(item);
+	});
 }
