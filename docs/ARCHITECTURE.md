@@ -150,7 +150,7 @@ A leitura usa `StoredSchedule`, que guarda um tipo desconhecido como `Unsupporte
 
 Em **Hábitos → Ativos**, cada pendência acionável de Hoje permite concluir na data atual, dispensar na data efetiva dentro da janela de edição ou adiar para uma data livre. A pausa e o fim da rotina encerram a cobrança. Uma retomada não recria dívidas antigas. A falha permanece na data original quando há conclusão tardia.
 
-Desde a 2.24.0, `groupDayItems` organiza as linhas de Hoje depois de calcular o progresso. A preferência `habits.dayOrder` fica no navegador ou aparelho. Alterá-la preserva `sort_key`, a fila offline e a ordem dos dias anteriores. A lista mantém os atrasos à frente e os prazos em ordem de vencimento. Em Pendentes primeiro, os concluídos passam para o fim na ordem relativa de origem.
+Em Hoje, as linhas seguem a ordem definida em Hábitos. Atrasos continuam no início e prazos ficam em ordem de vencimento. O estado de conclusão preserva a posição da linha e a preferência local de ordenação da 2.24.0 é ignorada.
 
 Em **Hoje**, `dayItems` mantém a meta do dia e exibe o número de pendências recuperadas separadamente. Desmarcar reduz esse número. O resumo da manhã também exclui as recuperações da meta. O mapa e os Insights conservam o registro de trabalho realizado na data da conclusão. Na atualização otimista do mapa, `heatmapProgress` reúne os dois totais.
 

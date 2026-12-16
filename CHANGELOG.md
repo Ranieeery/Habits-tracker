@@ -8,6 +8,10 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+### Fixed
+
+- Version 2.25.1 fixes Undo after checking or unchecking a habit on the web. Today keeps completed items in their custom order on Android and the web.
+
 ### Added
 
 - Version 2.25.0 adds a navigable week below the desktop heatmap. A wider day panel keeps actions and deadlines together, with the next 14 days listed below the week.

@@ -1,7 +1,7 @@
 import { ApiClientError } from "@habits/api-client";
 import type { CalendarDate, DayResponse } from "@habits/contracts";
 import { useMutation, useMutationState } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { toast } from "sonner";
 import { queryKeys, setCompletion } from "@/lib/queries.ts";
 import { useServices } from "@/lib/services.ts";
@@ -32,6 +32,7 @@ export function useToggleCompletion(date: CalendarDate) {
 	const mutationKey = ["completion", date];
 	const undoToast = useRef<string | number | null>(null);
 	const undoGeneration = useRef(0);
+	const latestToggle = useRef<(change: ToggleVariables) => void>(null);
 	const inFlight = useRef(new Set<string>());
 
 	const dismissUndo = useCallback(() => {
@@ -66,8 +67,14 @@ export function useToggleCompletion(date: CalendarDate) {
 					duration: UNDO_DURATION_MS,
 					action: {
 						label: "Desfazer",
-						onClick: () =>
-							mutate({ ...change, completed: !change.completed, undo: true }),
+						onClick: () => {
+							if (generation === undoGeneration.current)
+								latestToggle.current?.({
+									...change,
+									completed: !change.completed,
+									undo: true,
+								});
+						},
 					},
 				}
 			);
@@ -109,6 +116,13 @@ export function useToggleCompletion(date: CalendarDate) {
 		mutation.mutate(change);
 	}
 
+	// A toast outlives the render that created it, when the row was still pending.
+	useLayoutEffect(() => {
+		latestToggle.current = mutate;
+		return () => {
+			latestToggle.current = null;
+		};
+	});
 	return { rows, dateLocked, mutate, dismissUndo };
 }
 

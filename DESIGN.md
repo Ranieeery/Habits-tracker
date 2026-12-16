@@ -12,9 +12,7 @@ Abaixo do mapa, **Nesta semana** usa o filtro e a semana do resumo, de domingo a
 
 Em telas estreitas, mostrar os últimos sete dias e manter o ano recolhido na abertura. Em 390 × 844, a primeira pendência deve aparecer acima da navegação inferior. Expandir ou recolher o ano preserva o dia selecionado e os filtros.
 
-**Pendentes primeiro** é o padrão de Hoje. O controle de ordem também oferece **Ordem personalizada**. No primeiro modo, **Concluídos (N)** inicia expandido. Manter o contador e a opção de reabrir a seção quando a última pendência sair da lista. Prazos e recuperações mantêm seus rótulos.
-
-Confirmar o toque na posição original antes de mover a linha, com até 150 ms de espera. Com movimento reduzido, mover imediatamente. O foco de teclado deve acompanhar a próxima pendência ou o controle de concluídos.
+Manter a ordem personalizada de Hoje e o foco na linha ao concluir ou desmarcar. Exibir o estado marcado e a ação Desfazer. Prazos e recuperações mantêm seus rótulos.
 
 ### Desktop em validação
 

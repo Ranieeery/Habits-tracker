@@ -155,7 +155,6 @@ export function DayHabitItem({
 				<Checkbox
 					completion
 					ref={box}
-					data-day-item={habit.id}
 					id={id}
 					// Explicit: a hidden text inside the label would be read with a
 					// space before the comma ("Nome , atrasado…").
