@@ -29,8 +29,12 @@ it("shows separate totals through yesterday and changes period without more requ
 		.parentElement!;
 	expect(within(routines).getByText("Ler")).toBeInTheDocument();
 	expect(within(routines).getByText("4% · 1 de 28")).toBeInTheDocument();
+	expect(
+		within(routines).getByText("4 pontos percentuais a mais")
+	).toBeVisible();
 	expect(screen.getByText("100% · 1 de 1")).toBeInTheDocument();
 	await user.click(screen.getByRole("button", { name: "12 semanas" }));
+	expect(within(routines).getByText("1 ponto percentual a mais")).toBeVisible();
 	expect(within(routines).getByText("1% · 1 de 84")).toBeInTheDocument();
 	expect(
 		requests.filter((r) => new URL(r.url).pathname.endsWith("/v1/insights"))

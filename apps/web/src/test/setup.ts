@@ -42,5 +42,6 @@ afterEach(() => {
 	toast.dismiss();
 	cleanup();
 	localStorage.clear();
+	sessionStorage.clear();
 	vi.restoreAllMocks();
 });

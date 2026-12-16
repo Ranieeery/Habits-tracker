@@ -1,12 +1,16 @@
 import {
+	useListPosition,
+	type useManagementView,
+} from "./use-management-view.ts";
+import {
 	filterManagementHistory,
+	isHistoryArchived,
 	managementLabels,
 	historyStatuses,
 	type ManagementItem,
-	type ManagementStatus,
 } from "@habits/core";
 import { Tabs } from "radix-ui";
-import { type ReactNode, useState } from "react";
+import { type ReactNode } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { EmptyState } from "@/components/states.tsx";
 import { cn } from "@/lib/utils.ts";
@@ -19,28 +23,66 @@ const fieldStyle =
 type RenderList = (items: ManagementItem[]) => ReactNode;
 
 export function ManagementTabs({
-	historyOpen,
-	setHistoryOpen,
+	management,
+	ready,
 	active,
 	history,
 	renderActive,
 	renderHistory,
+	placements,
+	unavailable,
+	retry,
 }: {
-	historyOpen: boolean;
-	setHistoryOpen: (open: boolean) => void;
+	management: ReturnType<typeof useManagementView>;
+	ready: boolean;
 	active: ManagementItem[];
 	history: ManagementItem[];
 	renderActive: RenderList;
 	renderHistory: RenderList;
+	placements?: Readonly<Record<string, boolean>>;
+	unavailable: boolean;
+	retry: () => void;
 }) {
-	const [search, setSearch] = useState("");
-	const [kind, setKind] = useState<ManagementItem["kind"]>(null);
-	const [status, setStatus] = useState<ManagementStatus | null>(null);
-	const results = filterManagementHistory(history, { search, kind, status });
+	const {
+		view: { historyOpen, archived, search, kind, status },
+		update,
+		scrollKey,
+	} = management;
+	useListPosition(scrollKey, ready);
+	const setKind = (kind: ManagementItem["kind"]) => update({ kind });
+	const setStatus = (status: typeof management.view.status) =>
+		update({ status });
+	const count = history.filter((item) =>
+		isHistoryArchived(item, placements)
+	).length;
+	const results = filterManagementHistory(history, {
+		search,
+		kind,
+		status,
+		archived,
+		placements,
+	});
+	const list = results.length ? (
+		renderHistory(results)
+	) : search.trim() || kind || status ? (
+		<EmptyState
+			title="Nenhum resultado"
+			description="Tente outro nome ou altere os filtros."
+		/>
+	) : (
+		<EmptyState
+			title={archived ? "Nenhum item em Arquivados" : "Nenhum item em Geral"}
+			description={
+				archived
+					? "Use o menu de um item para movê-lo para Arquivados."
+					: "Consulte também os itens em Arquivados."
+			}
+		/>
+	);
 	return (
 		<Tabs.Root
 			value={historyOpen ? "history" : "active"}
-			onValueChange={(v) => setHistoryOpen(v === "history")}
+			onValueChange={(v) => update({ historyOpen: v === "history" })}
 			className="flex flex-col gap-4"
 		>
 			<Tabs.List
@@ -76,91 +118,116 @@ export function ManagementTabs({
 			>
 				{history.length || search || kind || status ? (
 					<>
-						<div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[2fr_1fr_1fr]">
-							<label className="relative col-span-2 sm:col-span-1">
-								<SearchIcon
-									aria-hidden="true"
-									className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-night-muted"
-								/>
-								<input
-									type="search"
-									aria-label="Buscar por nome no histórico"
-									placeholder="Buscar por nome"
-									className={cn(
-										fieldStyle,
-										"pl-10 placeholder:text-night-muted"
-									)}
-									value={search}
-									onChange={(e) => setSearch(e.target.value)}
-								/>
-							</label>
-							<label className="flex min-w-0 flex-col gap-1 text-sm text-night-muted">
-								Tipo
-								<select
-									className={fieldStyle}
-									value={kind ?? ""}
-									onChange={(e) =>
-										setKind(
-											e.target.value === "task"
-												? "task"
-												: e.target.value === "routine"
-													? "routine"
-													: null
-										)
-									}
-								>
-									<option value="">Todos</option>
-									<option value="task">Tarefas</option>
-									<option value="routine">Rotinas</option>
-								</select>
-							</label>
-							<label className="flex min-w-0 flex-col gap-1 text-sm text-night-muted">
-								Situação
-								<select
-									className={fieldStyle}
-									value={status ?? ""}
-									onChange={(e) =>
-										setStatus(
-											historyStatuses.find((s) => s === e.target.value) ?? null
-										)
-									}
-								>
-									<option value="">Todas</option>
-									{historyStatuses.map((s) => (
-										<option key={s} value={s}>
-											{managementLabels[s]}
-										</option>
-									))}
-								</select>
-							</label>
-						</div>
-						{(search || kind || status) && (
-							<div className="flex flex-wrap items-center justify-between text-sm text-night-muted">
-								<span role="status">
-									{results.length === 1
-										? "1 resultado"
-										: results.length + " resultados"}
-								</span>
-								<Button
-									variant="ghost"
-									onClick={() => {
-										setSearch("");
-										setKind(null);
-										setStatus(null);
-									}}
-								>
-									Limpar filtros
+						{unavailable && (
+							<div
+								role="alert"
+								className="flex flex-wrap items-center gap-2 text-sm text-night-warning"
+							>
+								Não foi possível atualizar as abas do Histórico. A divisão pode
+								estar desatualizada.
+								<Button variant="ghost" onClick={retry}>
+									Tentar novamente
 								</Button>
 							</div>
 						)}
-						{results.length ? (
-							renderHistory(results)
-						) : (
-							<EmptyState
-								title="Nenhum resultado"
-								description="Tente outro nome ou altere os filtros."
-							/>
-						)}
+						<Tabs.Root
+							value={archived ? "archived" : "general"}
+							onValueChange={(value) =>
+								update({ archived: value === "archived" })
+							}
+							className="flex flex-col gap-4"
+						>
+							<Tabs.List
+								aria-label="Seções do histórico"
+								className="flex flex-wrap gap-2 border-b border-night-border"
+							>
+								<Tabs.Trigger value="general" className={tabStyle}>
+									Geral ({history.length - count})
+								</Tabs.Trigger>
+								<Tabs.Trigger value="archived" className={tabStyle}>
+									Arquivados ({count})
+								</Tabs.Trigger>
+							</Tabs.List>
+							<div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[2fr_1fr_1fr]">
+								<label className="relative col-span-2 sm:col-span-1">
+									<SearchIcon
+										aria-hidden="true"
+										className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-night-muted"
+									/>
+									<input
+										type="search"
+										aria-label="Buscar por nome no histórico"
+										placeholder="Buscar nome"
+										className={cn(
+											fieldStyle,
+											"pl-10 placeholder:text-night-muted"
+										)}
+										value={search}
+										onChange={(e) => update({ search: e.target.value })}
+									/>
+								</label>
+								<label className="flex min-w-0 flex-col gap-1 text-sm text-night-muted">
+									Tipo
+									<select
+										className={fieldStyle}
+										value={kind ?? ""}
+										onChange={(e) =>
+											setKind(
+												e.target.value === "task"
+													? "task"
+													: e.target.value === "routine"
+														? "routine"
+														: null
+											)
+										}
+									>
+										<option value="">Todos</option>
+										<option value="task">Tarefas</option>
+										<option value="routine">Rotinas</option>
+									</select>
+								</label>
+								<label className="flex min-w-0 flex-col gap-1 text-sm text-night-muted">
+									Situação
+									<select
+										className={fieldStyle}
+										value={status ?? ""}
+										onChange={(e) =>
+											setStatus(
+												historyStatuses.find((s) => s === e.target.value) ??
+													null
+											)
+										}
+									>
+										<option value="">Todas</option>
+										{historyStatuses.map((s) => (
+											<option key={s} value={s}>
+												{managementLabels[s]}
+											</option>
+										))}
+									</select>
+								</label>
+							</div>
+							{(search || kind || status) && (
+								<div className="flex flex-wrap items-center justify-between text-sm text-night-muted">
+									<span role="status">
+										{results.length === 1
+											? "1 resultado"
+											: results.length + " resultados"}
+									</span>
+									{search.trim() && <span>Busca em Geral e Arquivados</span>}
+									<Button
+										variant="ghost"
+										onClick={() => {
+											update({ search: "", kind: null, status: null });
+										}}
+									>
+										Limpar filtros
+									</Button>
+								</div>
+							)}
+							<Tabs.Content value="general">{!archived && list}</Tabs.Content>
+							<Tabs.Content value="archived">{archived && list}</Tabs.Content>
+						</Tabs.Root>
 					</>
 				) : (
 					<EmptyState

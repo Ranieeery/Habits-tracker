@@ -8,6 +8,7 @@ import {
 	type Completion,
 	type DesktopOrganization,
 	DesktopOrganizationSchema,
+	HistoryArchive,
 	type Habit,
 	type HabitReschedule,
 	type Mutation,
@@ -67,6 +68,7 @@ export interface CommitSyncPullInput {
 }
 
 type MetaKey =
+	| "history_archive"
 	| "user_id"
 	| "cursor"
 	| "last_synced_at"
@@ -291,6 +293,11 @@ async function writeDesktopOrganizationIn(
 }
 
 export interface LocalStore {
+	getHistoryArchive(): Promise<{
+		userId: string;
+		archive: HistoryArchive | null;
+	}>;
+	saveHistoryArchive(userId: string, archive: HistoryArchive): Promise<boolean>;
 	getMeta(key: MetaKey): Promise<string | null>;
 	setMeta(key: MetaKey, value: string | null): Promise<void>;
 	/**
@@ -421,6 +428,40 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 
 	return {
 		getMeta,
+		async getHistoryArchive() {
+			return (await db()).transaction(async (tx) => {
+				const userId = await currentUserIdIn(tx);
+				const row = await tx.first<{ value: string }>(
+					"SELECT value FROM meta WHERE key = 'history_archive'"
+				);
+				return {
+					userId,
+					archive:
+						row && userId ? HistoryArchive.parse(JSON.parse(row.value)) : null,
+				};
+			});
+		},
+		async saveHistoryArchive(userId, archive) {
+			// Ignore a response after sign-out or a more recent write. The meta table
+			// is wiped on account changes and survives sync mirror refreshes.
+			return (await db()).transaction(async (tx) => {
+				if (!userId || (await currentUserIdIn(tx)) !== userId) return false;
+				const row = await tx.first<{ value: string }>(
+					"SELECT value FROM meta WHERE key = 'history_archive'"
+				);
+				if (
+					row &&
+					HistoryArchive.parse(JSON.parse(row.value)).version >= archive.version
+				)
+					return false;
+				await setMetaIn(
+					tx,
+					"history_archive",
+					JSON.stringify(HistoryArchive.parse(archive))
+				);
+				return true;
+			});
+		},
 		async setMeta(key, value) {
 			await setMetaIn(await db(), key, value);
 		},

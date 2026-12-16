@@ -199,6 +199,9 @@ describe("closing the habit form", () => {
 
 	it("asks when only one weekday changed, and not once it is back", async () => {
 		const { user, dialog } = await openForm(ENTRIES[0]!);
+		await user.click(
+			within(dialog).getByRole("button", { name: /Frequência/ })
+		);
 		const monday = within(dialog).getByRole("button", {
 			name: "segunda-feira",
 		});

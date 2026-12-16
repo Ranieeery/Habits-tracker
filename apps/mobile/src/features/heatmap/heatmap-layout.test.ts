@@ -12,6 +12,7 @@ import {
 	defaultDayIndex,
 	hasGlow,
 	initialWeekIndex,
+	revealWeek,
 	levelFill,
 	MONTH_ROW_HEIGHT,
 	previewLines,
@@ -424,5 +425,31 @@ describe("preview days (2.14.0)", () => {
 		});
 		expect(start).toBeLessThanOrEqual(grid.today_week_index!);
 		expect(nextIndex).toBeLessThan(start + visibleWeeks);
+	});
+});
+
+describe("period navigation", () => {
+	it("reveals a whole column after a resize, keeps a visible selection and clamps offsets", () => {
+		expect(revealWeek(10, 0, 260, 53)).toBe(92);
+		expect(revealWeek(10, 310, 260, 53)).toBe(310);
+		expect(revealWeek(10, 330, 260, 53)).toBe(320);
+		expect(revealWeek(null, 1200, 260, 5)).toBe(0);
+	});
+	it("never selects invisible days even if today lies in the padding", () => {
+		const week = octoberWeek();
+		week.days = week.days.map((d, i) => ({ ...d, shown: i < 3 }));
+		expect(defaultDayIndex(week)).toBe(2);
+		expect(stepDay(week, 2, 1)).toBe(2);
+		expect(canOpen(week.days[5])).toBe(false);
+	});
+	it("announces confirmed pauses and redraws the column even when counts stay at zero", () => {
+		const week = octoberWeek();
+		const day = { ...week.days[0]!, possible: 0, completed: 0, ratio: 0 };
+		week.days[0] = day;
+		const signature = weekSignature(week);
+		day.paused = true;
+		expect(weekSignature(week)).not.toBe(signature);
+		expect(previewLines(day, { filtered: true }).detail).toBe("Rotina pausada");
+		expect(dayValue(week, 0)).toContain("rotina pausada");
 	});
 });

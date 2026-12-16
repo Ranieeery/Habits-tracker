@@ -14,17 +14,17 @@ Rastreador de hábitos pessoal com heatmap no estilo das contribuições do GitH
 
 - **Atrasados** com ações em Ativos e recuperações separadas da meta de Hoje.
 - [Repetição com histórico](docs/ARCHITECTURE.md#versões-da-repetição) e correção retroativa com prévia das datas afetadas.
-- **Ativos e Histórico** em Hábitos, com busca, filtros, situação por item e consulta de ocorrências vinculadas.
+- **Ativos e Histórico** em Hábitos. No Histórico, use Geral e Arquivados para organizar itens. A busca por nome encontra registros nas duas abas, com filtros por tipo e situação.
 - **Ciclo de vida** com término por data ou duração, prorrogação, pausa, modo férias e retomada de rotinas. Tarefas podem ser canceladas, reabertas ou refeitas com histórico vinculado.
 
-- **Heatmap do ano** com navegação entre anos, sequência atual, melhor sequência, semana e mês, e a **prévia dos próximos 7 dias** (somente leitura).
+- **Heatmap por ano, trimestre ou mês** com resumo do período filtrado, atalho para hoje e [legenda dos dias](DESIGN.md#mapa-de-atividade). A prévia dos próximos 7 dias é somente leitura.
 - **Repetições flexíveis:** dias da semana, a cada N dias, dias do mês, data única, todo ano e **tarefas com prazo** ("Até uma data").
 - **Hoje** com ordem personalizada, opção de desfazer e grupos Com prazo e Próximos. No desktop, selecione um dia da semana abaixo do mapa e consulte a agenda dos próximos 14 dias. Em telas estreitas, a faixa dos últimos sete dias permite consultar o histórico sem abrir o mapa anual.
 - **Editar dias passados** até 30 dias atrás, depois de uma confirmação.
 - **Insights** com comparação de períodos, filtros no mapa e organização de tarefas em grupos. Ao reutilizar uma tarefa anterior, o histórico fica reunido.
 - **Exceções por ocorrência** com dispensa, falta justificada ou sem justificativa e opção de desfazer.
 - **Adiamentos** de data única, dias do mês, dias da semana, intervalos e repetição anual, sem alterar as demais datas.
-- **Menu de ações** em cada linha (editar, adiar, dispensar, registrar falta, ver descrição, arquivar), **descrições** com um pouco de Markdown, ordem personalizada, arquivar e apagar com "Desfazer".
+- **Menu de ações** em cada linha (editar, adiar, dispensar, registrar falta, ver descrição, arquivar), **descrições** com [Markdown](DESIGN.md#descrições), ordem personalizada, arquivar e apagar com "Desfazer".
 - **Notificações push** no Android (Expo) e na web (Web Push): resumo da manhã às 09:00 e lembrete no horário escolhido.
 - **Offline-first no Android:** os dados ficam num SQLite no aparelho e sincronizam com o servidor quando há rede, inclusive em segundo plano.
 - **PWA instalável**, com atualização sob demanda.

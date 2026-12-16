@@ -1,3 +1,4 @@
+import { useHabitFooter } from "@/features/habits/habit-form-controls.tsx";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { EXCEPTION_REASON_MAX_LENGTH } from "@habits/contracts";
 import type {
@@ -131,6 +132,7 @@ export function HabitActionsSheet({
 	);
 	const [undoConfirm, setUndoConfirm] = useState(false);
 	const titleRef = useRef<View>(null);
+	const form = useHabitFooter(update.isPending, true);
 	const editScrollRef = useRef<ScrollView>(null);
 
 	const wasOpen = useRef(false);
@@ -486,7 +488,7 @@ export function HabitActionsSheet({
 			visible={open}
 			title={
 				mode === "edit"
-					? "Editar hábito"
+					? form.title
 					: mode === "reschedule"
 						? `Adiar ${target?.name ?? ""}`
 						: (target?.name ?? "")
@@ -601,9 +603,6 @@ export function HabitActionsSheet({
 				</ScrollView>
 			) : target && editing ? (
 				<>
-					<Text className="text-sm text-night-muted">
-						Por padrão, a nova repetição vale a partir de hoje.
-					</Text>
 					<ScrollView
 						ref={editScrollRef}
 						style={{ maxHeight: height * 0.6, flexShrink: 1 }}
@@ -615,7 +614,7 @@ export function HabitActionsSheet({
 							today={today}
 							timeZone={timeZone}
 							reschedules={reschedules}
-							submitLabel="Salvar"
+							{...form.fields}
 							pending={update.isPending}
 							error={error}
 							saveError={saveError}
@@ -624,7 +623,11 @@ export function HabitActionsSheet({
 							onDirtyChange={guard.onDirtyChange}
 							onSubmit={(values) => save(target, values)}
 						/>
+						<Text className="text-sm text-night-muted">
+							Por padrão, a nova repetição vale a partir de hoje.
+						</Text>
 					</ScrollView>
+					{form.footer}
 				</>
 			) : target ? (
 				<ScrollView

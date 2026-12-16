@@ -10,6 +10,8 @@ import type {
 	CreateRescheduleRequest,
 	DayResponse,
 	DesktopHabitClassification,
+	HistoryArchive,
+	UpdateHistoryArchiveRequest,
 	DesktopOrganization,
 	DesktopTaskMergePreview,
 	DesktopTaskMergePreviewRequest,
@@ -119,6 +121,10 @@ export interface HabitsRepository {
  * and task merges), and archived-task reuse.
  */
 export interface RemoteRepository {
+	getHistoryArchive(): Promise<HistoryArchive>;
+	updateHistoryArchive(
+		request: UpdateHistoryArchiveRequest
+	): Promise<HistoryArchive>;
 	getSettings(): Promise<UserSettings>;
 	updateSettings(changes: UpdateUserSettingsRequest): Promise<UserSettings>;
 	getDesktopOrganization(): Promise<DesktopOrganization>;

@@ -40,7 +40,13 @@ describe("parseDescription", () => {
 			parseDescription("Treino A\n- agachamento\n* supino\nDepois alongar")
 		).toEqual([
 			{ type: "paragraph", lines: [[text("Treino A")]] },
-			{ type: "list", items: [[text("agachamento")], [text("supino")]] },
+			{
+				type: "list",
+				items: ["agachamento", "supino"].map((value) => ({
+					nodes: [text(value)],
+					children: [],
+				})),
+			},
 			{ type: "paragraph", lines: [[text("Depois alongar")]] },
 		]);
 	});
@@ -120,13 +126,8 @@ describe("parseInline", () => {
 		}
 	});
 
-	it("keeps headings, HTML and backticks literal", () => {
-		for (const literal of [
-			"# Título",
-			"<b>oi</b>",
-			"`código`",
-			"<script>x</script>",
-		]) {
+	it("leaves inline headings and HTML literal", () => {
+		for (const literal of ["# Título", "<b>oi</b>", "<script>x</script>"]) {
 			expect(parseInline(literal)).toEqual([text(literal)]);
 		}
 	});
@@ -148,7 +149,10 @@ describe("descriptionPreview", () => {
 			{ type: "paragraph", lines: [[text("Livro: Duna")]] },
 			{
 				type: "list",
-				items: [[text("cap 12")], [text("cap 13")], [text("cap 14")]],
+				items: ["cap 12", "cap 13", "cap 14"].map((value) => ({
+					nodes: [text(value)],
+					children: [],
+				})),
 			},
 		]);
 	});
@@ -174,11 +178,13 @@ describe("descriptionPreview", () => {
 
 function plainOf(blocks: ReturnType<typeof parseDescription>): string {
 	return blocks
-		.flatMap((block) => (block.type === "list" ? block.items : block.lines))
+		.flatMap((block) =>
+			block.type === "list" ? block.items.map((i) => i.nodes) : block.lines
+		)
 		.map((line) =>
 			line
 				.map(function flat(node): string {
-					if (node.type === "text") return node.text;
+					if (node.type === "text" || node.type === "code") return node.text;
 					if (node.type === "link") return node.label;
 					return node.children.map(flat).join("");
 				})
@@ -226,5 +232,49 @@ describe("descriptionFirstLine", () => {
 			"planilha do treino"
 		);
 		expect(descriptionFirstLine("")).toBe("");
+	});
+});
+
+describe("extended descriptions", () => {
+	it("keeps list numbers, order, indentation and line limits", () => {
+		const source = "3. _Um_\n  - Filho\n    1. Neto\n4. Fim";
+		expect(plainDescription(source)).toBe(
+			"3. Um\n  • Filho\n    1. Neto\n4. Fim"
+		);
+		expect(descriptionPreview(source, { maxLines: 2 })).toEqual({
+			blocks: parseDescription("3. _Um_\n  - Filho"),
+			truncated: true,
+		});
+		expect(descriptionFirstLine(source)).toBe("3. Um");
+	});
+	it("keeps code literal and preserves spacing", () => {
+		const source = [
+			"# Título",
+			"> _Olá_",
+			"> **Mundo**",
+			"```js",
+			"  https://a.com",
+			"",
+			"*sem ênfase*",
+			"```",
+		].join("\n");
+		expect(plainDescription(source)).toBe(
+			"Título\nOlá\nMundo\n  https://a.com\n\n*sem ênfase*"
+		);
+		expect(parseDescription(source).map((b) => b.type)).toEqual([
+			"heading",
+			"quote",
+			"code",
+		]);
+		expect(parseInline("`[ver](https://a.com)`")).toEqual([
+			{ type: "code", text: "[ver](https://a.com)" },
+		]);
+		expect(parseInline("meu_texto_aqui")).toEqual([text("meu_texto_aqui")]);
+		expect(descriptionPreview("`12345`", { maxChars: 3 }).blocks).toEqual([
+			{
+				type: "paragraph",
+				lines: [[{ type: "code", text: "123" }, text("…")]],
+			},
+		]);
 	});
 });

@@ -1,6 +1,9 @@
+import { useRouteContext } from "@tanstack/react-router";
+import { useManagementView } from "./use-management-view.ts";
 import { type ArchivedTask, type Habit } from "@habits/contracts";
 import {
 	managementLists,
+	isHistoryArchived,
 	findMergeWriteConflict,
 	type ManagementItem,
 	canRepeatTask,
@@ -27,13 +30,7 @@ import { toast } from "sonner";
 import { DiscardChangesDialog } from "@/components/discard-changes-dialog.tsx";
 import { ErrorState } from "@/components/states.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog.tsx";
+import { Dialog, DialogContent } from "@/components/ui/dialog.tsx";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -46,6 +43,9 @@ import { habitClassification } from "@/lib/desktop-organization.ts";
 import { errorMessage } from "@/lib/errors.ts";
 import {
 	archivedTasksQuery,
+	historyArchiveQuery,
+	putHistoryArchive,
+	queryKeys,
 	createHabit,
 	dayQuery,
 	managementHabitsQuery,
@@ -87,6 +87,13 @@ function notifyError(title: string) {
 }
 
 export function HabitsPage() {
+	const owner = useRouteContext({
+		from: "/app",
+		select: (context) => context.user.id,
+	});
+	return <ManagementPage key={owner} owner={owner} />;
+}
+function ManagementPage({ owner }: { owner: string }) {
 	const { api, newId } = useServices();
 	const queryClient = useQueryClient();
 	const today = useToday();
@@ -97,7 +104,28 @@ export function HabitsPage() {
 	const day = useQuery(dayQuery(api, today));
 	const toggle = useToggleCompletion(today);
 	const organization = useHabitOrganization();
-	const [historyOpen, setHistoryOpen] = useState(false);
+
+	const management = useManagementView(owner);
+	const { historyOpen } = management.view;
+	const folders = useQuery({
+		...historyArchiveQuery(api),
+		enabled: historyOpen,
+	});
+	const move = useMutation({
+		mutationFn: (request: Parameters<typeof putHistoryArchive>[1]) =>
+			putHistoryArchive(api, request),
+		onSuccess: async (snapshot, request) => {
+			await queryClient.cancelQueries({ queryKey: queryKeys.historyArchive });
+			queryClient.setQueryData(queryKeys.historyArchive, snapshot);
+			toast(request.archived ? "Movido para Arquivados" : "Movido para Geral");
+		},
+		onError: async (error) => {
+			notifyError("Não foi possível mover o item")(error);
+			await queryClient.invalidateQueries({
+				queryKey: queryKeys.historyArchive,
+			});
+		},
+	});
 	const [merging, setMerging] = useState(false);
 	const [editing, setEditing] = useState<Editing>(null);
 	const [routine, setRoutine] = useState<RoutineAction | null>(null);
@@ -159,7 +187,7 @@ export function HabitsPage() {
 			toast.success(
 				editing?.mode === "edit" ? "Hábito atualizado" : "Hábito criado"
 			);
-			if (editing?.mode === "create") setHistoryOpen(false);
+			if (editing?.mode === "create") management.update({ historyOpen: false });
 			setEditing(null);
 		},
 		onSettled: () => {
@@ -317,32 +345,25 @@ export function HabitsPage() {
 			</>
 		);
 	};
-	const classificationMenu = (habit: Habit) =>
-		(arrangement ||
-			scheduleKind(habit) === "task" ||
-			routineStatus(habit, today) === "ended") && (
-			<DropdownMenu>
-				<DropdownMenuTrigger asChild>
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={
-							scheduleKind(habit) === "task" ||
-							routineStatus(habit, today) === "ended"
-								? `Mais ações para ${habit.name}`
-								: `Classificar ${habit.name}`
-						}
-					>
-						<EllipsisVerticalIcon aria-hidden="true" />
-					</Button>
-				</DropdownMenuTrigger>
-				<DropdownMenuContent align="end">
-					{actionItems(habit)}
-				</DropdownMenuContent>
-			</DropdownMenu>
-		);
+	const classificationMenu = (habit: Habit, placement: ReactNode) => (
+		<DropdownMenu>
+			<DropdownMenuTrigger asChild>
+				<Button
+					variant="ghost"
+					size="icon"
+					aria-label={`Mais ações para ${habit.name}`}
+				>
+					<EllipsisVerticalIcon aria-hidden="true" />
+				</Button>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end">
+				{placement}
+				{actionItems(habit)}
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
 
-	const editAndArchive = (habit: Habit) => (
+	const editAndArchive = (habit: Habit, placement: ReactNode) => (
 		<>
 			<Button
 				variant="ghost"
@@ -357,11 +378,11 @@ export function HabitsPage() {
 				disabled={archive.isPending}
 				onClick={() => archive.mutate({ id: habit.id, archived: true })}
 			/>
-			{classificationMenu(habit)}
+			{classificationMenu(habit, placement)}
 		</>
 	);
 
-	const classifyLinked = (habit: Habit) => (
+	const classifyLinked = (habit: Habit, placement: ReactNode) => (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
 				<Button
@@ -373,6 +394,7 @@ export function HabitsPage() {
 				</Button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end">
+				{placement}
 				{classifyItems(habit)}
 			</DropdownMenuContent>
 		</DropdownMenu>
@@ -381,8 +403,25 @@ export function HabitsPage() {
 		<ul aria-label="Histórico de hábitos" className="flex flex-col gap-2">
 			{items.map((item) => {
 				const { habit } = item;
+				const archived = isHistoryArchived(item, folders.data?.placements);
+				const placement = (
+					<DropdownMenuItem
+						disabled={!folders.data || folders.isError || move.isPending}
+						onSelect={() => {
+							if (folders.data)
+								move.mutate({
+									habitId: item.primaryId,
+									version: folders.data.version,
+									archived: !archived,
+								});
+						}}
+					>
+						{archived ? "Voltar ao Geral" : "Mover para Arquivados"}
+					</DropdownMenuItem>
+				);
 				return (
 					<HabitCard
+						inArchive={archived}
 						key={habit.id}
 						habit={habit}
 						management={item}
@@ -392,9 +431,9 @@ export function HabitsPage() {
 						merged={isPrincipal(habit)}
 						actions={
 							item.primaryId !== habit.id ? (
-								classifyLinked(habit)
+								classifyLinked(habit, placement)
 							) : habit.archived_at === null ? (
-								editAndArchive(habit)
+								editAndArchive(habit, placement)
 							) : (
 								<>
 									<Button
@@ -408,14 +447,14 @@ export function HabitsPage() {
 										<ArchiveRestoreIcon aria-hidden="true" />
 										{scheduleKind(habit) === "task"
 											? "Reabrir tarefa"
-											: "Desarquivar"}
+											: "Reativar rotina"}
 									</Button>
 									<DeleteHabitButton
 										habit={habit}
 										disabled={archive.isPending || deletion.isPending}
 										onDelete={deletion.remove}
 									/>
-									{classificationMenu(habit)}
+									{classificationMenu(habit, placement)}
 								</>
 							)
 						}
@@ -471,40 +510,52 @@ export function HabitsPage() {
 			aria-labelledby="habits-title"
 			className="mx-auto flex w-full max-w-2xl flex-col gap-6"
 		>
-			<header className="flex flex-wrap items-center justify-between gap-4">
+			<header className="flex flex-wrap items-center justify-between gap-3">
 				<h1
 					id="habits-title"
-					className="font-display text-4xl font-bold tracking-tight"
+					className="font-display text-3xl sm:text-4xl font-bold tracking-tight"
 				>
 					Hábitos
 				</h1>
-				<div className="flex flex-wrap gap-2">
-					{!historyOpen && pausable.length > 0 && (
-						<Button
-							variant="outline"
-							onClick={() => setRoutine({ type: "vacation", habits: pausable })}
-						>
-							<TreePalmIcon aria-hidden="true" />
-							Modo férias
-						</Button>
-					)}
-					{arrangement && all.length > 0 && (
-						<Button
-							variant="outline"
-							disabled={organization.isPending}
-							onClick={() => setMerging(true)}
-						>
-							<MergeIcon aria-hidden="true" />
-							Unir tarefas
-						</Button>
-					)}
+				<div className="flex items-center gap-1">
 					<Button
-						variant="outline"
+						className="px-3 hover:bg-night-accent hover:underline motion-reduce:transition-none"
 						onClick={() => setEditing({ mode: "create", id: newId() })}
 					>
-						<PlusIcon className="text-night-accent-text" aria-hidden="true" />
+						<PlusIcon className="hidden sm:block" aria-hidden="true" />
 						Novo hábito
 					</Button>
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>
+							<Button
+								variant="ghost"
+								size="icon"
+								aria-label="Ações coletivas"
+								disabled={!arrangement || all.length === 0}
+							>
+								<EllipsisVerticalIcon aria-hidden="true" />
+							</Button>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end">
+							{!historyOpen && pausable.length > 0 && (
+								<DropdownMenuItem
+									onSelect={() =>
+										setRoutine({ type: "vacation", habits: pausable })
+									}
+								>
+									<TreePalmIcon aria-hidden="true" />
+									Modo férias
+								</DropdownMenuItem>
+							)}
+							<DropdownMenuItem
+								disabled={organization.isPending}
+								onSelect={() => setMerging(true)}
+							>
+								<MergeIcon aria-hidden="true" />
+								Unir tarefas
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
 				</div>
 			</header>
 
@@ -541,10 +592,13 @@ export function HabitsPage() {
 			) : (
 				<Tooltip.Provider delayDuration={350}>
 					<ManagementTabs
-						historyOpen={historyOpen}
-						setHistoryOpen={setHistoryOpen}
+						management={management}
+						ready={!historyOpen || !folders.isPending}
 						active={active}
 						history={history}
+						placements={folders.data?.placements}
+						unavailable={folders.isError}
+						retry={() => void folders.refetch()}
 						renderActive={renderActive}
 						renderHistory={renderInactive}
 					/>
@@ -572,19 +626,10 @@ export function HabitsPage() {
 					if (!open && !saving.current) guard.onOpenChange(false);
 				}}
 			>
-				<DialogContent>
-					<DialogHeader>
-						<DialogTitle>
-							{editing?.mode === "edit" ? "Editar hábito" : "Criar hábito"}
-						</DialogTitle>
-						<DialogDescription>
-							{editing?.mode === "edit"
-								? "Por padrão, a nova repetição vale a partir de hoje."
-								: "O hábito passa a contar a partir da data escolhida."}
-						</DialogDescription>
-					</DialogHeader>
+				<DialogContent className="flex flex-col gap-0 overflow-hidden p-0">
 					{editing && (
 						<HabitForm
+							dialogTitle="Criar hábito"
 							key={editing.mode === "edit" ? editing.habit.id : editing.id}
 							initial={editing.mode === "edit" ? editing.habit : undefined}
 							initialSource={

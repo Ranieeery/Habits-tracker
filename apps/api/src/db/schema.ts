@@ -13,6 +13,7 @@ import {
 	type DesktopOrganization,
 	type DesktopTaskMerge,
 	type Habit,
+	type HistoryArchive,
 	type RoutineLifecycle,
 	type StoredSchedule,
 } from "@habits/contracts";
@@ -123,6 +124,17 @@ export const archivedTaskReuses = sqliteTable(
 	},
 	(t) => [primaryKey({ columns: [t.user_id, t.habit_id] })]
 );
+
+/** Display preferences independent of habit lifecycle and sync cursors. */
+export const historyArchive = sqliteTable("history_archive", {
+	user_id: text()
+		.primaryKey()
+		.references(() => user.id, { onDelete: "cascade" }),
+	version: integer().notNull(),
+	placements: text({ mode: "json" })
+		.$type<HistoryArchive["placements"]>()
+		.notNull(),
+});
 
 /** Account-scoped desktop metadata with a compare-and-set version. */
 export const desktopOrganization = sqliteTable("desktop_organization", {

@@ -1,9 +1,10 @@
 import { usePalette } from "@/ui/theme.tsx";
 import { useFocusEffect } from "expo-router";
-import { type ReactNode, type Ref, useCallback, useRef } from "react";
+import { type ReactNode, type Ref, useCallback, useRef, useState } from "react";
 import { RefreshControl, View } from "react-native";
 import {
 	KeyboardAwareScrollView,
+	KeyboardStickyView,
 	type KeyboardAwareScrollViewRef,
 } from "react-native-keyboard-controller";
 import {
@@ -32,6 +33,7 @@ export function Screen({
 	onRefresh,
 	refreshing = false,
 	footer,
+	keyboardFooter = false,
 	background,
 	scrollRef,
 }: {
@@ -42,6 +44,8 @@ export function Screen({
 	onRefresh?: () => void;
 	refreshing?: boolean;
 	footer?: ReactNode;
+	/** Keep this screen's action above the keyboard when entering a draft. */
+	keyboardFooter?: boolean;
 	background?: ReactNode;
 	/** To scroll from the screen (e.g. back to the top after a filter). */
 	scrollRef?: Ref<ScreenScroll>;
@@ -49,6 +53,8 @@ export function Screen({
 	const palette = usePalette();
 	const insets = useSafeAreaInsets();
 	const reportFooter = useToastAnchor();
+	const [footerHeight, setFooterHeight] = useState(0);
+	const FooterContainer = keyboardFooter ? KeyboardStickyView : View;
 	const footerRef = useRef<View>(null);
 	const focused = useRef(false);
 	// Window coordinates (not onLayout's): the footer sits above the tab bar
@@ -77,7 +83,7 @@ export function Screen({
 			{background}
 			<KeyboardAwareScrollView
 				ref={scrollRef}
-				bottomOffset={24}
+				bottomOffset={24 + (keyboardFooter ? footerHeight : 0)}
 				keyboardShouldPersistTaps="handled"
 				refreshControl={
 					onRefresh ? (
@@ -94,17 +100,25 @@ export function Screen({
 				<View className="gap-6 px-4 pt-4 pb-10">{children}</View>
 			</KeyboardAwareScrollView>
 			{footer ? (
-				<View
-					ref={footerRef}
-					onLayout={measureFooter}
-					className="border-t border-night-border bg-night-bg px-4 pt-3"
-					style={{
-						paddingBottom:
-							(inTabs || edges.includes("bottom") ? 0 : insets.bottom) + 12,
-					}}
+				<FooterContainer
+					{...(keyboardFooter ? { offset: { opened: insets.bottom } } : {})}
 				>
-					{footer}
-				</View>
+					<View
+						ref={footerRef}
+						onLayout={(event) => {
+							if (keyboardFooter)
+								setFooterHeight(event.nativeEvent.layout.height);
+							measureFooter();
+						}}
+						className="border-t border-night-border bg-night-bg px-4 pt-3"
+						style={{
+							paddingBottom:
+								(inTabs || edges.includes("bottom") ? 0 : insets.bottom) + 12,
+						}}
+					>
+						{footer}
+					</View>
+				</FooterContainer>
 			) : null}
 		</SafeAreaView>
 	);

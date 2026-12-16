@@ -45,6 +45,9 @@ describe("settings", () => {
 
 	it("asks before signing out, with Cancelar focused", async () => {
 		const auth = fakeAuth();
+		sessionStorage.setItem("habits:view:owner", "query");
+		sessionStorage.setItem("habits:view:owner:history", "600");
+		sessionStorage.setItem("other", "kept");
 		const { user, router } = renderApp("/settings", { auth });
 
 		await user.click(await screen.findByRole("button", { name: "Sair" }));
@@ -67,5 +70,8 @@ describe("settings", () => {
 		);
 		await waitFor(() => expect(auth.signOut).toHaveBeenCalledTimes(1));
 		await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+		expect(sessionStorage.getItem("habits:view:owner")).toBeNull();
+		expect(sessionStorage.getItem("habits:view:owner:history")).toBeNull();
+		expect(sessionStorage.getItem("other")).toBe("kept");
 	});
 });

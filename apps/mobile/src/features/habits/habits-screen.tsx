@@ -5,6 +5,7 @@ import {
 } from "./management-history.tsx";
 import { type Habit } from "@habits/contracts";
 import {
+	isHistoryArchived,
 	managementLists,
 	filterManagementHistory,
 	type ManagementItem,
@@ -12,7 +13,8 @@ import {
 } from "@habits/core";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
+import { useManagementMemory } from "./management-memory.tsx";
+import { FlatList, RefreshControl, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { errorMessage, isUnauthorized } from "@/data/errors.ts";
 import {
@@ -24,6 +26,8 @@ import {
 	useAllHabits,
 	useReorderHabit,
 } from "@/data/hooks.ts";
+import { useHistoryArchive } from "@/data/use-history-archive.ts";
+import { FocusPressable } from "@/ui/focus-pressable.tsx";
 import { useToday } from "@/data/today.ts";
 import { TabHeader } from "@/features/shell/tab-header.tsx";
 import { usePalette } from "@/ui/theme.tsx";
@@ -70,8 +74,18 @@ export function HabitsScreen() {
 	const reportFooter = useToastAnchor();
 	const footerRef = useRef<View>(null);
 	const focused = useRef(false);
-	const [historyOpen, setHistoryOpen] = useState(false);
-	const [filters, setFilters] = useState(NO_FILTERS);
+	const memory = useManagementMemory();
+	const [initial] = useState(memory.read);
+	const [historyOpen, setHistoryOpen] = useState(initial?.historyOpen ?? false);
+	const [archived, setArchived] = useState(initial?.archived ?? false);
+	const [expanded, setExpanded] = useState(initial?.expanded ?? false);
+	const [toolsOpen, setToolsOpen] = useState(false);
+	const listRef = useRef<FlatList<ManagementItem>>(null);
+	const offset = useRef(initial?.offset ?? 0);
+	const pendingOffset = useRef(initial?.offset ?? 0);
+
+	const archive = useHistoryArchive(historyOpen);
+	const [filters, setFilters] = useState(initial?.filters ?? NO_FILTERS);
 	const [detail, setDetail] = useState<string | null>(null);
 	const [reordering, setReordering] = useState(false);
 	const [merging, setMerging] = useState(false);
@@ -84,6 +98,20 @@ export function HabitsScreen() {
 	});
 	useHideSplashWhen(isSettled(habits));
 
+	useFocusEffect(
+		useCallback(
+			() => () => {
+				memory.save({
+					historyOpen,
+					archived,
+					filters,
+					expanded,
+					offset: offset.current,
+				});
+			},
+			[memory, historyOpen, archived, filters, expanded]
+		)
+	);
 	const measureFooter = useCallback(() => {
 		if (!focused.current) return;
 		footerRef.current?.measureInWindow((_x, y) => reportFooter(y));
@@ -128,8 +156,16 @@ export function HabitsScreen() {
 		() => lists.active.map((i) => i.habit),
 		[lists.active]
 	);
+	const archivedCount = lists.history.filter((item) =>
+		isHistoryArchived(item, archive.placements)
+	).length;
+	const searching = filters.search.trim().length > 0;
 	const rows = historyOpen
-		? filterManagementHistory(lists.history, filters)
+		? filterManagementHistory(lists.history, {
+				...filters,
+				archived,
+				placements: archive.placements,
+			})
 		: lists.active;
 	const selected = rows.find((row) => row.habit.id === detail);
 	const renderRow = ({
@@ -140,6 +176,7 @@ export function HabitsScreen() {
 		index: number;
 	}) => {
 		const { habit } = item;
+		const inArchive = isHistoryArchived(item, archive.placements);
 		const source = item.primaryId !== habit.id;
 		const canReorder = reordering && !historyOpen;
 		const overdue =
@@ -148,6 +185,11 @@ export function HabitsScreen() {
 				: undefined;
 		return (
 			<View className="mb-2">
+				{historyOpen && searching && inArchive ? (
+					<Text className="self-start rounded-md bg-night-surface-raised px-2 py-1 text-sm font-semibold text-night-muted">
+						Em Arquivados
+					</Text>
+				) : null}
 				<HabitCard
 					habit={habit}
 					today={today}
@@ -181,6 +223,33 @@ export function HabitsScreen() {
 						) : undefined
 					}
 				/>
+				{historyOpen ? (
+					<Button
+						variant="ghost"
+						icon={
+							inArchive
+								? "archive-arrow-up-outline"
+								: "archive-arrow-down-outline"
+						}
+						label={inArchive ? "Voltar ao Geral" : "Mover para Arquivados"}
+						accessibilityHint={habit.name}
+						disabled={
+							!archive.placements ||
+							archive.unavailable ||
+							archive.move.isPending
+						}
+						pending={
+							archive.move.isPending &&
+							archive.move.variables.habitId === item.primaryId
+						}
+						onPress={() =>
+							archive.move.mutate({
+								habitId: item.primaryId,
+								archived: !inArchive,
+							})
+						}
+					/>
+				) : null}
 				{overdue ? (
 					<OverdueActions
 						habit={habit}
@@ -238,11 +307,12 @@ export function HabitsScreen() {
 				className="flex-row gap-1 rounded-xl border border-night-border bg-night-surface p-1"
 			>
 				{[false, true].map((history) => (
-					<Pressable
+					<FocusPressable
 						key={String(history)}
 						accessibilityRole="tab"
 						accessibilityState={{ selected: historyOpen === history }}
 						onPress={() => {
+							pendingOffset.current = 0;
 							setHistoryOpen(history);
 							setReordering(false);
 						}}
@@ -255,48 +325,127 @@ export function HabitsScreen() {
 								? `Histórico (${lists.history.length})`
 								: `Ativos (${lists.active.length})`}
 						</Text>
-					</Pressable>
+					</FocusPressable>
 				))}
 			</View>
 			{historyOpen ? (
-				<HistorySearch
-					filters={filters}
-					onChange={setFilters}
-					count={rows.length}
-				/>
+				<View className="gap-3">
+					<View
+						accessibilityRole="tablist"
+						accessibilityLabel="Histórico"
+						className="flex-row gap-2"
+					>
+						{[false, true].map((folder) => (
+							<FocusPressable
+								key={String(folder)}
+								accessibilityRole="tab"
+								accessibilityState={{ selected: archived === folder }}
+								onPress={() => {
+									pendingOffset.current = 0;
+									setArchived(folder);
+								}}
+								className={`min-h-touch flex-1 items-center justify-center border-b-2 ${archived === folder ? "border-night-accent-text" : "border-night-border"}`}
+							>
+								<Text
+									className={`text-sm font-semibold ${archived === folder ? "text-night-accent-text" : "text-night-muted"}`}
+								>
+									{folder
+										? `Arquivados (${archivedCount})`
+										: `Geral (${lists.history.length - archivedCount})`}
+								</Text>
+							</FocusPressable>
+						))}
+					</View>
+					{archive.unavailable ? (
+						<View className="gap-1">
+							<Text className="text-sm text-night-muted">
+								{archive.placements
+									? "Exibindo a última organização salva. Conecte-se para mover itens."
+									: "Organização indisponível. Exibindo a divisão inicial."}
+							</Text>
+							<Button
+								variant="ghost"
+								label="Tentar novamente"
+								onPress={() => void archive.refetch()}
+							/>
+						</View>
+					) : null}
+					{searching ? (
+						<Text
+							accessibilityLiveRegion="polite"
+							className="text-sm text-night-muted"
+						>
+							Busca em Geral e Arquivados
+						</Text>
+					) : null}
+					<HistorySearch
+						filters={filters}
+						expanded={expanded}
+						onExpandedChange={setExpanded}
+						onChange={(next) => {
+							pendingOffset.current = 0;
+							setFilters(next);
+						}}
+						count={rows.length}
+					/>
+				</View>
 			) : null}
 			{!missing && !historyOpen && habits.data?.length ? (
 				<View className="gap-2">
 					<View className="flex-row flex-wrap items-center justify-between gap-2">
-						{pausable.length > 0 && !reordering ? (
-							<Button
-								variant="secondary"
-								icon="palm-tree"
-								label="Modo férias"
-								accessibilityHint="Pausa uma ou mais rotinas a partir de hoje"
-								onPress={() => setVacation(pausable)}
-							/>
+						{!reordering && (pausable.length > 0 || organization) ? (
+							<FocusPressable
+								accessibilityRole="button"
+								accessibilityState={{ expanded: toolsOpen }}
+								className="min-h-touch flex-row items-center gap-2 px-2"
+								onPress={() => setToolsOpen((open) => !open)}
+							>
+								<Text className="shrink text-sm font-semibold text-night-accent-text">
+									Ações em grupo
+								</Text>
+								<Text
+									accessible={false}
+									importantForAccessibility="no"
+									className="text-night-accent-text"
+								>
+									{toolsOpen ? "−" : "+"}
+								</Text>
+							</FocusPressable>
 						) : null}
-						{organization ? (
-							<Button
-								variant="outline"
-								icon="source-merge"
-								label="Unir tarefas"
-								accessibilityHint="Une tarefas repetidas preservando o histórico"
-								onPress={() => setMerging(true)}
-							/>
-						) : (
-							<View />
-						)}
 						{active.length > 1 ? (
 							<Button
 								variant="ghost"
 								icon={reordering ? "check" : "swap-vertical"}
 								label={reordering ? "Concluir" : "Reordenar"}
-								onPress={() => setReordering((on) => !on)}
+								onPress={() => {
+									setToolsOpen(false);
+									setReordering((on) => !on);
+								}}
 							/>
 						) : null}
 					</View>
+					{toolsOpen && !reordering ? (
+						<View className="gap-2">
+							{pausable.length > 0 ? (
+								<Button
+									variant="secondary"
+									icon="palm-tree"
+									label="Modo férias"
+									accessibilityHint="Pausa uma ou mais rotinas a partir de hoje"
+									onPress={() => setVacation(pausable)}
+								/>
+							) : null}
+							{organization ? (
+								<Button
+									variant="outline"
+									icon="source-merge"
+									label="Unir tarefas"
+									accessibilityHint="Une tarefas repetidas preservando o histórico"
+									onPress={() => setMerging(true)}
+								/>
+							) : null}
+						</View>
+					) : null}
 					{active.length > 1 ? (
 						<Text className="text-sm text-night-muted">
 							{reordering
@@ -315,6 +464,24 @@ export function HabitsScreen() {
 			style={{ flex: 1, backgroundColor: palette.bg }}
 		>
 			<FlatList
+				ref={listRef}
+				onScroll={(event) => {
+					offset.current = Math.max(0, event.nativeEvent.contentOffset.y);
+				}}
+				scrollEventThrottle={100}
+				onScrollBeginDrag={() => {
+					pendingOffset.current = 0;
+				}}
+				onContentSizeChange={(_, height) => {
+					const target = pendingOffset.current;
+					if (!missing && target > 0 && height > target && rows.length) {
+						pendingOffset.current = 0;
+						listRef.current?.scrollToOffset({
+							offset: target,
+							animated: false,
+						});
+					}
+				}}
 				data={rows}
 				keyboardShouldPersistTaps="handled"
 				keyExtractor={(item) => item.habit.id}
@@ -330,7 +497,11 @@ export function HabitsScreen() {
 								title={
 									historyOpen
 										? lists.history.length
-											? "Nenhum resultado"
+											? !searching && !filters.kind && !filters.status
+												? archived
+													? "Nenhum item em Arquivados"
+													: "Nenhum item em Geral"
+												: "Nenhum resultado"
 											: "Histórico vazio"
 										: lists.history.length
 											? "Nenhum hábito ativo"
@@ -339,7 +510,11 @@ export function HabitsScreen() {
 								description={
 									historyOpen
 										? lists.history.length
-											? "Tente outro nome ou altere os filtros."
+											? !searching && !filters.kind && !filters.status
+												? archived
+													? "Use Mover para Arquivados na aba Geral."
+													: "Veja a aba Arquivados ou busque pelo nome."
+												: "Tente outro nome ou altere os filtros."
 											: "Aqui ficam tarefas concluídas, canceladas ou expiradas, rotinas encerradas e itens arquivados."
 										: "Toque em Novo hábito para começar."
 								}
@@ -363,6 +538,7 @@ export function HabitsScreen() {
 							void day.refetch();
 							void firsts.refetch();
 							void orgQuery.refetch();
+							if (historyOpen) void archive.refetch();
 						}}
 						colors={[palette.accent.DEFAULT]}
 						progressBackgroundColor={palette.surface.DEFAULT}

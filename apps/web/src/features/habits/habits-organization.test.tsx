@@ -96,9 +96,10 @@ it("classifies an archived item, previews a merge, and restores the source when 
 	const { user } = renderApp("/habits", { routes, ids: [mergeId] });
 
 	await user.click(await screen.findByText("Histórico (1)"));
+	await user.click(await screen.findByRole("tab", { name: /Arquivados/ }));
 	await user.click(
 		await screen.findByRole("button", {
-			name: "Classificar Conferir comprovantes",
+			name: "Mais ações para Conferir comprovantes",
 		})
 	);
 	await user.click(
@@ -107,11 +108,12 @@ it("classifies an archived item, previews a merge, and restores the source when 
 	await waitFor(() =>
 		expect(organization.classifications[archivedId]).toBe("task")
 	);
+	await user.click(screen.getByRole("button", { name: "Ações coletivas" }));
 	await waitFor(() =>
-		expect(screen.getByRole("button", { name: "Unir tarefas" })).toBeEnabled()
+		expect(screen.getByRole("menuitem", { name: "Unir tarefas" })).toBeEnabled()
 	);
 
-	await user.click(screen.getByRole("button", { name: "Unir tarefas" }));
+	await user.click(screen.getByRole("menuitem", { name: "Unir tarefas" }));
 	const dialog = screen.getByRole("dialog");
 	await user.click(
 		within(dialog).getByRole("checkbox", { name: /Entregar documentos/ })
@@ -150,6 +152,7 @@ it("classifies an archived item, previews a merge, and restores the source when 
 	);
 	await user.click(screen.getByRole("menuitem", { name: "Desfazer união" }));
 	await user.click(await screen.findByText("Histórico (1)"));
+	await user.click(await screen.findByRole("tab", { name: /Arquivados/ }));
 	expect(await screen.findByText("Conferir comprovantes")).toBeVisible();
 	expect(organization.classifications[archivedId]).toBe("task");
 }, 15000);

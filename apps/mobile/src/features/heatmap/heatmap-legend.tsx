@@ -1,55 +1,78 @@
 import { usePalette } from "@/ui/theme.tsx";
-import { HEATMAP_LEVEL_COUNT, type HeatmapLevel } from "@habits/core";
-import { StyleSheet, Text, View } from "react-native";
-import { levelFill } from "./heatmap-layout.ts";
+import { Text, View } from "react-native";
+import type { heatmapState, HeatmapLevel } from "@habits/core";
 
-const LEVELS = Array.from(
-	{ length: HEATMAP_LEVEL_COUNT },
-	(_, level) => level as HeatmapLevel
-);
-
-export function HeatmapLegend() {
+type State = ReturnType<typeof heatmapState> | "today";
+export function HeatmapSwatch({
+	state,
+	level = 0,
+}: {
+	state: State;
+	level?: HeatmapLevel;
+}) {
 	const palette = usePalette();
 	return (
 		<View
-			accessible
-			accessibilityLabel="Legenda: as cores vão de nenhum hábito concluído, à esquerda, a todos concluídos, à direita. Quadrado tracejado: dia futuro"
-			className="flex-row items-center gap-1.5 self-end"
+			style={{
+				width: 14,
+				height: 14,
+				borderRadius: state === "perfect" ? 7 : 3,
+				backgroundColor: state === "future" ? palette.bg : palette.heat[level],
+				alignItems: "center",
+				justifyContent: "center",
+				borderWidth:
+					state === "today"
+						? 2
+						: state === "zero" || state === "future"
+							? 1
+							: 0,
+				borderColor: state === "today" ? palette.foreground : palette.subtle,
+				borderStyle: state === "future" ? "dashed" : "solid",
+			}}
 		>
-			<Text className="mr-1 text-xs text-night-subtle">Menos</Text>
-			{LEVELS.map((level) => (
+			{state === "paused" && (
 				<View
-					key={level}
-					style={[
-						styles.swatch,
-						{ backgroundColor: levelFill(palette.heat, level) },
-						level === 0 && {
-							borderWidth: 1,
-							borderColor: palette.border.strong,
-						},
-					]}
+					style={{
+						width: 11,
+						height: 1.5,
+						backgroundColor: palette.muted,
+						transform: [{ rotate: "-45deg" }],
+					}}
 				/>
-			))}
-			<Text className="ml-1 text-xs text-night-subtle">Mais</Text>
-			{/* 2.14.0: the preview days, by shape and word (never color alone). */}
-			<View
-				style={[
-					styles.swatch,
-					styles.preview,
-					{ borderColor: palette.subtle },
-					styles.previewGap,
-				]}
-			/>
-			<Text className="text-xs text-night-subtle">Futuro</Text>
+			)}
 		</View>
 	);
 }
 
-const styles = StyleSheet.create({
-	swatch: { width: 12, height: 12, borderRadius: 3 },
-	preview: {
-		borderWidth: 1,
-		borderStyle: "dashed",
-	},
-	previewGap: { marginLeft: 8 },
-});
+export function HeatmapLegend() {
+	const items = [
+		["Sem previsão", <HeatmapSwatch key="empty" state="empty" />],
+		["Zero", <HeatmapSwatch key="zero" state="zero" />],
+		[
+			"Parcial",
+			<View key="some" className="flex-row gap-0.5">
+				{([1, 3, 5] as const).map((n) => (
+					<HeatmapSwatch key={n} state="partial" level={n} />
+				))}
+			</View>,
+		],
+		["100%", <HeatmapSwatch key="perfect" state="perfect" level={5} />],
+		["Pausa", <HeatmapSwatch key="pause" state="paused" />],
+		["Hoje", <HeatmapSwatch key="today" state="today" />],
+		["Futuro", <HeatmapSwatch key="future" state="future" />],
+	] as const;
+	return (
+		<View
+			accessible
+			accessibilityLabel="Legenda. Vazio sem previsão, contorno fino para zero conclusões, tons de roxo para progresso parcial, círculo para 100%, diagonal para pausa, contorno forte para hoje e tracejado para dias futuros da prévia."
+			className="flex-row flex-wrap gap-x-4 gap-y-2"
+		>
+			{items.map(([label, icon]) => (
+				<View key={label} className="flex-row items-center gap-1.5">
+					{icon}
+					<Text className="text-xs text-night-muted">{label}</Text>
+				</View>
+			))}
+		</View>
+	);
+}

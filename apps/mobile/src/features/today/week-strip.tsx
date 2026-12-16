@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import type { CalendarDate } from "@habits/contracts";
+import type { CalendarDate, Habit } from "@habits/contracts";
 import { parseCalendarDate } from "@habits/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { useSyncStatus, useYearSummary } from "@/data/hooks.ts";
 import { useServices } from "@/data/services.ts";
-import { levelFill } from "@/features/heatmap/heatmap-layout.ts";
+import { HeatmapSwatch } from "@/features/heatmap/heatmap-legend.tsx";
 import { SkeletonBlock } from "@/features/heatmap/heatmap-states.tsx";
 import { usePalette } from "@/ui/theme.tsx";
 import { Button } from "@/ui/button.tsx";
@@ -37,11 +37,13 @@ export function WeekStrip({
 	today,
 	selected,
 	filterIds,
+	filteredHabit,
 	onSelect,
 }: {
 	today: CalendarDate;
 	selected: CalendarDate;
 	filterIds?: readonly string[];
+	filteredHabit?: Habit;
 	onSelect: (date: CalendarDate) => void;
 }) {
 	const palette = usePalette();
@@ -143,10 +145,11 @@ export function WeekStrip({
 		);
 	}
 
-	const days = stripDays(today, [
-		...(needsPrevious ? (previous.data ?? []) : []),
-		...(current.data ?? []),
-	]);
+	const days = stripDays(
+		today,
+		[...(needsPrevious ? (previous.data ?? []) : []), ...(current.data ?? [])],
+		filteredHabit
+	);
 
 	return (
 		<View className="gap-2">
@@ -210,32 +213,7 @@ export function WeekStrip({
 								>
 									{day.dayOfMonth}
 								</DisplayText>
-								{day.scheduled ? (
-									<View
-										style={[
-											styles.level,
-											{ backgroundColor: levelFill(palette.heat, day.level) },
-											day.level === 0 && {
-												borderWidth: 1,
-												borderColor: chosen
-													? palette.accent.on
-													: palette.border.strong,
-											},
-										]}
-									/>
-								) : (
-									<View
-										style={[
-											styles.level,
-											styles.unscheduled,
-											{
-												borderColor: chosen
-													? palette.accent.on
-													: palette.subtle,
-											},
-										]}
-									/>
-								)}
+								<HeatmapSwatch state={day.state} level={day.level} />
 								{day.isToday ? (
 									<View
 										style={[
@@ -281,11 +259,6 @@ export function WeekStrip({
 const styles = StyleSheet.create({
 	pillSlot: { flex: 1, minWidth: 46 },
 	pillButton: { flex: 1 },
-	level: { width: 12, height: 12, borderRadius: 3 },
-	unscheduled: {
-		borderWidth: 1,
-		borderStyle: "dashed",
-	},
 	dot: { width: 4, height: 4, borderRadius: 2 },
 	dotSpace: { height: 4 },
 });

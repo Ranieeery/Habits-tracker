@@ -1,4 +1,4 @@
-import type { DescriptionBlock, Inline } from "@habits/core";
+import type { DescriptionBlock, DescriptionList, Inline } from "@habits/core";
 import { memo } from "react";
 import { cn } from "@/lib/utils.ts";
 
@@ -7,6 +7,15 @@ function Inlines({ nodes }: { nodes: readonly Inline[] }) {
 		switch (node.type) {
 			case "text":
 				return node.text;
+			case "code":
+				return (
+					<code
+						key={index}
+						className="rounded-sm bg-night-surface-raised font-mono text-sm text-night-foreground"
+					>
+						{node.text}
+					</code>
+				);
 			case "bold":
 				return (
 					<strong key={index} className="font-semibold text-night-foreground">
@@ -78,29 +87,73 @@ export const DescriptionText = memo(function DescriptionText({
 				className
 			)}
 		>
-			{blocks.map((block, index) =>
-				block.type === "paragraph" ? (
-					<p key={index}>
-						{block.lines.map((line, at) => (
-							<span key={at}>
-								{at > 0 && <br />}
-								<Inlines nodes={line} />
-							</span>
-						))}
-					</p>
-				) : (
-					<ul
-						key={index}
-						className="flex list-disc flex-col gap-1.5 pl-5 marker:text-night-accent-text"
-					>
-						{block.items.map((item, at) => (
-							<li key={at} className="pl-0.5">
-								<Inlines nodes={item} />
-							</li>
-						))}
-					</ul>
-				)
-			)}
+			{blocks.map((block, index) => (
+				<Block key={index} block={block} />
+			))}
 		</div>
 	);
 });
+
+function List({ list }: { list: DescriptionList }) {
+	const Tag = list.start === undefined ? "ul" : "ol";
+	return (
+		<Tag
+			start={list.start}
+			className={cn(
+				"flex flex-col gap-1.5 pl-5 marker:text-night-accent-text",
+				list.start === undefined ? "list-disc" : "list-decimal"
+			)}
+		>
+			{list.items.map((item, i) => (
+				<li key={i} className="pl-0.5">
+					<Inlines nodes={item.nodes} />
+					{item.children.map((child, j) => (
+						<List key={j} list={child} />
+					))}
+				</li>
+			))}
+		</Tag>
+	);
+}
+
+function Block({ block }: { block: DescriptionBlock }) {
+	if (block.type === "list") return <List list={block} />;
+	const lines = block.lines.map((line, at) => (
+		<span key={at}>
+			{at > 0 && <br />}
+			<Inlines nodes={line} />
+		</span>
+	));
+	if (block.type === "heading") {
+		const Tag = (["h2", "h3", "h4", "h5", "h6", "h6"] as const)[
+			block.level - 1
+		]!;
+		return (
+			<Tag
+				className={cn(
+					"font-display font-bold text-night-foreground",
+					block.level === 1
+						? "text-xl"
+						: block.level === 2
+							? "text-lg"
+							: "text-base"
+				)}
+			>
+				{lines}
+			</Tag>
+		);
+	}
+	if (block.type === "quote")
+		return (
+			<blockquote className="border-l-2 border-night-accent pl-3">
+				{lines}
+			</blockquote>
+		);
+	if (block.type === "code")
+		return (
+			<pre className="rounded-lg bg-night-surface-raised p-3 font-mono text-sm whitespace-pre-wrap text-night-foreground">
+				<code>{lines}</code>
+			</pre>
+		);
+	return <p>{lines}</p>;
+}

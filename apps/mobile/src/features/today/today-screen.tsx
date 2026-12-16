@@ -4,17 +4,19 @@ import {
 	activeMerges,
 	addDays,
 	buildYearGrid,
-	clampYear,
+	heatmapPeriod,
+	heatmapSummary,
+	type HeatmapPeriod,
+	filteredHeatmapRoutine,
 	firstDayOfYear,
 	type GridCell,
 	heatmapYearRange,
 	overviewNeedsPreviousYear,
 	overviewStats,
-	parseCalendarDate,
 	PREVIEW_DAYS,
 } from "@habits/core";
 import { useRouter } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import {
 	useDesktopOrganization,
@@ -36,13 +38,14 @@ import { TimezoneBanner } from "@/features/settings/timezone-banner.tsx";
 import { TabHeader } from "@/features/shell/tab-header.tsx";
 import { usePalette } from "@/ui/theme.tsx";
 import { IconButton } from "@/ui/button.tsx";
+import { FocusPressable } from "@/ui/focus-pressable.tsx";
 import { DisplayText } from "@/ui/display-text.tsx";
 import { useTodayState } from "./today-state.tsx";
 import { WeekStrip } from "./week-strip.tsx";
 
 /**
- * The Hoje tab: WeekStrip + expandable annual heatmap + selected day's
- * habits. Uses `useTodayState()` so `selectedDate`, `historyExpanded`, `year`,
+ * The Hoje tab: WeekStrip + expandable heatmap + selected day's
+ * habits. Uses `useTodayState()` so `selectedDate`, `historyExpanded`, `period`,
  * `scrollOffset`, and `filterIds` persist across tab switches and collapse.
  */
 export function TodayScreen() {
@@ -53,12 +56,15 @@ export function TodayScreen() {
 	const {
 		selectedDate,
 		historyExpanded,
-		year,
+		period,
+		anchor,
+		moveMap,
+		mapRevision,
 		scrollOffset,
 		filterIds,
 		setSelectedDate,
 		setHistoryExpanded,
-		setYear,
+
 		setScrollOffset,
 		setFilterIds,
 		returnToToday,
@@ -80,7 +86,11 @@ export function TodayScreen() {
 	);
 	const earliest = firstDayOfYear(range.first);
 	const latest = addDays(today, PREVIEW_DAYS);
-	const activeYear = year === null ? range.last : clampYear(year, range);
+	const interval = useMemo(
+		() => heatmapPeriod(period, anchor ?? today, today, range),
+		[period, anchor, today, range]
+	);
+	const activeYear = interval.year;
 
 	const validFilterIds = useMemo(() => {
 		if (!habits.data) return filterIds;
@@ -96,49 +106,26 @@ export function TodayScreen() {
 		return raw;
 	}, [selectedDate, today, habits.data, earliest, latest]);
 
-	// Tracks which year the stored `scrollOffset` belongs to, so scrolling to 0
-	// is distinguished from an untouched year while surviving collapse/expand.
-	const [scrolledYear, setScrolledYear] = useState<number | null>(null);
-	const restoredScrollOffset =
-		scrollOffset > 0 || scrolledYear === activeYear ? scrollOffset : null;
-
-	const goToYear = useCallback(
-		(nextYear: number) => {
-			setScrolledYear(null);
-			setScrollOffset(0);
-			setYear(nextYear >= range.last ? null : nextYear);
-		},
-		[range.last, setScrollOffset, setYear]
-	);
-
 	const selectDate = useCallback(
 		(next: CalendarDate) => {
 			setSelectedDate(next === today ? null : next);
-			const nextYear = clampYear(parseCalendarDate(next).year, range);
-			if (nextYear !== activeYear) {
-				goToYear(nextYear);
-			}
+			if (next < interval.start || next > interval.end)
+				moveMap(period, next > today ? null : next);
 		},
-		[today, range, activeYear, goToYear, setSelectedDate]
+		[today, period, interval, setSelectedDate, moveMap]
 	);
+	const handleReturnToToday = () => returnToToday(today);
+	const changePeriod = (next: HeatmapPeriod) => {
+		const target =
+			date >= interval.start && date <= interval.end ? date : (anchor ?? today);
+		moveMap(next, target >= today ? null : target);
+	};
 
-	const handleReturnToToday = useCallback(() => {
-		const todayYear = parseCalendarDate(today).year;
-		if (todayYear !== activeYear) {
-			setScrolledYear(null);
-			setScrollOffset(0);
-		}
-		returnToToday(today);
-	}, [today, activeYear, setScrollOffset, returnToToday]);
-
-	const handleScrollOffsetChange = useCallback(
-		(offset: number) => {
-			setScrolledYear(activeYear);
-			setScrollOffset(offset);
-		},
-		[activeYear, setScrollOffset]
+	const filteredHabit = filteredHeatmapRoutine(
+		validFilterIds,
+		habits.data,
+		organization.data
 	);
-
 	const filterOption = useMemo(
 		() => (validFilterIds.length > 0 ? { habitIds: validFilterIds } : {}),
 		[validFilterIds]
@@ -169,12 +156,15 @@ export function TodayScreen() {
 						year: activeYear,
 						today,
 						summary: summary.data,
+						interval,
+						filteredHabit,
 						previewDays: PREVIEW_DAYS,
 					})
 				: null,
-		[historyExpanded, summary.data, activeYear, today]
+		[historyExpanded, summary.data, activeYear, today, interval, filteredHabit]
 	);
 
+	const totals = useMemo(() => (grid ? heatmapSummary(grid) : null), [grid]);
 	const stats = useMemo(() => {
 		if (!historyExpanded || !currentYearSummary.data || !summary.data) {
 			return null;
@@ -227,6 +217,7 @@ export function TodayScreen() {
 						today={today}
 						selected={date}
 						filterIds={validFilterIds}
+						filteredHabit={filteredHabit}
 						onSelect={selectDate}
 					/>
 					<Pressable
@@ -258,38 +249,96 @@ export function TodayScreen() {
 								<OverviewStrip stats={stats} year={activeYear} />
 							)}
 
-							<View className="-ml-3 flex-row items-center justify-between gap-2">
-								<View className="flex-row items-center">
-									<IconButton
-										icon="chevron-left"
-										label="Ano anterior"
-										disabled={activeYear <= range.first}
-										onPress={() => goToYear(activeYear - 1)}
-									/>
-									<DisplayText
-										accessibilityRole="header"
-										accessibilityLiveRegion="polite"
-										className="text-3xl tracking-tight text-night-foreground"
-										style={{ fontVariant: ["tabular-nums"] }}
-									>
-										{activeYear}
-									</DisplayText>
-									<IconButton
-										icon="chevron-right"
-										label="Próximo ano"
-										disabled={activeYear >= range.last}
-										onPress={() => goToYear(activeYear + 1)}
-									/>
-								</View>
-								{habits.data && habits.data.length > 0 ? (
-									<HabitFilter
-										habits={habits.data}
-										selectedIds={validFilterIds}
-										onChange={setFilterIds}
-									/>
-								) : null}
-							</View>
-
+							{!noHabits && (
+								<>
+									<View className="flex-row flex-wrap justify-between items-center gap-1">
+										<View className="flex-row flex-wrap items-center gap-1">
+											{(["year", "quarter", "month"] as const).map((value) => (
+												<FocusPressable
+													key={value}
+													accessibilityRole="button"
+													accessibilityState={{ selected: period === value }}
+													className={`min-h-touch min-w-touch items-center justify-center rounded-lg px-2 ${period === value ? "bg-night-accent" : "active:bg-night-surface-raised"}`}
+													onPress={() => changePeriod(value)}
+												>
+													<Text
+														className={`text-sm font-semibold ${period === value ? "text-night-accent-on" : "text-night-muted"}`}
+													>
+														{value === "year"
+															? "Ano"
+															: value === "quarter"
+																? "Trimestre"
+																: "Mês"}
+													</Text>
+												</FocusPressable>
+											))}
+										</View>
+										<FocusPressable
+											accessibilityRole="button"
+											accessibilityLabel="Voltar para hoje"
+											onPress={handleReturnToToday}
+											className="min-h-touch justify-center px-2"
+										>
+											<Text className="text-sm font-semibold text-night-accent-text">
+												Hoje
+											</Text>
+										</FocusPressable>
+									</View>
+									<View className="flex-row items-center">
+										<IconButton
+											icon="chevron-left"
+											label={
+												period === "year"
+													? "Ano anterior"
+													: period === "quarter"
+														? "Trimestre anterior"
+														: "Mês anterior"
+											}
+											disabled={!interval.previous}
+											onPress={() =>
+												interval.previous && moveMap(period, interval.previous)
+											}
+										/>
+										<DisplayText
+											accessibilityRole="header"
+											accessibilityLiveRegion="polite"
+											className="flex-1 text-center text-xl text-night-foreground"
+											style={{ fontVariant: ["tabular-nums"] }}
+										>
+											{interval.label}
+										</DisplayText>
+										<IconButton
+											icon="chevron-right"
+											label={
+												period === "year"
+													? "Próximo ano"
+													: period === "quarter"
+														? "Próximo trimestre"
+														: "Próximo mês"
+											}
+											disabled={!interval.next}
+											onPress={() =>
+												interval.next && moveMap(period, interval.next)
+											}
+										/>
+									</View>
+									<View className="flex-row items-center justify-between gap-2">
+										<Text
+											accessibilityLiveRegion="polite"
+											className="flex-1 text-sm text-night-muted"
+										>
+											{totals?.text}
+										</Text>
+										{habits.data && habits.data.length > 0 ? (
+											<HabitFilter
+												habits={habits.data}
+												selectedIds={validFilterIds}
+												onChange={setFilterIds}
+											/>
+										) : null}
+									</View>
+								</>
+							)}
 							{summary.isError && !summary.data ? (
 								<HeatmapError
 									error={summary.error}
@@ -300,15 +349,17 @@ export function TodayScreen() {
 							) : grid ? (
 								<View className="gap-3">
 									<HeatmapGrid
+										key={mapRevision + ":" + interval.start}
+										label={interval.label}
 										grid={grid}
 										filtered={validFilterIds.length === 1}
 										selectedDate={date}
-										initialScrollOffset={restoredScrollOffset}
-										onScrollOffsetChange={handleScrollOffsetChange}
+										initialScrollOffset={scrollOffset}
+										onScrollOffsetChange={setScrollOffset}
 										onOpenDay={handleSelectCell}
 									/>
-									<View className="flex-row flex-wrap items-center justify-between gap-2">
-										<Text className="flex-1 text-xs text-night-subtle">
+									<View className="gap-2">
+										<Text className="text-sm text-night-muted">
 											Sequência: dias com 80% ou mais.
 										</Text>
 										<HeatmapLegend />

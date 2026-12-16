@@ -133,3 +133,14 @@
 [data-scrollbar="night"]:hover::-webkit-scrollbar-thumb {
 	background-color: var(--color-night-subtle);
 }
+
+/* Include controls rendered in portals and pseudo-element indicators. */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		transition: none !important;
+		animation: none !important;
+		scroll-behavior: auto !important;
+	}
+}

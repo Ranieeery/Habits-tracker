@@ -1,11 +1,13 @@
 // The Hoje tab's strip of the last days (2.6.0). Dates, ratios and levels
 // come from @habits/core; this only picks the days and words them.
-import type { CalendarDate, SummaryDay } from "@habits/contracts";
+import type { CalendarDate, Habit, SummaryDay } from "@habits/contracts";
 import {
 	addDays,
 	completionRatio,
 	type HeatmapLevel,
 	heatmapLevel,
+	heatmapState,
+	isHeatmapPaused,
 	parseCalendarDate,
 	weekdayOf,
 } from "@habits/core";
@@ -25,6 +27,7 @@ export interface StripDay {
 	/** "12" */
 	dayOfMonth: string;
 	level: HeatmapLevel;
+	state: ReturnType<typeof heatmapState>;
 	/** False when `possible === 0` (distinct from a 0% scheduled day). */
 	scheduled: boolean;
 	isToday: boolean;
@@ -47,7 +50,8 @@ export function stripNeedsPreviousYear(today: CalendarDate): boolean {
 /** The strip's days, oldest first, from the year summaries loaded so far. */
 export function stripDays(
 	today: CalendarDate,
-	summaries: readonly SummaryDay[]
+	summaries: readonly SummaryDay[],
+	filteredHabit?: Habit
 ): StripDay[] {
 	const byDate = new Map(summaries.map((day) => [day.date, day]));
 	return Array.from({ length: STRIP_DAYS }, (_, index) => {
@@ -59,14 +63,24 @@ export function stripDays(
 		const ratio = completionRatio(completed, possible);
 		const name = weekdayName(weekdayOf(date));
 		const isToday = date === today;
-		const status = !scheduled
-			? "nenhum hábito previsto"
-			: `${completed} de ${possible} hábitos (${formatPercent(ratio)})`;
+		const state = heatmapState({
+			relation: isToday ? "today" : "past",
+			completed,
+			possible,
+			paused: !!filteredHabit && isHeatmapPaused(filteredHabit, date),
+		});
+		const status =
+			state === "paused"
+				? "rotina pausada"
+				: !scheduled
+					? "nenhum hábito previsto"
+					: `${completed} de ${possible} hábitos (${formatPercent(ratio)})`;
 		return {
 			date,
 			initial: name.charAt(0).toUpperCase(),
 			dayOfMonth: String(parseCalendarDate(date).day),
 			level: heatmapLevel(ratio),
+			state,
 			scheduled,
 			isToday,
 			label: `${name}, ${formatDayMonth(date)}${isToday ? " (hoje)" : ""}: ${status}`,

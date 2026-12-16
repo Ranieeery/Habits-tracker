@@ -1,3 +1,4 @@
+import { clearManagementViews } from "@/features/habits/use-management-view.ts";
 // Code-based route tree (no codegen, so `tsc` never depends on a generated
 // file). Everything but /login sits under the pathless "app" route, whose
 // beforeLoad sends visitors without a session to the login screen.
@@ -157,6 +158,7 @@ export function createAppRouter(
 	{ history }: CreateAppRouterOptions = {}
 ) {
 	const queryClient = createQueryClient(() => {
+		clearManagementViews();
 		queryClient.setQueryData(queryKeys.session, null);
 		const { pathname, href } = router.state.location;
 		if (pathname === "/login") return;

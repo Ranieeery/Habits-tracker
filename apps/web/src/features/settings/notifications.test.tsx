@@ -179,3 +179,14 @@ describe("turning the morning digest on", () => {
 		expect(screen.queryByText("Não foi possível ativar o resumo")).toBeNull();
 	});
 });
+
+it("explains the local block while keeping account preferences available", async () => {
+	renderApp("/settings", { push: fakePush({ support: () => "denied" }) });
+	const reminder = await screen.findByRole("switch", {
+		name: /Lembrete diário/,
+	});
+	expect(reminder).toHaveAccessibleDescription(/permita notificações/);
+	expect(reminder).toBeDisabled();
+	expect(screen.getByRole("switch", { name: /Resumo da manhã/ })).toBeEnabled();
+	expect(screen.getByRole("switch", { name: /Mostrar nomes/ })).toBeEnabled();
+});

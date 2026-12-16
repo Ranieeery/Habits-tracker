@@ -1,20 +1,28 @@
-import type { CalendarDate, SummaryDay } from "@habits/contracts";
+import type { CalendarDate, Habit, SummaryDay } from "@habits/contracts";
 import {
 	addDays,
 	completionRatio,
 	heatmapLevel,
+	heatmapState,
+	isHeatmapPaused,
 	weekdayOf,
 } from "@habits/core";
 import { useLayoutEffect, useRef } from "react";
 import { formatLongDate, weekdayInitial } from "@/lib/format.ts";
 import { cn } from "@/lib/utils.ts";
-import { LEVEL_CLASSES } from "./heatmap-utils.ts";
+import {
+	LEVEL_CLASSES,
+	PAUSE_MARK,
+	ZERO_MARK,
+	PERFECT_MARK,
+} from "./heatmap-utils.ts";
 
 /** The same rolling seven days as Android. Keep the selected day in view
  * when seven touch targets no longer fit across the viewport. */
 export function WeekStrip({
 	today,
 	selected,
+	filteredHabit,
 	earliest,
 	current,
 	previous,
@@ -22,6 +30,7 @@ export function WeekStrip({
 }: {
 	today: CalendarDate;
 	selected: CalendarDate;
+	filteredHabit?: Habit;
 	earliest: CalendarDate;
 	current?: readonly SummaryDay[];
 	previous?: readonly SummaryDay[];
@@ -66,11 +75,19 @@ export function WeekStrip({
 					completed: 0,
 				};
 				const level = heatmapLevel(completionRatio(completed, possible));
+				const state = heatmapState({
+					relation: date === today ? "today" : "past",
+					possible,
+					completed,
+					paused: !!filteredHabit && isHeatmapPaused(filteredHabit, date),
+				});
 				const status = !available
 					? "progresso indisponível"
-					: possible
-						? `${completed} de ${possible} hábitos concluídos`
-						: "nenhum hábito previsto";
+					: state === "paused"
+						? "rotina pausada"
+						: possible
+							? `${completed} de ${possible} hábitos concluídos`
+							: "nenhum hábito previsto";
 				return (
 					<button
 						key={date}
@@ -102,12 +119,11 @@ export function WeekStrip({
 						<span
 							aria-hidden="true"
 							className={cn(
-								"mt-1 size-3 rounded-sm",
-								!available
-									? "bg-night-border"
-									: possible
-										? LEVEL_CLASSES[level]
-										: "border border-dashed border-night-subtle"
+								"mt-1 size-3 rounded-[3px]",
+								!available ? "bg-night-border" : LEVEL_CLASSES[level],
+								!!available && state === "paused" && PAUSE_MARK,
+								!!available && state === "zero" && ZERO_MARK,
+								!!available && state === "perfect" && PERFECT_MARK
 							)}
 						/>
 					</button>

@@ -627,3 +627,26 @@ describe("local migration 5 and Phase 3 store methods", () => {
 		]);
 	});
 });
+
+it("keeps archive placements account-bound and ignores stale responses", async () => {
+	const local = createLocalStore(async () => openNodeDatabase());
+	await local.ensureUser("first");
+	const snapshot = { version: 2, placements: { [HABIT]: false } };
+	expect(await local.saveHistoryArchive("first", snapshot)).toBe(true);
+	expect(
+		await local.saveHistoryArchive("first", {
+			version: 1,
+			placements: { [HABIT]: true },
+		})
+	).toBe(false);
+	expect(await local.getHistoryArchive()).toEqual({
+		userId: "first",
+		archive: snapshot,
+	});
+	await local.ensureUser("second");
+	expect(await local.saveHistoryArchive("first", snapshot)).toBe(false);
+	expect(await local.getHistoryArchive()).toEqual({
+		userId: "second",
+		archive: null,
+	});
+});

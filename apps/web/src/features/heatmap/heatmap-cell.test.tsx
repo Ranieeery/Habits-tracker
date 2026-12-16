@@ -3,7 +3,7 @@ import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderInRouter, TODAY } from "@/test/harness.tsx";
 import { HeatmapCell } from "./heatmap-cell.tsx";
-import { cellLabel } from "./heatmap-utils.ts";
+import { cellLabel, tooltipText } from "./heatmap-utils.ts";
 
 function cellOf(date: string, completed: number, possible: number): GridCell {
 	const grid = buildYearGrid({
@@ -94,4 +94,30 @@ describe("HeatmapCell", () => {
 		await renderInRouter(<HeatmapCell col={0} cell={padding} />);
 		expect(screen.queryByRole("link")).not.toBeInTheDocument();
 	});
+});
+
+it.each([
+	[0, 0, "empty"],
+	[0, 5, "zero"],
+	[4, 5, "partial"],
+	[5, 5, "perfect"],
+] as const)(
+	"distinguishes %i of %i as %s",
+	async (completed, possible, state) => {
+		await renderInRouter(
+			<HeatmapCell col={0} cell={cellOf(TODAY, completed, possible)} />
+		);
+		const link = screen.getByRole("link");
+		expect(link).toHaveAttribute("data-state", state);
+		expect(link.classList.contains("rounded-full")).toBe(state === "perfect");
+	}
+);
+it("announces confirmed pauses on focus and hover", async () => {
+	const paused = { ...cellOf(TODAY, 0, 0), paused: true };
+	await renderInRouter(<HeatmapCell col={0} cell={paused} />);
+	expect(screen.getByRole("link", { name: /rotina pausada/ })).toHaveAttribute(
+		"data-state",
+		"paused"
+	);
+	expect(tooltipText(paused).detail).toBe("Rotina pausada");
 });

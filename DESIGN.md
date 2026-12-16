@@ -4,6 +4,10 @@ Referência visual do Habits desde a 2.4.0. Os valores ficam só em `packages/de
 
 ## Identidade e tom
 
+### Histórico
+
+Em Hábitos → Histórico, mostrar Geral e Arquivados com contagem de cartões. Preservar a situação original em cada cartão. Na busca por nome, indicar que os resultados incluem as duas abas e identificar os itens de Arquivados por texto. Usar **Mover para Arquivados** e **Voltar ao Geral** para organização. Manter as ações de retomar ou reabrir separadas.
+
 ### Hoje e pendências
 
 Na página inicial web, a partir de 64 rem, alinhar o ano, filtro e indicadores à largura do mapa. Usar até 90 rem no conjunto, reservando de 22,5 a 25 rem para o painel do dia. Posicionar a criação abaixo da data, livre das setas de navegação. Manter os prazos acionáveis no painel e exibir recuperações fora da meta.
@@ -16,7 +20,15 @@ Manter a ordem personalizada de Hoje e o foco na linha ao concluir ou desmarcar.
 
 ### Desktop em validação
 
-O card usa o dia da semana como título e a data por extenso abaixo, com o ano quando difere do atual. Em Hoje, a segunda linha inclui o dia da semana. O aviso de leitura fica separado. No formulário completo, Rotina / Tarefa precede Nome. A ação de usar uma tarefa arquivada fica junto ao rótulo do campo de busca.
+O card usa o dia da semana como título e a data por extenso abaixo, com o ano quando difere do atual. Em Hoje, a segunda linha inclui o dia da semana. O aviso de leitura fica separado.
+
+### Criação e edição
+
+No formulário completo, escolher **Rotina** ou **Tarefa** antes de preencher o nome. Manter o caminho curto do primeiro hábito. Na rotina, resumir a frequência e permitir personalizá-la. Quando os sete dias não couberem em uma linha com alvos de 44 px, distribuir em duas linhas equilibradas. Na tarefa, manter **Usar tarefa anterior** junto ao nome e distinguir data única de prazo.
+
+Deixar a descrição recolhível, com resumo quando preenchida. Exibir os erros junto ao campo, abrir a seção correspondente e levar o foco ao primeiro erro. Manter uma única ação de salvar acessível durante a rolagem e reservar espaço para que o teclado e o rodapé não cubram o conteúdo. Preservar a prévia, o alcance da edição e a confirmação de alterações retroativas.
+
+### Organização dos hábitos
 
 Em Hábitos e no menu Hoje do Android, a classificação mostra a categoria e a origem (automática ou manual). O menu oferece a outra categoria e permite fixar a atual ou restaurar a classificação automática. Sem categoria, oferece as duas opções.
 
@@ -67,9 +79,23 @@ Regras: só tokens (nada de hex nem classes de cor do Tailwind); alpha só por m
 
 **Sobre o aplicativo.** Em Ajustes, após Conta, alinhar a versão em execução e, no Android, o build nativo em linhas distintas. Usar rótulos explícitos para datas e estados da atualização. Anunciar mudanças de estado, evitar verificações simultâneas e oferecer a ação de reiniciar ou recarregar somente quando a atualização estiver pronta.
 
-**Célula do heatmap**: quadrado `night-heat-N`; nível 0 com contorno interno `night-border-strong`; níveis 4-5 com brilho estático (`night-glow`). Hoje: anel `night-foreground` com afastamento. A **lente** acompanha o ponteiro sem alterar a intensidade da célula. O foco por teclado tem contorno próprio. Ativo: abre o dia. Todo dia tem rótulo acessível com data e "N de M".
+### Mapa de atividade
 
-**Prévia dos próximos dias** (2.14.0): no ano corrente, os 7 dias depois de hoje (`PREVIEW_DAYS`) são quadrados com **contorno tracejado** `night-subtle` (≥ 3:1 sobre o fundo e os painéis), sem preenchimento e sem nível. **Nenhum indicador de conteúdo** na grade (nada de ponto, contagem ou cor por tipo): o que está programado só aparece ao abrir o dia. A grade continua até 31/12: os dias depois da prévia seguem como marcadores inertes (nível 0 a 40%, sem abrir). Só quando os 7 dias passam de 31/12 a grade entra no ano seguinte, com o rótulo "jan", até o 7º dia; depois dele não se desenha nada. Rótulo "20 de outubro, dia futuro, toque para ver o que está programado"; tooltip (web) ou balão (celular) só com a data e "Dia futuro". Mesma varredura de entrada das outras células. A legenda termina com um quadrado tracejado e "Futuro".
+**Ano, Trimestre e Mês** mostram o intervalo escolhido, a navegação anterior e seguinte e um atalho para hoje. O resumo acompanha o filtro e o intervalo. Os indicadores de sequência, semana e mês mantêm suas referências. Ao redimensionar, conservar a data em consulta visível. Preservar os alvos da grade e a navegação por teclado na web e por semana no TalkBack.
+
+| Situação                                 | Marca na grade e na faixa semanal                          |
+| ---------------------------------------- | ---------------------------------------------------------- |
+| Sem previsão                             | Fundo discreto sem contorno de pendência                   |
+| Zero conclusões com atividades previstas | Contorno contínuo                                          |
+| Parcial                                  | Escala roxa do tema com brilho reduzido nos níveis altos   |
+| 100%                                     | Círculo no nível máximo, com anel circular quando for hoje |
+| Pausa confirmada                         | Diagonal ao filtrar uma única rotina                       |
+| Hoje                                     | Anel externo que preserva a marca interna                  |
+| Prévia                                   | Contorno tracejado na grade                                |
+
+A lente acompanha o ponteiro sem alterar a intensidade da célula. Usar foco próprio por teclado e rótulos com data e resultado. A [regra de contagem](docs/ARCHITECTURE.md#possível-contado-e-o-heatmap) é comum aos dois clientes.
+
+**Prévia dos próximos dias** (2.14.0): no período corrente, os 7 dias depois de hoje (`PREVIEW_DAYS`) são quadrados com **contorno tracejado** `night-subtle` (≥ 3:1 sobre o fundo e os painéis), sem preenchimento e sem nível. **Nenhum indicador de conteúdo** na grade (nada de ponto, contagem ou cor por tipo): o que está programado só aparece ao abrir o dia. A grade continua até 31/12: os dias depois da prévia seguem como marcadores inertes (nível 0 a 40%, sem abrir). Só quando os 7 dias passam de 31/12 a grade entra no ano seguinte, com o rótulo "jan", até o 7º dia; depois dele não se desenha nada. Rótulo "20 de outubro, dia futuro, toque para ver o que está programado"; tooltip (web) ou balão (celular) só com a data e "Dia futuro". Mesma varredura de entrada das outras células. A legenda termina com um quadrado tracejado e "Futuro".
 
 **Dia futuro**: o cabeçalho de sempre, o aviso com ícone de olho "Dia futuro, somente leitura" e os hábitos programados numa lista **sem checkbox** (um círculo tracejado `night-subtle` no lugar), com a primeira linha da descrição e o ícone de nota; tarefa com prazo naquele dia leva o selo "Vence neste dia" (ícone e texto, estilo do selo de prazo). Sem nada: "Nada programado para este dia". Sem barra de progresso, "Novo hábito", edição ou "Desfazer". Uma data além de hoje+7 nunca abre: "Este dia ainda está longe" com o caminho de volta.
 
@@ -85,7 +111,11 @@ Regras: só tokens (nada de hex nem classes de cor do Tailwind); alpha só por m
 
 **Ações destrutivas** (2.11.0): arquivar é o caminho padrão; "Apagar" (`danger` ou ícone de lixeira) só aparece para hábitos já arquivados, sempre depois de uma confirmação com "Cancelar" em foco que diz o que se perde (o histórico sai do mapa), e termina com "Desfazer" por 6 s.
 
-**Descrição de hábito** (2.12.0): opcional, texto com um pouco de Markdown (negrito, itálico, listas, links). Nas listas do dia, a primeira linha da descrição abaixo do nome (`night-muted`, uma linha com reticências) e um ícone de nota (`night-muted`, alvo próprio de 44 px, fora do checkbox), só quando há descrição; ele abre um resumo (popover no web, folha inferior no celular) com as primeiras linhas e, se o texto continuar, "Abrir descrição completa", que leva à página do hábito: painel de cabeçalho com o único brilho da página, nome na fonte de display, a faixa da semana e o selo do cartão, e "Descrição" em painel próprio (marcadores de lista em `night-accent-text`) ou um vazio tracejado com "Adicionar descrição"; os painéis entram com fade e subida de 200 ms, escalonados. Links em `night-accent-text` sublinhados; nada é renderizado como HTML.
+### Descrições
+
+Na 2.29.0, a descrição opcional aceita o [subconjunto de Markdown do Habits](docs/ARCHITECTURE.md#formatação-das-descrições). Preservar a hierarquia dos títulos, os marcadores das listas e a indentação dos itens filhos. Identificar citações com uma barra lateral e usar fonte monoespaçada para código. Permitir quebra de linhas longas em telas estreitas.
+
+**Leitura.** Nas listas do dia, a primeira linha da descrição abaixo do nome (`night-muted`, uma linha com reticências) e um ícone de nota (`night-muted`, alvo próprio de 44 px, fora do checkbox), só quando há descrição; ele abre um resumo (popover no web, folha inferior no celular) com as primeiras linhas e, se o texto continuar, "Abrir descrição completa", que leva à página do hábito: painel de cabeçalho com o único brilho da página, nome na fonte de display, a faixa da semana e o selo do cartão, e "Descrição" em painel próprio (marcadores de lista em `night-accent-text`) ou um vazio tracejado com "Adicionar descrição"; os painéis entram com fade e subida de 200 ms, escalonados. Links em `night-accent-text` sublinhados; nada é renderizado como HTML.
 
 **Resumo da descrição** (2.14.1, popover no web, folha no celular): um cartão em três faixas com ritmo fixo. (1) O **nome** na fonte de exibição, `lg` no web e `xl` no celular, semibold, no máximo **2 linhas** com reticências (o nome inteiro continua no `title` e para o leitor de tela). (2) O **corpo** em texto secundário (`night-muted`, `sm`/15 dp, entrelinha 24), 8 px abaixo do nome; negrito sobe para `night-foreground`, o que dá hierarquia dentro do texto apagado. O corte é o de sempre (core: 4 linhas, 280 caracteres); quando há corte, as últimas ~2 linhas **esmaecem** até sumir (máscara no web, gradiente sobre `night-surface` no celular), indicando que o texto continua. Esse fim fica abaixo do AA de propósito, porque o texto inteiro está a um toque. (3) Um **divisor** de 1 px e a ação **"Abrir descrição completa"** (sempre presente, mesmo com texto curto) ocupando a largura toda: rótulo `night-accent-text` à esquerda e seta à direita, ≥ 44 px (56 dp no celular). No web, o divisor é `night-border-strong` (o `night-border` some sobre `night-surface-overlay`), o rodapé é um link com hover em `night-accent/15`, a seta anda 2 px (só com movimento) e o anel de foco fica por dentro. No celular, o divisor é `night-border`, a ação é um botão com dica e realce `night-surface-raised` no toque, fica fora da rolagem (fonte grande nunca a empurra para fora) e no terço de baixo. Espaço interno 16 px no web e 20 dp no celular. Sem descrição não há cartão: o ícone de nota nem aparece.
 
@@ -112,7 +142,13 @@ Regras: só tokens (nada de hex nem classes de cor do Tailwind); alpha só por m
 - _Dialog/folha_: título "Adiar {nome}", "Só a ocorrência de 20/10. A repetição do hábito não muda.", atalhos como opções de 44 px+ ("Amanhã" e "Daqui a 1 semana" a partir de hoje; "Dia seguinte" e "Uma semana depois" a partir de um dia da prévia; a data à direita em `night-muted`), selecionada com contorno `night-accent` sobre `night-accent/15`; inválida sem realce, texto `night-subtle` e o motivo embaixo. "Escolher data" abre o seletor de datas do formulário, limitado ao intervalo válido. Embaixo, o efeito em `night-bg` com borda `night-border` ("O dia 20/10 deixa de contar este hábito (sem falha). Passa para 27/10." e "Resta 1 adiamento."; o último em `night-warning`: "Este é o último adiamento desta ocorrência."). Botão primário "Adiar". Uma falha aparece em `night-danger` e a escolha fica.
 - _Depois_: "Adiado para 27/10" com "Desfazer" por 6 s. No novo dia, o selo **"Adiado de 20/10"** (ícone de calendário com seta e texto `night-muted`, contorno `night-border-strong`, como "Arquivado"), lido ", adiado de 20 de outubro". Atrasada, a ocorrência mostra só "Atrasado desde 27/10 · adiado" (o selo de atraso prevalece). No dia de origem (hoje ou prévia, nunca dias passados), uma nota somente leitura sob a lista: ícone `night-subtle`, "Pagar conta · Adiado para 27/10" em `night-muted`, sem checkbox.
 
-**Cartão de hábito** (tela Hábitos): alça `⋮⋮` à esquerda, nome em destaque, selo "Hoje" (`night-success` sobre `night-success-surface`) ou "Próxima: …" (contorno `night-border`), e a **faixa de dias**: para dias da semana, as 7 iniciais em pílulas, acesas em `night-accent` nos dias do hábito, apagadas com contorno nos outros e um ponto `night-accent-text` sob hoje; para os demais tipos, o ícone do tipo em `night-accent-text` e o resumo. Lida como uma frase ("Repete: seg, qua, sex"); as pílulas são decorativas. As abas Ativos e Histórico mostram a quantidade de cartões. A situação é textual, com destaque para atrasos. No Histórico, a busca por nome combina com os filtros de tipo e situação. Ocorrências vinculadas abrem no próprio cartão na web e em uma folha no Android. O mapa anual mantém sua navegação independente.
+**Hábitos e Histórico.** Manter “Novo hábito” em destaque e reunir Modo férias e Unir tarefas em um controle secundário. Manter as abas estáveis durante a navegação. Ao retornar, recuperar a visualização anterior sem expor o texto da busca na URL.
+
+**Insights.** Exibir o período encerrado ontem, o período anterior e a variação em pontos percentuais. Manter os valores juntos quando o nome ocupar várias linhas. Tratar a ausência de dados separadamente de 0%. Identificar a seleção de 4 ou 12 semanas também por forma ou texto.
+
+**Ajustes.** Mostrar o estado de permissão junto aos controles de notificação. Explicar como liberar o recebimento local e quais preferências da conta continuam disponíveis nos outros aparelhos.
+
+**Cartão de hábito** (tela Hábitos): alça `⋮⋮` à esquerda, nome em destaque, selo neutro "Hoje" ou "Próxima: …" (contorno `night-border`), e a **faixa de dias**: para todos os dias, o resumo “Todos os dias”. Para uma seleção de dias da semana, as 7 iniciais em pílulas, acesas em `night-accent` nos dias do hábito, apagadas com contorno nos outros e um ponto `night-accent-text` sob hoje; para os demais tipos, o ícone do tipo em `night-accent-text` e o resumo. Lida como uma frase ("Repete: seg, qua, sex"); as pílulas são decorativas. As abas Ativos e Histórico mostram a quantidade de cartões. A situação é textual, com destaque para atrasos. No Histórico, a busca por nome combina com os filtros de tipo e situação. Ocorrências vinculadas abrem no próprio cartão na web e em uma folha no Android. O mapa anual mantém sua navegação independente.
 
 **Reordenar**: arrastar pela alça (mouse e toque; o cartão erguido ganha borda `night-accent-text` e sombra, os outros abrem espaço em 150 ms, só com movimento); pelo teclado na alça (Espaço pega, ↑/↓ movem, Espaço solta, Esc cancela, tudo anunciado); botões subir/descer visíveis a partir de `md` e no menu "Mais ações" no celular. Mover não pede confirmação nem tem "Desfazer": basta mover de volta.
 

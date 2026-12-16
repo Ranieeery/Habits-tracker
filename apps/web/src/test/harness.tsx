@@ -94,6 +94,7 @@ export function defaultRoutes(
 	return {
 		"GET /v1/settings": () => json({ settings: SETTINGS }),
 		"GET /v1/habits": () => json({ habits: [] }),
+		"GET /v1/history-archive": () => json({ version: 0, placements: {} }),
 		"GET /v1/desktop-organization": () =>
 			json({ version: 0, classifications: {}, merges: [] }),
 		// 2.16.0: no postponed occurrences unless a test adds them.

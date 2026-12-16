@@ -1,3 +1,4 @@
+import { clearManagementViews } from "@/features/habits/use-management-view.ts";
 import { TimeZone } from "@habits/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -204,6 +205,7 @@ function AccountSection() {
 			return;
 		}
 		queryClient.clear();
+		clearManagementViews();
 		queryClient.setQueryData(queryKeys.session, null);
 		await navigate({ to: "/login", search: {}, replace: true });
 	};

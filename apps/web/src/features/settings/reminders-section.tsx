@@ -25,7 +25,7 @@ const DEVICE_STATUS: Record<PushSupport | EnableOutcome, string | null> = {
 	enabled: "Este navegador recebe notificações.",
 	prompt: null,
 	denied:
-		"Notificações bloqueadas neste navegador. Para recebê-las aqui, libere nas configurações do site (ícone ao lado do endereço). Os lembretes continuam valendo para seus outros aparelhos.",
+		"Notificações bloqueadas neste navegador. No ícone ao lado do endereço, abra as permissões do site, permita notificações e recarregue a página para ativar o lembrete diário. Você ainda pode configurar o resumo e a exibição dos nomes para os outros aparelhos.",
 	unsupported:
 		"Este navegador não recebe notificações (ou o app está em modo de desenvolvimento). Os lembretes continuam valendo para seus outros aparelhos.",
 	"ios-needs-install":
@@ -115,11 +115,23 @@ export function RemindersSection() {
 				Notificações
 			</h2>
 
+			{status && (
+				<p
+					id={ids.status}
+					role="status"
+					className="flex gap-2 rounded-lg bg-night-surface-raised p-3 text-sm text-night-muted"
+				>
+					<InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+					{status}
+				</p>
+			)}
+
 			<SettingRow
 				id={ids.digest}
 				icon={SunriseIcon}
 				title={`Resumo da manhã (${MORNING_DIGEST_TIME})`}
 				description="Horário fixo: o que acontece hoje e as datas únicas de amanhã."
+				describedBy={status ? ids.status : undefined}
 				checked={digestOn}
 				disabled={
 					flags.isPending || enableDigest.isPending || settings.isPending
@@ -133,21 +145,12 @@ export function RemindersSection() {
 				title="Lembrete diário"
 				description="Avisa quando ainda há hábitos pendentes no dia."
 				checked={enabled}
-				disabled={busy || settings.isPending}
+				disabled={
+					busy || settings.isPending || (support === "denied" && !enabled)
+				}
 				describedBy={status ? ids.status : undefined}
 				onCheckedChange={toggle}
 			/>
-
-			{status && (
-				<p
-					id={ids.status}
-					role="status"
-					className="flex gap-2 text-sm text-night-muted"
-				>
-					<InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-					{status}
-				</p>
-			)}
 
 			<fieldset className="flex flex-col gap-2">
 				<legend id={ids.time} className="text-sm font-semibold">
@@ -202,7 +205,7 @@ export function RemindersSection() {
 
 			<Button
 				variant="secondary"
-				className="self-start"
+				className="max-w-full self-start whitespace-normal"
 				disabled={sendTest.isPending}
 				onClick={() => sendTest.mutate()}
 			>

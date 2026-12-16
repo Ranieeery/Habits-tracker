@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils.ts";
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;
 
 const TYPE_ICONS: Record<string, LucideIcon> = {
+	weekdays: RepeatIcon,
 	interval: RepeatIcon,
 	monthly_days: CalendarDaysIcon,
 	once: PinIcon,
@@ -46,10 +47,14 @@ export function ScheduleStrip({
 }) {
 	const { schedule } = habit;
 	const text = formatSchedule(schedule, { today });
-	if (isSupportedSchedule(schedule) && schedule.type === "weekdays") {
+	if (
+		isSupportedSchedule(schedule) &&
+		schedule.type === "weekdays" &&
+		schedule.days.length !== 7
+	) {
 		const todayWeekday = weekdayOf(today);
 		return (
-			<p className="flex items-center gap-1">
+			<p className="flex max-w-full flex-wrap items-center gap-x-1 gap-y-2">
 				<span className="sr-only">Repete: {text}</span>
 				{WEEKDAYS.map((day) => {
 					const on = schedule.days.includes(day);

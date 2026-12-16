@@ -8,6 +8,7 @@ import {
 	deadlineLabel,
 	managementLabels,
 	type ManagementItem,
+	parseDescription,
 	formatSchedule,
 	formatDayMonthYear,
 	effectiveDueDate,
@@ -17,6 +18,7 @@ import {
 	periodLabel,
 	routineStatus,
 } from "@habits/core";
+import { DescriptionText } from "@/components/description-text.tsx";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { useScheduleOptions } from "@/lib/use-schedule-options.ts";
 import { cn } from "@/lib/utils.ts";
@@ -78,6 +80,7 @@ export function NextBadge({
 
 export interface HabitCardProps {
 	management?: ManagementItem;
+	inArchive?: boolean;
 	habit: Habit;
 	today: CalendarDate;
 	/** Past single dates and archived habits. */
@@ -96,6 +99,7 @@ export interface HabitCardProps {
 /** One habit in the habits screen: name, when it happens, and its actions. */
 export function HabitCard({
 	management,
+	inArchive,
 	habit,
 	today,
 	muted = false,
@@ -132,6 +136,11 @@ export function HabitCard({
 					>
 						{habit.name}
 					</span>
+					{inArchive && (
+						<span className="rounded-full border border-night-border-strong px-2 py-0.5 text-xs font-medium text-night-muted">
+							Em Arquivados
+						</span>
+					)}
 					{classification && (
 						<span className="text-xs text-night-muted">
 							{classification === "routine"
@@ -197,7 +206,9 @@ export function HabitCard({
 											formatDayMonthYear(row.completedOn)}
 								</p>
 								{row.habit.description && (
-									<p className="whitespace-pre-wrap">{row.habit.description}</p>
+									<DescriptionText
+										blocks={parseDescription(row.habit.description)}
+									/>
 								)}
 							</li>
 						))}

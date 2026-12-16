@@ -4,6 +4,36 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.29.0 Hábitos, Histórico, Insights e Ajustes
+
+- [ ] Nos dois temas, usar fonte ampliada e movimento reduzido. Em Hábitos, conferir “Novo hábito”, abrir as ações coletivas e reordenar com teclado ou TalkBack. Validar “Todos os dias” e uma rotina de dias alternados.
+- [ ] Em Histórico → Arquivados, buscar pelo nome, filtrar e rolar uma lista longa. Abrir um item e voltar. Conferir aba, filtros e posição. Recarregar a web e confirmar que a busca não aparece na URL. Trocar de conta e conferir que a busca anterior não reaparece.
+- [ ] Conferir a descrição curta e a completa com títulos, citação, listas numeradas e aninhadas, itálico com sublinhados, link, código curto e bloco de código longo. Verificar a leitura pelo TalkBack e a navegação por teclado até o link.
+- [ ] Em Insights, comparar 4 e 12 semanas com nomes longos, sem dados anteriores e com variação positiva, negativa e nula. Conferir o contraste da seleção ao passar o mouse.
+- [ ] Em Ajustes, conferir o aviso de permissão negada junto ao controle e verificar o que continua disponível para outros aparelhos. Não alterar permissões de produção durante o teste.
+
+## 2.28.0 Mapa de atividade
+
+- [ ] Em Hoje → Exibir histórico, alternar entre Ano, Trimestre e Mês nos dois temas. Conferir o total do intervalo com e sem filtro. Atravessar dezembro e janeiro e voltar para hoje. Conferir a prévia de sete dias.
+- [ ] Comparar dias com 0 de 0, 0 de 5, 4 de 5 e 5 de 5. Os dois últimos mantêm a sequência, só o último vira círculo. Conferir o formato também na faixa semanal, na legenda e com o anel de hoje. Verificar o brilho em ambiente escuro e o contraste em modo claro.
+- [ ] Filtrar uma rotina pausada e conferir a diagonal, o retorno e uma conclusão preservada. Ampliar o filtro e confirmar que a diagonal some.
+- [ ] Girar o aparelho com uma data selecionada, consultar dias por toque longo e arraste, navegar por semana com TalkBack e voltar para hoje. Na web, conferir setas, Home, End, Enter, foco após redimensionar e movimento reduzido.
+
+## 2.27.0 Criação e edição
+
+- [ ] Na web com 320 e 390 px e no Android com fonte ampliada, abrir o formulário por Hoje e Hábitos. Digitar um nome longo, abrir o teclado e conferir se o campo em foco, a prévia e a ação de salvar podem ser alcançados sem sobreposição.
+- [ ] Personalizar uma rotina diária. Selecionar dias da semana, mudar o início e definir duração. Conferir o último dia, a prévia e os sete alvos de toque nos dois temas.
+- [ ] Em Tarefa, testar data única, prazo e reaproveitamento com nova data. Cancelar a confirmação e conferir se a original ficou intacta.
+- [ ] Editar uma descrição, recolher e reabrir. Provocar erro em uma seção recolhida e conferir expansão, foco e leitura pelo TalkBack. Testar Voltar ou Esc com e sem alterações.
+- [ ] Editar a recorrência a partir de hoje e conferir a prévia antes de confirmar uma correção retroativa. Verificar se as conclusões anteriores foram preservadas.
+
+## 2.26.0 Geral e Arquivados
+
+- [ ] Em Hábitos → Histórico, conferir Geral, Arquivados e o total de cartões. Verificar arquivos antigos, tarefas canceladas e itens com nomes iguais.
+- [ ] Mover uma tarefa concluída e uma união de tarefas no navegador. Atualizar no Android e conferir as ocorrências, a situação, o mapa e a meta de Hoje. Voltar ao Geral no Android e conferir na web.
+- [ ] Buscar sem acentos pelas duas abas, aplicar os filtros e limpar o nome. Conferir a aba selecionada, os rótulos de arquivo, o foco do teclado e a leitura pelo TalkBack.
+- [ ] Reabrir o Android sem conexão, consultar as duas listas e confirmar que mover requer conexão. Testar uma edição concorrente e verificar se um aparelho preserva a escolha do outro ao atualizar.
+
 ## 2.25.0 Hoje no desktop
 
 - [ ] Conferir o mapa, os indicadores e as setas do painel com zoom de 100% e 200%, nos dois temas. Ao reduzir a janela, verificar se Próximos aparece uma única vez e o dia selecionado permanece.

@@ -1,3 +1,9 @@
+import { ChevronDownIcon } from "lucide-react";
+import {
+	DialogTitle,
+	DialogDescription,
+	DialogHeader,
+} from "@/components/ui/dialog.tsx";
 import { ApiClientError } from "@habits/api-client";
 import {
 	type ArchivedTask,
@@ -15,6 +21,8 @@ import {
 	buildFromDraft,
 	DEADLINE_LOCKED,
 	DESCRIPTION_COUNTER_FROM,
+	DESCRIPTION_HINT,
+	plainDescription,
 	descriptionError,
 	type DraftErrors,
 	draftFromHabit,
@@ -136,7 +144,7 @@ export function WeekdayPicker({
 			aria-labelledby={labelledBy}
 			aria-describedby={describedBy}
 			aria-invalid={describedBy ? true : undefined}
-			className="flex flex-wrap gap-2"
+			className="grid grid-cols-4 gap-2 @min-[22.25rem]:grid-cols-7"
 		>
 			{WEEKDAYS.map((day) => {
 				const selected = value.includes(day);
@@ -148,7 +156,7 @@ export function WeekdayPicker({
 						aria-label={weekdayName(day)}
 						title={weekdayName(day)}
 						onClick={() => toggle(day)}
-						className={cn("size-touch", toggleClass(selected))}
+						className={cn("min-h-touch", toggleClass(selected))}
 					>
 						{weekdayInitial(day)}
 					</button>
@@ -176,7 +184,7 @@ function MonthDayPicker({
 			aria-labelledby={labelledBy}
 			aria-describedby={describedBy}
 			aria-invalid={describedBy ? true : undefined}
-			className="grid grid-cols-7 gap-1"
+			className="grid grid-cols-5 gap-1 @min-[20.75rem]:grid-cols-7"
 		>
 			{MONTH_DAYS.map((day) => {
 				const selected = value.includes(day);
@@ -262,6 +270,7 @@ export function HabitForm({
 	timeZone,
 	reschedules = NO_RESCHEDULES,
 	submitLabel,
+	dialogTitle,
 	pending = false,
 	autoFocusName = false,
 	allowArchivedReuse = false,
@@ -284,6 +293,7 @@ export function HabitForm({
 	 */
 	reschedules?: RescheduleIndex;
 	submitLabel: string;
+	dialogTitle?: string;
 	pending?: boolean;
 	/** Focus the name when the form appears (dialogs opened for creating). */
 	autoFocusName?: boolean;
@@ -353,6 +363,9 @@ export function HabitForm({
 	const [archiveSearch, setArchiveSearch] = useState("");
 	const [choosingSource, setChoosingSource] = useState(false);
 	const [customized, setCustomized] = useState(!firstHabit);
+	const [showDescription, setShowDescription] = useState(false);
+	const [expanded, setExpanded] = useState(Boolean(initial));
+	const task = !!draft && isTask(draft.kind);
 	const [focusInvalid, setFocusInvalid] = useState(0);
 	const formRef = useRef<HTMLFormElement>(null);
 	// Apply each server rejection once so editing and retrying can clear it.
@@ -379,7 +392,10 @@ export function HabitForm({
 			paths.add(isTask(draft.kind) ? "schedule" : "start_date");
 		}
 		if (paths.has("name")) setNameError("Revise o nome do hábito.");
-		if (paths.has("description")) setDescriptionProblem("Revise a descrição.");
+		if (paths.has("description")) {
+			setDescriptionProblem("Revise a descrição.");
+			setShowDescription(true);
+		}
 		if (draft && (paths.has("schedule") || paths.has("start_date"))) {
 			const fields = {
 				weekdays: "weekdays",
@@ -397,6 +413,7 @@ export function HabitForm({
 					? "Revise a data da tarefa."
 					: "Revise a repetição.";
 			setErrors(issues);
+			setExpanded(true);
 		}
 		if (paths.size) {
 			setCustomized(true);
@@ -564,6 +581,8 @@ export function HabitForm({
 		setShowEndError(true);
 		const describedBad = descriptionError(description);
 		setDescriptionProblem(describedBad ?? undefined);
+		if (describedBad) setShowDescription(true);
+		if (built && !built.ok) setExpanded(true);
 		if (
 			!parsedName.success ||
 			(built && !built.ok) ||
@@ -606,6 +625,31 @@ export function HabitForm({
 		else onSubmit(values);
 	};
 
+	// Center the dialog in the visible area when a software keyboard covers the layout viewport.
+	useEffect(() => {
+		const viewport = window.visualViewport;
+		const dialog = formRef.current?.closest<HTMLElement>('[role="dialog"]');
+		if (!viewport || !dialog) return;
+		const resize = () => {
+			dialog.style.maxHeight = Math.max(0, viewport.height - 24) + "px";
+			dialog.style.top = viewport.offsetTop + viewport.height / 2 + "px";
+		};
+		resize();
+		viewport.addEventListener("resize", resize);
+		viewport.addEventListener("scroll", resize);
+		return () => {
+			viewport.removeEventListener("resize", resize);
+			viewport.removeEventListener("scroll", resize);
+		};
+	}, []);
+	const notice = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (
+			(confirming || error) &&
+			!formRef.current?.querySelector('[aria-invalid="true"]')
+		)
+			notice.current?.scrollIntoView?.({ block: "nearest" });
+	}, [confirming, error]);
 	const fieldError = (key: keyof DraftErrors) =>
 		errors[key] || rejectedDate === key ? ids.fieldError : undefined;
 	const kindError = draft
@@ -648,468 +692,549 @@ export function HabitForm({
 				event.preventDefault();
 				if (!event.repeat && !pending) event.currentTarget.requestSubmit();
 			}}
-			className="flex flex-col gap-6"
+			className="flex min-h-0 flex-col"
 		>
-			{customized && draft !== null && (
+			{dialogTitle && (
+				<DialogHeader className="shrink-0 px-4 py-3 pr-14 sm:px-6 sm:pr-14">
+					<DialogTitle>
+						{task
+							? initial
+								? "Editar tarefa"
+								: "Nova tarefa"
+							: initial
+								? "Editar hábito"
+								: dialogTitle}
+					</DialogTitle>
+					<DialogDescription className="sr-only">
+						{initial && !task
+							? "Por padrão, a nova repetição vale a partir de hoje."
+							: task
+								? "Escolha uma data ou um prazo."
+								: "Começa a contar na data escolhida e não muda os dias anteriores."}
+					</DialogDescription>
+				</DialogHeader>
+			)}
+			<div className="@container flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-2 [scroll-padding:1rem] sm:px-6">
+				{customized && draft !== null && (
+					<div className="flex flex-col gap-2">
+						<span id={ids.category} className="text-sm font-semibold">
+							Tipo
+						</span>
+						<RadioPicker
+							value={isTask(draft.kind) ? "task" : "routine"}
+							options={CATEGORIES}
+							labelledBy={ids.category}
+							onChange={(category) => {
+								setSource(null);
+								setChoosingSource(false);
+								setErrors({});
+								update({ kind: category === "task" ? "once" : "weekdays" });
+							}}
+						/>
+					</div>
+				)}
 				<div className="flex flex-col gap-2">
-					<span id={ids.category} className="text-sm font-semibold">
-						Tipo
-					</span>
-					<RadioPicker
-						value={isTask(draft.kind) ? "task" : "routine"}
-						options={CATEGORIES}
-						labelledBy={ids.category}
-						onChange={(category) => {
-							setSource(null);
-							setChoosingSource(false);
-							setErrors({});
-							update({ kind: category === "task" ? "once" : "weekdays" });
+					<div className="flex flex-wrap items-center justify-between gap-1">
+						<Label htmlFor={ids.name}>
+							{choosingSource ? "Buscar tarefa anterior" : "Nome"}
+						</Label>
+						{allowArchivedReuse &&
+							draft !== null &&
+							isTask(draft.kind) &&
+							!choosingSource && (
+								<Button
+									type="button"
+									variant="ghost"
+									aria-expanded={choosingSource}
+									onClick={() => {
+										setConfirming(null);
+										setArchiveSearch(source ? "" : name);
+										setChoosingSource(true);
+										document.getElementById(ids.name)?.focus();
+									}}
+								>
+									{source ? "Trocar tarefa de origem" : "Usar tarefa anterior"}
+								</Button>
+							)}
+					</div>
+					<Input
+						id={ids.name}
+						value={choosingSource ? archiveSearch : name}
+						maxLength={120}
+						placeholder={
+							choosingSource
+								? "Buscar pelo nome"
+								: task
+									? "Ex.: pagar a conta"
+									: "Ex.: ler 20 páginas"
+						}
+						autoComplete="off"
+						autoFocus={autoFocusName}
+						aria-invalid={nameError ? true : undefined}
+						aria-describedby={nameError ? ids.nameError : undefined}
+						onChange={(event) => {
+							setConfirming(null);
+							if (choosingSource) setArchiveSearch(event.target.value);
+							else setName(event.target.value);
 						}}
 					/>
-				</div>
-			)}
-			<div className="flex flex-col gap-2">
-				<div className="flex items-center justify-between gap-3">
-					<Label htmlFor={ids.name}>
-						{choosingSource ? "Buscar tarefa anterior" : "Nome"}
-					</Label>
-					{allowArchivedReuse &&
-						draft !== null &&
-						isTask(draft.kind) &&
-						!choosingSource && (
+					{choosingSource && (
+						<>
+							<ArchivedTaskPicker
+								search={archiveSearch}
+								onChoose={(task) => {
+									chooseSource(task);
+									document.getElementById(ids.name)?.focus();
+								}}
+							/>
 							<Button
-								type="button"
 								variant="ghost"
-								aria-expanded={choosingSource}
+								type="button"
 								onClick={() => {
-									setConfirming(null);
-									setArchiveSearch(source ? "" : name);
-									setChoosingSource(true);
+									setChoosingSource(false);
 									document.getElementById(ids.name)?.focus();
 								}}
 							>
-								{source ? "Trocar tarefa de origem" : "Usar tarefa anterior"}
+								Cancelar busca
 							</Button>
-						)}
-				</div>
-				<Input
-					id={ids.name}
-					value={choosingSource ? archiveSearch : name}
-					maxLength={120}
-					placeholder={
-						choosingSource
-							? "Digite o nome ou escolha na lista"
-							: "Ex.: exercícios, consulta, pagar condomínio…"
-					}
-					autoComplete="off"
-					autoFocus={autoFocusName}
-					aria-invalid={nameError ? true : undefined}
-					aria-describedby={nameError ? ids.nameError : undefined}
-					onChange={(event) => {
-						setConfirming(null);
-						if (choosingSource) setArchiveSearch(event.target.value);
-						else setName(event.target.value);
-					}}
-				/>
-				{choosingSource && (
-					<>
-						<ArchivedTaskPicker
-							search={archiveSearch}
-							onChoose={(task) => {
-								chooseSource(task);
-								document.getElementById(ids.name)?.focus();
-							}}
-						/>
-						<Button
-							variant="ghost"
-							type="button"
-							onClick={() => {
-								setChoosingSource(false);
-								document.getElementById(ids.name)?.focus();
-							}}
-						>
-							Cancelar busca
-						</Button>
-					</>
-				)}
-				{source && !choosingSource && (
-					<p className="text-sm text-night-muted">
-						Origem: {source.habit.name}
-					</p>
-				)}
-				<FieldError id={ids.nameError}>{nameError}</FieldError>
-			</div>
-
-			{!customized && (
-				<div className="flex flex-col items-start gap-2">
-					<p>Todos os dias, a partir de hoje</p>
-					<Button
-						variant="outline"
-						type="button"
-						onClick={() => setCustomized(true)}
-					>
-						Personalizar frequência e datas
-					</Button>
-				</div>
-			)}
-			{customized && (
-				<div className="flex flex-col gap-2">
-					<Label htmlFor={ids.description}>Descrição (opcional)</Label>
-					<Textarea
-						id={ids.description}
-						value={description}
-						rows={3}
-						placeholder="Detalhes, passos, links…"
-						aria-invalid={descriptionProblem ? true : undefined}
-						aria-describedby={
-							descriptionProblem
-								? `${ids.descriptionHint} ${ids.descriptionError}`
-								: ids.descriptionHint
-						}
-						onChange={(event) => {
-							setConfirming(null);
-							setDescription(event.target.value);
-						}}
-					/>
-					<div
-						id={ids.descriptionHint}
-						className="flex justify-between gap-3 text-sm text-night-muted"
-					>
-						<span>Aceita **negrito**, *itálico*, listas com - e links.</span>
-						{description.length >= DESCRIPTION_COUNTER_FROM && (
-							<span
-								className={cn(
-									"shrink-0 tabular-nums",
-									description.trim().length > DESCRIPTION_MAX_LENGTH &&
-										"text-night-danger"
-								)}
-							>
-								{description.trim().length} de {DESCRIPTION_MAX_LENGTH}
-							</span>
-						)}
-					</div>
-					<FieldError id={ids.descriptionError}>
-						{descriptionProblem}
-					</FieldError>
-				</div>
-			)}
-
-			{customized &&
-				(draft === null ? (
-					<p className="rounded-md border border-night-border p-3 text-sm text-night-muted">
-						{UNSUPPORTED_SCHEDULE_TEXT}. Atualize o app para mudar a repetição;
-						aqui você pode renomear o hábito.
-					</p>
-				) : (
-					<>
-						<div className="flex flex-col gap-2">
-							<span id={ids.kind} className="text-sm font-semibold">
-								{isTask(draft.kind) ? "Agendamento" : "Repetição"}
-							</span>
-							<RadioPicker
-								value={draft.kind}
-								onChange={(kind) => update({ kind })}
-								labelledBy={ids.kind}
-								options={REPEAT_KINDS.filter(
-									({ kind }) => isTask(kind) === isTask(draft.kind)
-								).map((option) =>
-									option.kind === "once"
-										? { ...option, label: "Em uma data" }
-										: option
-								)}
-							/>
-						</div>
-
-						<div
-							className="flex flex-col gap-2"
-							data-task-date={isTask(draft.kind) ? "" : undefined}
-						>
-							{draft.kind === "weekdays" && (
-								<>
-									<span id={ids.field} className="text-sm font-semibold">
-										Em quais dias da semana?
-									</span>
-									<WeekdayPicker
-										value={draft.weekdays}
-										onChange={(weekdays) => update({ weekdays })}
-										labelledBy={ids.field}
-										describedBy={fieldError("weekdays")}
-									/>
-								</>
-							)}
-							{draft.kind === "interval" && (
-								<>
-									<Label htmlFor={ids.field}>A cada quantos dias?</Label>
-									<Input
-										id={ids.field}
-										type="number"
-										inputMode="numeric"
-										min={1}
-										max={366}
-										className="w-32"
-										value={draft.every}
-										aria-invalid={errors.every ? true : undefined}
-										aria-describedby={fieldError("every")}
-										onChange={(event) => update({ every: event.target.value })}
-									/>
-								</>
-							)}
-							{draft.kind === "monthly_days" && (
-								<>
-									<span id={ids.field} className="text-sm font-semibold">
-										Em quais dias do mês?
-									</span>
-									<MonthDayPicker
-										value={draft.monthDays}
-										onChange={(monthDays) => update({ monthDays })}
-										labelledBy={ids.field}
-										describedBy={fieldError("monthDays")}
-									/>
-									<p className="text-xs text-night-subtle">
-										Em meses sem o dia escolhido (como 31 ou 30 em fevereiro),
-										vale o último dia do mês.
-									</p>
-								</>
-							)}
-							{draft.kind === "once" && (
-								<DateField
-									today={today}
-									label="Em qual data?"
-									value={draft.date}
-									min={
-										initial && initial.start_date > today
-											? initial.start_date
-											: today
-									}
-									invalid={Boolean(fieldError("date"))}
-									describedBy={fieldError("date")}
-									onChange={(date) => update({ date })}
-								/>
-							)}
-							{draft.kind === "deadline" &&
-								(lockedDue ? (
-									<div className="flex flex-col gap-1">
-										<p className="text-sm font-semibold">
-											Até quando: {formatDayMonthYear(lockedDue)}
-										</p>
-										<p className="text-sm text-night-muted">
-											{DEADLINE_LOCKED}
-										</p>
-									</div>
-								) : (
-									<DateField
-										label="Até quando?"
-										value={draft.due}
-										min={today}
-										max={latestDueDate(today)}
-										invalid={Boolean(fieldError("due"))}
-										describedBy={fieldError("due")}
-										onChange={(due) => update({ due })}
-									/>
-								))}
-							{draft.kind === "yearly" && (
-								<fieldset className="flex flex-col gap-2">
-									<legend className="text-sm font-semibold">
-										Em qual dia do ano?
-									</legend>
-									<div className="flex flex-wrap gap-2">
-										<Select
-											aria-label="Dia"
-											value={draft.day}
-											aria-invalid={errors.day ? true : undefined}
-											aria-describedby={fieldError("day")}
-											onChange={(event) =>
-												update({ day: Number(event.target.value) })
-											}
-										>
-											{MONTH_DAYS.map((day) => (
-												<option key={day} value={day}>
-													{day}
-												</option>
-											))}
-										</Select>
-										<Select
-											aria-label="Mês"
-											value={draft.month}
-											onChange={(event) =>
-												update({ month: Number(event.target.value) })
-											}
-										>
-											{MONTH_NAMES.map((month, index) => (
-												<option key={month} value={index + 1}>
-													{month}
-												</option>
-											))}
-										</Select>
-									</div>
-									{draft.month === 2 && draft.day === 29 && (
-										<p className="text-xs text-night-subtle">
-											Em anos não bissextos, vale 28/02.
-										</p>
-									)}
-								</fieldset>
-							)}
-							<FieldError id={ids.fieldError}>{kindError}</FieldError>
-						</div>
-
-						{showStart && (
-							<div className="flex flex-col gap-2">
-								<DateField
-									label="Começa em"
-									value={draft.start}
-									min={today}
-									invalid={Boolean(errors.start)}
-									describedBy={errors.start ? ids.startError : undefined}
-									onChange={(start) => update({ start })}
-								/>
-								<FieldError id={ids.startError}>{errors.start}</FieldError>
-							</div>
-						)}
-
-						{hasEndControl && (
-							<div className="flex flex-col gap-2">
-								<span id={ids.end} className="text-sm font-semibold">
-									Término
-								</span>
-								<RadioPicker
-									value={end.mode}
-									labelledBy={ids.end}
-									options={END_OPTIONS}
-									onChange={(mode) => {
-										setConfirming(null);
-										setShowEndError(false);
-										setEnd({ ...end, mode });
-									}}
-								/>
-								{end.mode === "date" && (
-									<DateField
-										label="Último dia"
-										value={end.date}
-										min={initial?.start_date || draft.start || today}
-										invalid={Boolean(endProblem)}
-										describedBy={endProblem ? ids.endError : undefined}
-										onChange={(date) => {
-											setConfirming(null);
-											setEnd({ ...end, date });
-										}}
-									/>
-								)}
-								{end.mode === "duration" && (
-									<>
-										<Label htmlFor={ids.duration}>Duração em dias</Label>
-										<Input
-											type="number"
-											min={1}
-											step={1}
-											inputMode="numeric"
-											className="w-32"
-											id={ids.duration}
-											aria-invalid={endProblem ? true : undefined}
-											aria-describedby={endProblem ? ids.endError : undefined}
-											value={end.days}
-											onChange={(event) => {
-												setConfirming(null);
-												setEnd({ ...end, days: event.target.value });
-											}}
-										/>
-										<p className="text-sm text-night-muted">
-											Dias corridos a partir de{" "}
-											{formatDayMonthYear(
-												initial?.start_date || draft.start || today
-											)}
-											, incluindo o primeiro dia.
-										</p>
-									</>
-								)}
-								<FieldError id={ids.endError}>{endProblem}</FieldError>
-							</div>
-						)}
-						<p
-							id={ids.preview}
-							aria-live="polite"
-							className="rounded-md border border-night-border bg-night-bg px-3 py-2 text-sm"
-						>
-							{preview ? (
-								<>
-									{preview.summary}
-									{hasEndControl && effectiveLifecycle?.end_date && (
-										<span className="block">
-											Até {formatDayMonthYear(effectiveLifecycle.end_date)},
-											inclusive.
-										</span>
-									)}
-									{preview.next && (
-										<span className="block text-night-muted">
-											{preview.next}
-										</span>
-									)}
-								</>
-							) : (
-								<span className="text-night-muted">
-									{isTask(draft.kind)
-										? "Escolha a nova data."
-										: "Complete a repetição."}
-								</span>
-							)}
-						</p>
-					</>
-				))}
-
-			{canCorrect && (
-				<div className="flex flex-col gap-2">
-					<span id={ids.effective} className="text-sm font-semibold">
-						Quando aplicar a nova repetição?
-					</span>
-					<RadioPicker
-						value={correction ? "past" : "today"}
-						options={
-							[
-								{ kind: "today", label: "A partir de hoje" },
-								{ kind: "past", label: "Corrigir desde o início" },
-							] as const
-						}
-						labelledBy={ids.effective}
-						onChange={(value) => {
-							setRetroactive(value === "past");
-							setConfirming(null);
-						}}
-					/>
-					<p
-						aria-live="polite"
-						className={
-							correction
-								? "text-sm text-night-warning"
-								: "text-sm text-night-muted"
-						}
-					>
-						{impact ? (
-							<>
-								Desde {formatDayMonthYear(initial.start_date)}. {impact}
-							</>
-						) : (
-							"Os dias anteriores mantêm a repetição que estava em vigor."
-						)}
-					</p>
-				</div>
-			)}
-			<FieldError>{rejectedDate ? undefined : error}</FieldError>
-
-			{confirming && (
-				<p
-					role="alert"
-					className="rounded-md border border-night-warning/50 bg-night-warning-surface px-3 py-2 text-sm text-night-warning"
-				>
-					{confirming.reuse && (
-						<>
-							Agendar nova data para <strong>{confirming.name}</strong>? O
-							histórico anterior continua reunido nesta tarefa.
 						</>
 					)}
-					{confirmation}
-					{orphanText && <span className="block">{orphanText}</span>}
-				</p>
-			)}
-			<div className="flex flex-wrap gap-2">
+					{source && !choosingSource && (
+						<p className="text-sm text-night-muted">
+							Origem: {source.habit.name}
+						</p>
+					)}
+					<FieldError id={ids.nameError}>{nameError}</FieldError>
+				</div>
+
+				{!customized && (
+					<div className="flex flex-col items-start gap-2">
+						<p>Todos os dias, a partir de hoje</p>
+						<Button
+							variant="outline"
+							type="button"
+							onClick={() => setCustomized(true)}
+						>
+							Personalizar frequência e datas
+						</Button>
+					</div>
+				)}
+				{customized &&
+					(draft === null ? (
+						<p className="rounded-md border border-night-border p-3 text-sm text-night-muted">
+							{UNSUPPORTED_SCHEDULE_TEXT}. Atualize o app para mudar a
+							repetição; aqui você pode renomear o hábito.
+						</p>
+					) : (
+						<>
+							<div className="flex flex-col gap-2">
+								{!task && (
+									<button
+										type="button"
+										aria-expanded={expanded}
+										className="flex min-h-touch items-center gap-2 rounded-md border border-night-border-control bg-night-bg px-3 text-left text-sm"
+										onClick={() => setExpanded(!expanded)}
+									>
+										<span className="font-semibold">Frequência</span>
+										<span className="ml-auto text-night-muted">
+											{expanded
+												? "Personalizar"
+												: draft.kind === "weekdays" &&
+													  draft.weekdays.length === 7
+													? "Todos os dias"
+													: (preview?.summary ?? "Personalizar")}
+										</span>
+										<ChevronDownIcon
+											className={cn(
+												"size-4 shrink-0",
+												expanded && "rotate-180"
+											)}
+											aria-hidden
+										/>
+									</button>
+								)}
+								{(expanded || task) && (
+									<>
+										<span id={ids.kind} className="text-sm font-semibold">
+											{isTask(draft.kind) ? "Agendamento" : "Repetição"}
+										</span>
+										<RadioPicker
+											value={draft.kind}
+											onChange={(kind) => update({ kind })}
+											labelledBy={ids.kind}
+											options={REPEAT_KINDS.filter(
+												({ kind }) => isTask(kind) === isTask(draft.kind)
+											).map((option) =>
+												option.kind === "once"
+													? { ...option, label: "Em uma data" }
+													: option
+											)}
+										/>
+									</>
+								)}
+							</div>
+							{(expanded || task) && (
+								<div
+									className="flex flex-col gap-2"
+									data-task-date={isTask(draft.kind) ? "" : undefined}
+								>
+									{draft.kind === "weekdays" && (
+										<>
+											<span id={ids.field} className="text-sm font-semibold">
+												Em quais dias da semana?
+											</span>
+											<WeekdayPicker
+												value={draft.weekdays}
+												onChange={(weekdays) => update({ weekdays })}
+												labelledBy={ids.field}
+												describedBy={fieldError("weekdays")}
+											/>
+										</>
+									)}
+									{draft.kind === "interval" && (
+										<>
+											<Label htmlFor={ids.field}>A cada quantos dias?</Label>
+											<Input
+												id={ids.field}
+												type="number"
+												inputMode="numeric"
+												min={1}
+												max={366}
+												className="w-32"
+												value={draft.every}
+												aria-invalid={errors.every ? true : undefined}
+												aria-describedby={fieldError("every")}
+												onChange={(event) =>
+													update({ every: event.target.value })
+												}
+											/>
+										</>
+									)}
+									{draft.kind === "monthly_days" && (
+										<>
+											<span id={ids.field} className="text-sm font-semibold">
+												Em quais dias do mês?
+											</span>
+											<MonthDayPicker
+												value={draft.monthDays}
+												onChange={(monthDays) => update({ monthDays })}
+												labelledBy={ids.field}
+												describedBy={fieldError("monthDays")}
+											/>
+											<p className="text-xs text-night-subtle">
+												Em meses sem o dia escolhido (como 31 ou 30 em
+												fevereiro), vale o último dia do mês.
+											</p>
+										</>
+									)}
+									{draft.kind === "once" && (
+										<DateField
+											today={today}
+											label="Em qual data?"
+											value={draft.date}
+											min={
+												initial && initial.start_date > today
+													? initial.start_date
+													: today
+											}
+											invalid={Boolean(fieldError("date"))}
+											describedBy={fieldError("date")}
+											onChange={(date) => update({ date })}
+										/>
+									)}
+									{draft.kind === "deadline" &&
+										(lockedDue ? (
+											<div className="flex flex-col gap-1">
+												<p className="text-sm font-semibold">
+													Até quando: {formatDayMonthYear(lockedDue)}
+												</p>
+												<p className="text-sm text-night-muted">
+													{DEADLINE_LOCKED}
+												</p>
+											</div>
+										) : (
+											<DateField
+												label="Até quando?"
+												value={draft.due}
+												min={today}
+												max={latestDueDate(today)}
+												invalid={Boolean(fieldError("due"))}
+												describedBy={fieldError("due")}
+												onChange={(due) => update({ due })}
+											/>
+										))}
+									{draft.kind === "yearly" && (
+										<fieldset className="flex flex-col gap-2">
+											<legend className="text-sm font-semibold">
+												Em qual dia do ano?
+											</legend>
+											<div className="flex flex-wrap gap-2">
+												<Select
+													aria-label="Dia"
+													value={draft.day}
+													aria-invalid={errors.day ? true : undefined}
+													aria-describedby={fieldError("day")}
+													onChange={(event) =>
+														update({ day: Number(event.target.value) })
+													}
+												>
+													{MONTH_DAYS.map((day) => (
+														<option key={day} value={day}>
+															{day}
+														</option>
+													))}
+												</Select>
+												<Select
+													aria-label="Mês"
+													value={draft.month}
+													onChange={(event) =>
+														update({ month: Number(event.target.value) })
+													}
+												>
+													{MONTH_NAMES.map((month, index) => (
+														<option key={month} value={index + 1}>
+															{month}
+														</option>
+													))}
+												</Select>
+											</div>
+											{draft.month === 2 && draft.day === 29 && (
+												<p className="text-xs text-night-subtle">
+													Em anos não bissextos, vale 28/02.
+												</p>
+											)}
+										</fieldset>
+									)}
+									<FieldError id={ids.fieldError}>{kindError}</FieldError>
+								</div>
+							)}
+							{showStart && (
+								<div className="flex flex-col gap-2">
+									<DateField
+										label="Começa em"
+										value={draft.start}
+										min={today}
+										invalid={Boolean(errors.start)}
+										describedBy={errors.start ? ids.startError : undefined}
+										onChange={(start) => update({ start })}
+									/>
+									<FieldError id={ids.startError}>{errors.start}</FieldError>
+								</div>
+							)}
+							{hasEndControl && (
+								<div className="flex flex-col gap-2">
+									<span id={ids.end} className="text-sm font-semibold">
+										Término
+									</span>
+									<RadioPicker
+										value={end.mode}
+										labelledBy={ids.end}
+										options={END_OPTIONS}
+										onChange={(mode) => {
+											setConfirming(null);
+											setShowEndError(false);
+											setEnd({ ...end, mode });
+										}}
+									/>
+									{end.mode === "date" && (
+										<DateField
+											label="Último dia"
+											value={end.date}
+											min={initial?.start_date || draft.start || today}
+											invalid={Boolean(endProblem)}
+											describedBy={endProblem ? ids.endError : undefined}
+											onChange={(date) => {
+												setConfirming(null);
+												setEnd({ ...end, date });
+											}}
+										/>
+									)}
+									{end.mode === "duration" && (
+										<>
+											<Label htmlFor={ids.duration}>Duração em dias</Label>
+											<Input
+												type="number"
+												min={1}
+												step={1}
+												inputMode="numeric"
+												className="w-32"
+												id={ids.duration}
+												aria-invalid={endProblem ? true : undefined}
+												aria-describedby={endProblem ? ids.endError : undefined}
+												value={end.days}
+												onChange={(event) => {
+													setConfirming(null);
+													setEnd({ ...end, days: event.target.value });
+												}}
+											/>
+											<p className="text-sm text-night-muted">
+												Dias corridos a partir de{" "}
+												{formatDayMonthYear(
+													initial?.start_date || draft.start || today
+												)}
+												, incluindo o primeiro dia.
+											</p>
+										</>
+									)}
+									<FieldError id={ids.endError}>{endProblem}</FieldError>
+								</div>
+							)}
+							<p
+								id={ids.preview}
+								aria-live="polite"
+								className="rounded-md border border-night-border bg-night-bg px-3 py-2 text-sm"
+							>
+								{preview ? (
+									<>
+										{preview.summary}
+										{hasEndControl && effectiveLifecycle?.end_date && (
+											<span className="block">
+												Até {formatDayMonthYear(effectiveLifecycle.end_date)},
+												inclusive.
+											</span>
+										)}
+										{preview.next && (
+											<span className="block text-night-muted">
+												{preview.next}
+											</span>
+										)}
+									</>
+								) : (
+									<span className="text-night-muted">
+										{isTask(draft.kind)
+											? "Escolha a nova data."
+											: "Complete a repetição."}
+									</span>
+								)}
+							</p>
+						</>
+					))}
+
+				{canCorrect && (
+					<div className="flex flex-col gap-2">
+						<span id={ids.effective} className="text-sm font-semibold">
+							Quando aplicar a nova repetição?
+						</span>
+						<RadioPicker
+							value={correction ? "past" : "today"}
+							options={
+								[
+									{ kind: "today", label: "A partir de hoje" },
+									{ kind: "past", label: "Corrigir desde o início" },
+								] as const
+							}
+							labelledBy={ids.effective}
+							onChange={(value) => {
+								setRetroactive(value === "past");
+								setConfirming(null);
+							}}
+						/>
+						<p
+							aria-live="polite"
+							className={
+								correction
+									? "text-sm text-night-warning"
+									: "text-sm text-night-muted"
+							}
+						>
+							{impact ? (
+								<>
+									Desde {formatDayMonthYear(initial.start_date)}. {impact}
+								</>
+							) : (
+								"Os dias anteriores mantêm a repetição que estava em vigor."
+							)}
+						</p>
+					</div>
+				)}
+				{customized && (
+					<>
+						<button
+							className="flex min-h-touch items-center gap-2 text-left text-sm font-semibold"
+							aria-expanded={showDescription}
+							type="button"
+							onClick={() => setShowDescription(!showDescription)}
+						>
+							Descrição (opcional)
+							{!showDescription && description.trim() && (
+								<span className="min-w-0 flex-1 truncate font-normal text-night-muted">
+									{plainDescription(description)}
+								</span>
+							)}
+							<ChevronDownIcon
+								aria-hidden
+								className={cn(
+									"ml-auto size-4 shrink-0",
+									showDescription && "rotate-180"
+								)}
+							/>
+						</button>
+						{showDescription && (
+							<div className="flex flex-col gap-2">
+								<Label className="sr-only" htmlFor={ids.description}>
+									Descrição (opcional)
+								</Label>
+								<Textarea
+									id={ids.description}
+									value={description}
+									rows={3}
+									placeholder="Detalhes, passos, links…"
+									aria-invalid={descriptionProblem ? true : undefined}
+									aria-describedby={
+										descriptionProblem
+											? `${ids.descriptionHint} ${ids.descriptionError}`
+											: ids.descriptionHint
+									}
+									onChange={(event) => {
+										setConfirming(null);
+										setDescription(event.target.value);
+									}}
+								/>
+								<div
+									id={ids.descriptionHint}
+									className="flex justify-between gap-3 text-sm text-night-muted"
+								>
+									<span>{DESCRIPTION_HINT}</span>
+									{description.length >= DESCRIPTION_COUNTER_FROM && (
+										<span
+											className={cn(
+												"shrink-0 tabular-nums",
+												description.trim().length > DESCRIPTION_MAX_LENGTH &&
+													"text-night-danger"
+											)}
+										>
+											{description.trim().length} de {DESCRIPTION_MAX_LENGTH}
+										</span>
+									)}
+								</div>
+								<FieldError id={ids.descriptionError}>
+									{descriptionProblem}
+								</FieldError>
+							</div>
+						)}
+					</>
+				)}
+				<div ref={notice} className="empty:hidden">
+					<FieldError>{rejectedDate ? undefined : error}</FieldError>
+
+					{confirming && (
+						<p
+							role="alert"
+							className="rounded-md border border-night-warning/50 bg-night-warning-surface px-3 py-2 text-sm text-night-warning"
+						>
+							{confirming.reuse && (
+								<>
+									Agendar nova data para <strong>{confirming.name}</strong>? O
+									histórico anterior continua reunido nesta tarefa.
+								</>
+							)}
+							{confirmation}
+							{orphanText && <span className="block">{orphanText}</span>}
+						</p>
+					)}
+				</div>
+			</div>
+			<div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-night-border px-4 py-3 sm:px-6">
 				{confirming && (
 					<Button
 						type="button"
@@ -1134,7 +1259,9 @@ export function HabitForm({
 								: correction
 									? "Confirmar correção"
 									: "Confirmar alteração"
-							: submitLabel}
+							: !initial && task
+								? "Criar tarefa"
+								: submitLabel}
 				</Button>
 			</div>
 		</form>

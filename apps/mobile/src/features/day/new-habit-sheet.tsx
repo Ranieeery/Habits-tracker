@@ -1,3 +1,4 @@
+import { useHabitFooter } from "@/features/habits/habit-form-controls.tsx";
 import type { CalendarDate } from "@habits/contracts";
 import { DISCARD_CHANGES, NO_RESCHEDULES, newHabitNotice } from "@habits/core";
 import { useEffect, useRef, useState } from "react";
@@ -193,6 +194,7 @@ export function NewHabitSheet({
 	};
 
 	const pending = create.isPending || reuse.isPending;
+	const form = useHabitFooter(pending, false, firstHabit);
 
 	return (
 		<>
@@ -206,7 +208,7 @@ export function NewHabitSheet({
 			/>
 			<BottomSheet
 				visible={habitId !== null}
-				title={firstHabit ? "Primeiro hábito" : "Novo hábito"}
+				title={form.title}
 				onClose={requestClose}
 				onShow={() => nameRef.current?.focus()}
 				overlay={
@@ -235,36 +237,37 @@ export function NewHabitSheet({
 					) : null
 				}
 			>
-				<Text className="text-sm text-night-muted">
-					Começa a contar na data escolhida e não muda os dias anteriores.
-				</Text>
 				{habitId !== null ? (
 					// The form grows with the repetition fields: it scrolls
 					// inside the sheet, and shrinks with it above the keyboard.
-					<ScrollView
-						ref={scrollRef}
-						style={{ maxHeight: height * 0.6, flexShrink: 1 }}
-						keyboardShouldPersistTaps="handled"
-					>
-						<HabitForm
-							key={habitId}
-							today={today}
-							timeZone={timeZone}
-							firstHabit={firstHabit}
-							allowArchivedReuse
-							submitLabel={
-								firstHabit ? "Criar primeiro hábito" : "Criar hábito"
-							}
-							pending={pending}
-							error={error}
-							saveError={saveError}
-							nameRef={nameRef}
-							scrollRef={scrollRef}
-							onConfirmRequest={setFormConfirm}
-							onDirtyChange={guard.onDirtyChange}
-							onSubmit={submit}
-						/>
-					</ScrollView>
+					<>
+						<ScrollView
+							ref={scrollRef}
+							style={{ maxHeight: height * 0.6, flexShrink: 1 }}
+							keyboardShouldPersistTaps="handled"
+						>
+							<HabitForm
+								key={habitId}
+								today={today}
+								timeZone={timeZone}
+								firstHabit={firstHabit}
+								allowArchivedReuse
+								{...form.fields}
+								pending={pending}
+								error={error}
+								saveError={saveError}
+								nameRef={nameRef}
+								scrollRef={scrollRef}
+								onConfirmRequest={setFormConfirm}
+								onDirtyChange={guard.onDirtyChange}
+								onSubmit={submit}
+							/>
+							<Text className="text-sm text-night-muted">
+								Começa a contar na data escolhida e não muda os dias anteriores.
+							</Text>
+						</ScrollView>
+						{form.footer}
+					</>
 				) : null}
 			</BottomSheet>
 		</>

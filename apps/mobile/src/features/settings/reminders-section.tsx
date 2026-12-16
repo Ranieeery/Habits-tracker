@@ -23,11 +23,11 @@ import { QuarterTimePicker } from "@/ui/time-picker.tsx";
 import { useToast } from "@/ui/toast.tsx";
 
 const DEVICE_STATUS: Record<PushPermission | EnableOutcome, string | null> = {
-	granted: "Este aparelho recebe os lembretes.",
+	granted: "O Android permite notificações neste aparelho.",
 	enabled: "Este aparelho recebe os lembretes.",
 	undetermined: null,
 	denied:
-		"Notificações bloqueadas para o Habits. Sem isso, este aparelho não recebe lembretes. Libere em Configurações > Apps > Habits > Notificações. O horário salvo continua valendo para seus outros aparelhos.",
+		"O Android bloqueou as notificações neste aparelho. Para receber avisos, abra as configurações do Habits e permita as notificações. O resumo da manhã e a exibição dos nomes continuam disponíveis para os outros aparelhos.",
 	unavailable:
 		"Não foi possível ativar as notificações neste aparelho (emulador sem Google Play ou app sem a configuração do Firebase).",
 };
@@ -101,7 +101,10 @@ export function RemindersSection() {
 	const flags = useSaveNotificationFlags();
 	const enableDigest = useEnableDigest();
 
-	const state = outcome ?? permission.data ?? null;
+	const state =
+		permission.data === "granted" && outcome === "unavailable"
+			? outcome
+			: (permission.data ?? outcome);
 	const status = state ? DEVICE_STATUS[state] : null;
 	const busy = enable.isPending || save.isPending;
 
@@ -168,24 +171,6 @@ export function RemindersSection() {
 				Notificações
 			</Text>
 
-			<SwitchRow
-				icon="weather-sunset-up"
-				title={`Resumo da manhã (${MORNING_DIGEST_TIME})`}
-				description="Horário fixo: o que acontece hoje e as datas únicas de amanhã."
-				value={settings.morning_digest_enabled}
-				disabled={flags.isPending || enableDigest.isPending}
-				onChange={toggleDigest}
-			/>
-
-			<SwitchRow
-				icon="bell-outline"
-				title="Lembrete diário"
-				description="Avisa quando ainda há hábitos pendentes no dia."
-				value={enabled}
-				disabled={busy}
-				onChange={toggle}
-			/>
-
 			{status ? (
 				<View className="flex-row gap-2">
 					<MaterialCommunityIcons
@@ -205,10 +190,39 @@ export function RemindersSection() {
 				<Button
 					variant="secondary"
 					icon="cog-outline"
-					label="Abrir configurações"
-					onPress={() => void Linking.openSettings()}
+					label="Abrir configurações do Android"
+					onPress={() =>
+						void Linking.openSettings().catch(() =>
+							toast(
+								"error",
+								"Abra Configurações → Apps → Habits → Notificações"
+							)
+						)
+					}
 				/>
 			) : null}
+
+			<SwitchRow
+				icon="weather-sunset-up"
+				title={`Resumo da manhã (${MORNING_DIGEST_TIME})`}
+				description="Horário fixo: o que acontece hoje e as datas únicas de amanhã."
+				value={settings.morning_digest_enabled}
+				disabled={flags.isPending || enableDigest.isPending}
+				onChange={toggleDigest}
+			/>
+
+			<SwitchRow
+				icon="bell-outline"
+				title="Lembrete diário"
+				description={
+					state === "denied" && !enabled
+						? "Libere as notificações no Android para ativar o lembrete diário."
+						: "Avisa quando ainda há hábitos pendentes no dia."
+				}
+				value={enabled}
+				disabled={busy || (state === "denied" && !enabled)}
+				onChange={toggle}
+			/>
 
 			<View className="gap-2">
 				<QuarterTimePicker
@@ -240,9 +254,16 @@ export function RemindersSection() {
 				}
 			/>
 
+			{state === "denied" ? (
+				<Text className="text-sm text-night-muted">
+					Com o bloqueio, o teste só pode aparecer nos outros aparelhos
+					registrados.
+				</Text>
+			) : null}
 			<Button
 				variant="secondary"
 				icon="bell-ring-outline"
+				accessibilityHint="Envia para os aparelhos registrados na conta"
 				label="Enviar notificação de teste"
 				pending={sendTest.isPending}
 				onPress={() =>

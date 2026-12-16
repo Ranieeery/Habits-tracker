@@ -1,3 +1,10 @@
+import { FieldToggle } from "./habit-form-controls.tsx";
+import {
+	descriptionSummary,
+	firstIssue,
+	type InvalidTarget,
+	type FormMode,
+} from "./form-display.ts";
 import { ApiClientError } from "@habits/api-client";
 import {
 	type ArchivedTask,
@@ -18,12 +25,14 @@ import {
 	daysInAnyYear,
 	DEADLINE_LOCKED,
 	DESCRIPTION_COUNTER_FROM,
+	DESCRIPTION_HINT,
 	descriptionError,
 	type DraftErrors,
 	draftFromHabit,
 	emptyDraft,
 	formLifecycle,
 	formatDayMonthYear,
+	formatSchedule,
 	type HabitDraft,
 	initialEnd,
 	isDeadlinePast,
@@ -48,6 +57,7 @@ import {
 	type Ref,
 	type RefObject,
 	useEffect,
+	useLayoutEffect,
 	useId,
 	useMemo,
 	useImperativeHandle,
@@ -131,11 +141,6 @@ type KeyEventWithModifiers = TextInputKeyPressEventData & {
 	metaKey?: boolean;
 };
 
-type InvalidTarget = {
-	field: "name" | "description" | "schedule" | "start" | "end";
-	message: string;
-};
-
 function toggled(values: number[], value: number): number[] {
 	return values.includes(value)
 		? values.filter((v) => v !== value)
@@ -151,16 +156,20 @@ export function WeekdayPicker({
 	onChange: (days: number[]) => void;
 }) {
 	return (
-		<View className="flex-row flex-wrap gap-2">
-			{WEEKDAYS.map((day) => (
-				<Choice
-					key={day}
-					label={weekdayInitial(day)}
-					accessibilityLabel={weekdayName(day)}
-					selected={value.includes(day)}
-					className="size-touch px-0"
-					onPress={() => onChange(toggled(value, day))}
-				/>
+		<View className="flex-row flex-wrap gap-1">
+			{[WEEKDAYS.slice(0, 4), WEEKDAYS.slice(4)].map((days) => (
+				<View key={days[0]} className="flex-row gap-1">
+					{days.map((day) => (
+						<Choice
+							key={day}
+							label={weekdayInitial(day)}
+							accessibilityLabel={weekdayName(day)}
+							selected={value.includes(day)}
+							className="size-touch px-0"
+							onPress={() => onChange(toggled(value, day))}
+						/>
+					))}
+				</View>
 			))}
 		</View>
 	);
@@ -217,7 +226,7 @@ function errorCodeAndDetails(err: unknown): {
 
 /**
  * The habit form (habits screens and sheets): category, name (or archived-task
- * search in reuse mode), description, repetition/scheduling and preview.
+ * search in reuse mode), scheduling, preview and optional description.
  * Validation, the schedule built from the fields and the preview all come from
  * `@habits/core` (`buildFromDraft`, `previewHabit`), matching the web.
  */
@@ -226,7 +235,8 @@ export function HabitForm({
 	today,
 	timeZone,
 	reschedules = NO_RESCHEDULES,
-	submitLabel,
+	submitRef,
+	onMode,
 	pending = false,
 	firstHabit = false,
 	allowArchivedReuse = false,
@@ -248,7 +258,8 @@ export function HabitForm({
 	 * leaves without effect. A new habit has none.
 	 */
 	reschedules?: RescheduleIndex;
-	submitLabel: string;
+	submitRef: Ref<() => void>;
+	onMode: (mode: FormMode | null) => void;
 	pending?: boolean;
 	/** First-habit simplified entry (daily from today, with "Personalizar"). */
 	firstHabit?: boolean;
@@ -295,7 +306,21 @@ export function HabitForm({
 	const [source, setSource] = useState<ArchivedTask | null>(null);
 	const [archiveSearch, setArchiveSearch] = useState("");
 	const [choosingSource, setChoosingSource] = useState(false);
+	const [frequencyOpen, setFrequencyOpen] = useState(false);
+	const [startOpen, setStartOpen] = useState(false);
+	const [endOpen, setEndOpen] = useState(false);
+	const [descriptionOpen, setDescriptionOpen] = useState(false);
+	const durationInputRef = useRef<TextInput>(null);
 	const [customized, setCustomized] = useState(!firstHabit);
+	const mode: FormMode = choosingSource
+		? "search"
+		: draft && isTask(draft.kind)
+			? "task"
+			: "routine";
+	useLayoutEffect(() => {
+		onMode(mode);
+		return () => onMode(null);
+	}, [mode, onMode]);
 	const [rejectedDate, setRejectedDate] = useState<"date" | "due" | null>(null);
 	const [localConfirm, setLocalConfirm] = useState<HabitConfirmRequest | null>(
 		null
@@ -328,6 +353,10 @@ export function HabitForm({
 	};
 
 	const triggerInvalidFeedback = (target: InvalidTarget) => {
+		if (target.field === "description") setDescriptionOpen(true);
+		if (target.field === "schedule") setFrequencyOpen(true);
+		if (target.field === "start") setStartOpen(true);
+		if (target.field === "end") setEndOpen(true);
 		setInvalidTarget((prev) => ({
 			nonce: (prev?.nonce ?? 0) + 1,
 			target,
@@ -356,6 +385,8 @@ export function HabitForm({
 						"focus"
 					);
 				}
+			} else if (field === "end" && durationInputRef.current) {
+				durationInputRef.current.focus();
 			} else if (field === "end" && endContainerRef.current) {
 				AccessibilityInfo.sendAccessibilityEvent(
 					endContainerRef.current,
@@ -368,6 +399,7 @@ export function HabitForm({
 				);
 			}
 			AccessibilityInfo.announceForAccessibility(message);
+			setInvalidTarget(null);
 		}, 60);
 		return () => clearTimeout(timer);
 	}, [invalidTarget, draft?.kind, reduced, scrollRef]);
@@ -436,28 +468,8 @@ export function HabitForm({
 			}
 			if (paths.size > 0) {
 				setCustomized(true);
-				const firstScheduleError =
-					issues.weekdays ??
-					issues.every ??
-					issues.monthDays ??
-					issues.date ??
-					issues.day ??
-					issues.due;
-				if (nextNameMsg) {
-					triggerInvalidFeedback({ field: "name", message: nextNameMsg });
-				} else if (nextDescMsg) {
-					triggerInvalidFeedback({
-						field: "description",
-						message: nextDescMsg,
-					});
-				} else if (firstScheduleError) {
-					triggerInvalidFeedback({
-						field: "schedule",
-						message: firstScheduleError,
-					});
-				} else if (issues.start) {
-					triggerInvalidFeedback({ field: "start", message: issues.start });
-				}
+				const target = firstIssue(nextNameMsg, issues, undefined, nextDescMsg);
+				if (target) triggerInvalidFeedback(target);
 			}
 		}
 	}
@@ -489,11 +501,19 @@ export function HabitForm({
 		setRetroactive(false);
 		showConfirm(null);
 		setRejectedDate(null);
+		setErrors((previous) =>
+			changes.kind !== undefined
+				? {}
+				: changes.start !== undefined
+					? { ...previous, start: undefined }
+					: { start: previous.start }
+		);
 		setDraft((current) => (current ? { ...current, ...changes } : current));
 	};
 
 	const chooseSource = (task: ArchivedTask) => {
 		setSource(task);
+		setDescriptionOpen(false);
 		setChoosingSource(false);
 		setName(task.habit.name);
 		setDescription(task.habit.description);
@@ -596,42 +616,21 @@ export function HabitForm({
 		setDescriptionProblem(nextDescProblem);
 		setShowEndError(true);
 
-		const firstScheduleErr =
-			nextErrors.weekdays ??
-			nextErrors.every ??
-			nextErrors.monthDays ??
-			nextErrors.date ??
-			nextErrors.day ??
-			nextErrors.due;
-
 		if (
 			!parsedName.success ||
 			(built && !built.ok) ||
 			describedBad ||
 			period.error
 		) {
-			if (nextNameError) {
-				triggerInvalidFeedback({ field: "name", message: nextNameError });
-			} else if (nextDescProblem) {
-				setCustomized(true);
-				triggerInvalidFeedback({
-					field: "description",
-					message: nextDescProblem,
-				});
-			} else if (firstScheduleErr) {
-				setCustomized(true);
-				triggerInvalidFeedback({
-					field: "schedule",
-					message: firstScheduleErr,
-				});
-			} else if (nextErrors.start) {
-				setCustomized(true);
-				triggerInvalidFeedback({
-					field: "start",
-					message: nextErrors.start,
-				});
-			} else if (period.error) {
-				triggerInvalidFeedback({ field: "end", message: period.error });
+			const target = firstIssue(
+				nextNameError,
+				nextErrors,
+				period.error,
+				nextDescProblem
+			);
+			if (target) {
+				if (target.field !== "name") setCustomized(true);
+				triggerInvalidFeedback(target);
 			}
 			return;
 		}
@@ -694,6 +693,7 @@ export function HabitForm({
 		});
 	};
 
+	useImperativeHandle(submitRef, () => submit);
 	const handleKeyPress = (
 		event: NativeSyntheticEvent<TextInputKeyPressEventData>
 	) => {
@@ -732,8 +732,11 @@ export function HabitForm({
 		draft.kind !== "deadline" &&
 		(!initial || draft.kind === "interval");
 
+	const showFrequency = frequencyOpen || !!kindError;
+	const showStartDate = startOpen || !!errors.start;
+	const showEnd = endOpen || !!(showEndError && period.error);
 	return (
-		<View className="gap-6">
+		<View className="gap-4">
 			{!onConfirmRequest && localConfirm ? (
 				<ConfirmDialog
 					visible
@@ -762,6 +765,7 @@ export function HabitForm({
 								label={label}
 								selected={(isTask(draft.kind) ? "task" : "routine") === kind}
 								onPress={() => {
+									if ((kind === "task") === isTask(draft.kind)) return;
 									setSource(null);
 									setChoosingSource(false);
 									setErrors({});
@@ -828,7 +832,9 @@ export function HabitForm({
 					placeholder={
 						choosingSource
 							? "Digite o nome ou escolha na lista"
-							: "Ex.: exercícios, consulta, pagar condomínio…"
+							: mode === "task"
+								? "Ex.: pagar a conta"
+								: "Ex.: ler 20 páginas"
 					}
 					placeholderTextColor={palette.muted}
 					selectionColor={palette.accent.text}
@@ -876,42 +882,6 @@ export function HabitForm({
 				</View>
 			) : null}
 
-			{customized ? (
-				<View
-					className="gap-1"
-					onLayout={(event) => {
-						yOffsets.current.description = event.nativeEvent.layout.y;
-					}}
-				>
-					<TextField
-						ref={descriptionInputRef}
-						label="Descrição (opcional)"
-						value={description}
-						onChangeText={(text) => {
-							showConfirm(null);
-							setDescription(text);
-							if (descriptionProblem) setDescriptionProblem(undefined);
-						}}
-						onKeyPress={handleKeyPress}
-						multiline
-						textAlignVertical="top"
-						maxLength={DESCRIPTION_MAX_LENGTH + 200}
-						placeholder="Detalhes, passos, links…"
-						hint="Aceita **negrito**, *itálico*, listas com - e links."
-						error={descriptionProblem}
-						style={{ minHeight: 96 }}
-					/>
-					{description.length >= DESCRIPTION_COUNTER_FROM ? (
-						<Text
-							style={{ fontVariant: ["tabular-nums"] }}
-							className={`self-end text-xs ${description.trim().length > DESCRIPTION_MAX_LENGTH ? "text-night-danger" : "text-night-muted"}`}
-						>
-							{description.trim().length} de {DESCRIPTION_MAX_LENGTH}
-						</Text>
-					) : null}
-				</View>
-			) : null}
-
 			{customized &&
 				(draft === null ? (
 					<Text className="rounded-md border border-night-border p-3 text-sm text-night-muted">
@@ -920,137 +890,159 @@ export function HabitForm({
 					</Text>
 				) : (
 					<>
-						<View className="gap-2">
-							<Text className="text-sm font-semibold text-night-foreground">
-								{isTask(draft.kind) ? "Agendamento" : "Repetição"}
-							</Text>
-							<View
-								accessibilityRole="radiogroup"
-								className="flex-row flex-wrap gap-2"
-							>
-								{REPEAT_KINDS.filter(
-									({ kind }) => isTask(kind) === isTask(draft.kind)
-								).map(({ kind, label }) => (
-									<Choice
-										key={kind}
-										role="radio"
-										label={kind === "once" ? "Em uma data" : label}
-										selected={draft.kind === kind}
-										onPress={() => update({ kind })}
-									/>
-								))}
-							</View>
-						</View>
-
-						<View
-							ref={scheduleContainerRef}
-							className="gap-2"
-							onLayout={(event) => {
-								yOffsets.current.schedule = event.nativeEvent.layout.y;
-							}}
-						>
-							{draft.kind === "weekdays" && (
-								<>
+						{!isTask(draft.kind) ? (
+							<FieldToggle
+								label="Frequência"
+								summary={
+									built?.ok
+										? formatSchedule(built.schedule, { today })
+										: "Personalizar frequência"
+								}
+								expanded={showFrequency}
+								onPress={() =>
+									kindError
+										? triggerInvalidFeedback({
+												field: "schedule",
+												message: kindError,
+											})
+										: setFrequencyOpen(!frequencyOpen)
+								}
+							/>
+						) : null}
+						{isTask(draft.kind) || showFrequency ? (
+							<>
+								<View className="gap-2">
 									<Text className="text-sm font-semibold text-night-foreground">
-										Em quais dias da semana?
+										{isTask(draft.kind) ? "Agendamento" : "Repetição"}
 									</Text>
-									<WeekdayPicker
-										value={draft.weekdays}
-										onChange={(weekdays) => update({ weekdays })}
-									/>
-								</>
-							)}
-							{draft.kind === "interval" && (
-								<TextField
-									ref={intervalInputRef}
-									label="A cada quantos dias?"
-									value={draft.every}
-									onChangeText={(every) => update({ every })}
-									onKeyPress={handleKeyPress}
-									keyboardType="number-pad"
-									maxLength={3}
-									error={errors.every}
-								/>
-							)}
-							{draft.kind === "monthly_days" && (
-								<>
-									<Text className="text-sm font-semibold text-night-foreground">
-										Em quais dias do mês?
-									</Text>
-									<MonthDayPicker
-										title="Dias do mês"
-										days={31}
-										role="checkbox"
-										selected={(day) => draft.monthDays.includes(day)}
-										onPress={(day) =>
-											update({ monthDays: toggled(draft.monthDays, day) })
-										}
-									/>
-									<Text className="text-xs text-night-muted">
-										Nos meses mais curtos, 29, 30 e 31 caem no último dia do
-										mês.
-									</Text>
-								</>
-							)}
-							{draft.kind === "once" && (
-								<DatePicker
-									label="Em qual data?"
-									value={draft.date}
-									today={today}
-									min={
-										editing && editing.start_date > today
-											? editing.start_date
-											: today
-									}
-									error={dateError}
-									onChange={(date) => update({ date })}
-								/>
-							)}
-							{draft.kind === "deadline" &&
-								(lockedDue ? (
-									<View className="gap-2">
-										<Text className="text-sm font-semibold text-night-foreground">
-											Até quando: {formatDayMonthYear(lockedDue)}
-										</Text>
-										<Text className="text-sm text-night-muted">
-											{DEADLINE_LOCKED}
-										</Text>
-										<FieldError>{dueError}</FieldError>
+									<View
+										accessibilityRole="radiogroup"
+										className="flex-row flex-wrap gap-2"
+									>
+										{REPEAT_KINDS.filter(
+											({ kind }) => isTask(kind) === isTask(draft.kind)
+										).map(({ kind, label }) => (
+											<Choice
+												key={kind}
+												role="radio"
+												label={kind === "once" ? "Em uma data" : label}
+												selected={draft.kind === kind}
+												onPress={() => update({ kind })}
+											/>
+										))}
 									</View>
-								) : (
-									<DatePicker
-										label="Até quando?"
-										value={draft.due}
-										min={today}
-										max={latestDueDate(today)}
-										error={dueError}
-										onChange={(due) => update({ due })}
-									/>
-								))}
-							{draft.kind === "yearly" && (
-								<>
-									<Text className="text-sm font-semibold text-night-foreground">
-										Em qual dia do ano?
-									</Text>
-									<YearlyDatePicker
-										month={draft.month}
-										day={draft.day}
-										onChange={(month, day) => update({ month, day })}
-									/>
-									{draft.month === 2 && draft.day === 29 ? (
-										<Text className="text-xs text-night-muted">
-											Em anos não bissextos, vale 28/02.
-										</Text>
-									) : null}
-								</>
-							)}
-							{draft.kind !== "interval" &&
-							draft.kind !== "once" &&
-							draft.kind !== "deadline" ? (
-								<FieldError>{kindError}</FieldError>
-							) : null}
-						</View>
+								</View>
 
+								<View
+									ref={scheduleContainerRef}
+									className="gap-2"
+									onLayout={(event) => {
+										yOffsets.current.schedule = event.nativeEvent.layout.y;
+									}}
+								>
+									{draft.kind === "weekdays" && (
+										<>
+											<Text className="text-sm font-semibold text-night-foreground">
+												Em quais dias da semana?
+											</Text>
+											<WeekdayPicker
+												value={draft.weekdays}
+												onChange={(weekdays) => update({ weekdays })}
+											/>
+										</>
+									)}
+									{draft.kind === "interval" && (
+										<TextField
+											ref={intervalInputRef}
+											label="A cada quantos dias?"
+											value={draft.every}
+											onChangeText={(every) => update({ every })}
+											onKeyPress={handleKeyPress}
+											keyboardType="number-pad"
+											maxLength={3}
+											error={errors.every}
+										/>
+									)}
+									{draft.kind === "monthly_days" && (
+										<>
+											<Text className="text-sm font-semibold text-night-foreground">
+												Em quais dias do mês?
+											</Text>
+											<MonthDayPicker
+												title="Dias do mês"
+												days={31}
+												role="checkbox"
+												selected={(day) => draft.monthDays.includes(day)}
+												onPress={(day) =>
+													update({ monthDays: toggled(draft.monthDays, day) })
+												}
+											/>
+											<Text className="text-xs text-night-muted">
+												Nos meses mais curtos, 29, 30 e 31 caem no último dia do
+												mês.
+											</Text>
+										</>
+									)}
+									{draft.kind === "once" && (
+										<DatePicker
+											label="Em qual data?"
+											value={draft.date}
+											today={today}
+											min={
+												editing && editing.start_date > today
+													? editing.start_date
+													: today
+											}
+											error={dateError}
+											onChange={(date) => update({ date })}
+										/>
+									)}
+									{draft.kind === "deadline" &&
+										(lockedDue ? (
+											<View className="gap-2">
+												<Text className="text-sm font-semibold text-night-foreground">
+													Até quando: {formatDayMonthYear(lockedDue)}
+												</Text>
+												<Text className="text-sm text-night-muted">
+													{DEADLINE_LOCKED}
+												</Text>
+												<FieldError>{dueError}</FieldError>
+											</View>
+										) : (
+											<DatePicker
+												label="Até quando?"
+												value={draft.due}
+												min={today}
+												max={latestDueDate(today)}
+												error={dueError}
+												onChange={(due) => update({ due })}
+											/>
+										))}
+									{draft.kind === "yearly" && (
+										<>
+											<Text className="text-sm font-semibold text-night-foreground">
+												Em qual dia do ano?
+											</Text>
+											<YearlyDatePicker
+												month={draft.month}
+												day={draft.day}
+												onChange={(month, day) => update({ month, day })}
+											/>
+											{draft.month === 2 && draft.day === 29 ? (
+												<Text className="text-xs text-night-muted">
+													Em anos não bissextos, vale 28/02.
+												</Text>
+											) : null}
+										</>
+									)}
+									{draft.kind !== "interval" &&
+									draft.kind !== "once" &&
+									draft.kind !== "deadline" ? (
+										<FieldError>{kindError}</FieldError>
+									) : null}
+								</View>
+							</>
+						) : null}
 						{showStart && (
 							<View
 								ref={startContainerRef}
@@ -1058,13 +1050,37 @@ export function HabitForm({
 									yOffsets.current.start = event.nativeEvent.layout.y;
 								}}
 							>
-								<DatePicker
-									label="Começa em"
-									value={draft.start}
-									min={today}
-									error={errors.start}
-									onChange={(start) => update({ start })}
+								<FieldToggle
+									label="Início"
+									expanded={showStartDate}
+									summary={
+										draft.start === today
+											? "Hoje"
+											: draft.start
+												? formatDayMonthYear(draft.start)
+												: "Escolher data"
+									}
+									onPress={() =>
+										errors.start
+											? triggerInvalidFeedback({
+													field: "start",
+													message: errors.start,
+												})
+											: setStartOpen(!startOpen)
+									}
 								/>
+								{showStartDate ? (
+									<DatePicker
+										label="Começa em"
+										value={draft.start}
+										min={today}
+										error={errors.start}
+										onChange={(start) => {
+											update({ start });
+											setStartOpen(false);
+										}}
+									/>
+								) : null}
 							</View>
 						)}
 
@@ -1076,54 +1092,75 @@ export function HabitForm({
 									yOffsets.current.end = event.nativeEvent.layout.y;
 								}}
 							>
-								<Text className="text-sm font-semibold text-night-foreground">
-									Término
-								</Text>
-								<View
-									accessibilityRole="radiogroup"
-									className="flex-row flex-wrap gap-2"
-								>
-									{(["open", "date", "duration"] as const).map((mode) => (
-										<Choice
-											key={mode}
-											role="radio"
-											label={
-												{
-													open: "Sem término",
-													date: "Em uma data",
-													duration: "Por duração",
-												}[mode]
-											}
-											selected={end.mode === mode}
-											onPress={() => {
-												setEnd({ ...end, mode });
-												setShowEndError(false);
-											}}
-										/>
-									))}
-								</View>
-								{end.mode === "date" ? (
-									<DatePicker
-										key={start}
-										label="Último dia"
-										min={start}
-										today={today}
-										value={end.date}
-										onChange={(date) => setEnd({ ...end, date })}
-									/>
-								) : end.mode === "duration" ? (
-									<TextField
-										label="Duração em dias"
-										keyboardType="number-pad"
-										maxLength={7}
-										hint={`Dias corridos, incluindo o início em ${formatDayMonthYear(start)}.`}
-										value={end.days}
-										onChangeText={(days) => setEnd({ ...end, days })}
-									/>
+								<FieldToggle
+									label="Término"
+									expanded={showEnd}
+									summary={
+										period.error
+											? "Revise o término"
+											: lifecycle?.end_date
+												? formatDayMonthYear(lifecycle.end_date)
+												: "Sem término"
+									}
+									onPress={() =>
+										showEndError && period.error
+											? triggerInvalidFeedback({
+													field: "end",
+													message: period.error,
+												})
+											: setEndOpen(!endOpen)
+									}
+								/>
+								{showEnd ? (
+									<>
+										<View
+											accessibilityRole="radiogroup"
+											className="flex-row flex-wrap gap-2"
+										>
+											{(["open", "date", "duration"] as const).map((mode) => (
+												<Choice
+													key={mode}
+													role="radio"
+													label={
+														{
+															open: "Sem término",
+															date: "Em uma data",
+															duration: "Por duração",
+														}[mode]
+													}
+													selected={end.mode === mode}
+													onPress={() => {
+														setEnd({ ...end, mode });
+														setShowEndError(false);
+													}}
+												/>
+											))}
+										</View>
+										{end.mode === "date" ? (
+											<DatePicker
+												key={start}
+												label="Último dia"
+												min={start}
+												today={today}
+												value={end.date}
+												onChange={(date) => setEnd({ ...end, date })}
+											/>
+										) : end.mode === "duration" ? (
+											<TextField
+												ref={durationInputRef}
+												label="Duração em dias"
+												keyboardType="number-pad"
+												maxLength={7}
+												hint={`Dias corridos, incluindo o início em ${formatDayMonthYear(start)}.`}
+												value={end.days}
+												onChangeText={(days) => setEnd({ ...end, days })}
+											/>
+										) : null}
+										<FieldError>
+											{showEndError ? period.error : undefined}
+										</FieldError>
+									</>
 								) : null}
-								<FieldError>
-									{showEndError ? period.error : undefined}
-								</FieldError>
 							</View>
 						) : null}
 
@@ -1202,14 +1239,59 @@ export function HabitForm({
 					</Text>
 				</View>
 			) : null}
+			{customized ? (
+				<View
+					className="gap-1"
+					onLayout={(event) => {
+						yOffsets.current.description = event.nativeEvent.layout.y;
+					}}
+				>
+					<FieldToggle
+						label="Descrição"
+						summary={descriptionSummary(description)}
+						expanded={descriptionOpen || !!descriptionProblem}
+						onPress={() =>
+							descriptionProblem
+								? triggerInvalidFeedback({
+										field: "description",
+										message: descriptionProblem,
+									})
+								: setDescriptionOpen(!descriptionOpen)
+						}
+					/>
+					{descriptionOpen || descriptionProblem ? (
+						<>
+							<TextField
+								ref={descriptionInputRef}
+								label="Descrição (opcional)"
+								value={description}
+								onChangeText={(text) => {
+									showConfirm(null);
+									setDescription(text);
+									if (descriptionProblem) setDescriptionProblem(undefined);
+								}}
+								onKeyPress={handleKeyPress}
+								multiline
+								textAlignVertical="top"
+								maxLength={DESCRIPTION_MAX_LENGTH + 200}
+								placeholder="Detalhes, passos, links…"
+								hint={DESCRIPTION_HINT}
+								error={descriptionProblem}
+								style={{ minHeight: 96 }}
+							/>
+							{description.length >= DESCRIPTION_COUNTER_FROM ? (
+								<Text
+									style={{ fontVariant: ["tabular-nums"] }}
+									className={`self-end text-xs ${description.trim().length > DESCRIPTION_MAX_LENGTH ? "text-night-danger" : "text-night-muted"}`}
+								>
+									{description.trim().length} de {DESCRIPTION_MAX_LENGTH}
+								</Text>
+							) : null}
+						</>
+					) : null}
+				</View>
+			) : null}
 			<FieldError>{rejectedDate ? undefined : error}</FieldError>
-
-			<Button
-				label={submitLabel}
-				pending={pending}
-				disabled={choosingSource}
-				onPress={submit}
-			/>
 		</View>
 	);
 }

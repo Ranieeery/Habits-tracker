@@ -1,26 +1,29 @@
-// Habit descriptions (2.12.0): plain text with a little Markdown, parsed
-// here once and drawn by both apps from the same blocks. Supported: line
-// breaks, blank lines between paragraphs, **bold**, *italic*, lists with
-// "- " or "* ", [label](https://…) and bare http(s) URLs. Everything else
-// stays literal (headings, HTML, backticks): nothing is ever HTML, and links
-// are only http(s), so `javascript:` and friends stay text.
+// Shared Markdown subset. HTML stays literal and only HTTP(S) URLs become links.
 import { DESCRIPTION_MAX_LENGTH } from "@habits/contracts";
 
 export type Inline =
+	| { type: "code"; text: string }
 	| { type: "text"; text: string }
 	| { type: "bold"; children: Inline[] }
 	| { type: "italic"; children: Inline[] }
 	| { type: "link"; href: string; label: string };
 
-export type DescriptionBlock =
-	| { type: "paragraph"; lines: Inline[][] }
-	| { type: "list"; items: Inline[][] };
+export interface DescriptionList {
+	type: "list";
+	start?: number;
+	items: { nodes: Inline[]; children: DescriptionList[] }[];
+}
 
-const LIST_ITEM = /^\s*[-*]\s+(.*)$/;
-// Alternatives in priority order at the same position: a named link, a bare
-// URL, bold, italic. Italic asterisks may not touch a word or another `*`.
+export type DescriptionBlock =
+	| { type: "paragraph" | "quote" | "code"; lines: Inline[][] }
+	| { type: "heading"; level: number; lines: Inline[][] }
+	| DescriptionList;
+
+const LIST_ITEM = /^(\s*)(?:[-*+]|(\d{1,9})[.)])\s+(.+)$/;
+const FENCE = /^```[^\x60]*$/;
+const HEADING = /^(#{1,6})\s+(.+)$/;
 const INLINE =
-	/\[([^\]\n]+)\]\((https?:\/\/[^\s()]+)\)|(https?:\/\/[^\s<>()]+)|\*\*(?=\S)([^\n]*?\S)\*\*|(?<![*\p{L}\p{N}])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\p{L}\p{N}])/gu;
+	/\x60([^\x60\n]+)\x60|\[([^\]\n]+)\]\((https?:\/\/[^\s()]+)\)|(https?:\/\/[^\s<>()\x60]+)|\*\*(?=\S)([^\n]*?\S)\*\*|(?<![*\p{L}\p{N}])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\p{L}\p{N}])|(?<![_\p{L}\p{N}])_(?=[^\s_])([^_\n]*?[^\s_])_(?![_\p{L}\p{N}])/gu;
 // Left out of a bare URL's end: "veja https://x.com." links "https://x.com".
 const TRAILING_PUNCTUATION = /[.,;:!?'"]+$/;
 const MAX_DEPTH = 3;
@@ -43,8 +46,10 @@ export function parseInline(text: string, depth = 0): Inline[] {
 	for (const match of text.matchAll(INLINE)) {
 		const index = match.index;
 		pushText(out, text.slice(at, index));
-		const [whole, label, href, bare, bold, italic] = match;
-		if (label !== undefined && href !== undefined) {
+		const [whole, code, label, href, bare, bold, star, underline] = match;
+		const italic = star ?? underline;
+		if (code !== undefined) out.push({ type: "code", text: code });
+		else if (label !== undefined && href !== undefined) {
 			out.push({ type: "link", href, label });
 		} else if (bare !== undefined) {
 			const tail = TRAILING_PUNCTUATION.exec(bare)?.[0] ?? "";
@@ -62,41 +67,92 @@ export function parseInline(text: string, depth = 0): Inline[] {
 	return out;
 }
 
-/** The description as blocks: paragraphs (lines kept) and lists. */
+/** Parse block markers before inlines. Fenced text never becomes a link. */
 export function parseDescription(text: string): DescriptionBlock[] {
 	const blocks: DescriptionBlock[] = [];
-	let paragraph: Inline[][] | null = null;
-	let list: Inline[][] | null = null;
-	for (const line of text.replace(/\r\n?/g, "\n").trim().split("\n")) {
-		if (line.trim() === "") {
-			paragraph = null;
-			list = null;
+	let lines: Inline[][] | undefined;
+	let kind: "paragraph" | "quote" | undefined;
+	const stack: { indent: number; list: DescriptionList }[] = [];
+	const rows = text.replace(/\r\n?/g, "\n").split("\n");
+	for (let index = 0; index < rows.length; index++) {
+		const row = rows[index]!;
+		const line = row.trim();
+		const item = LIST_ITEM.exec(row);
+		if (item && line) {
+			lines = undefined;
+			const indent = item[1]!.replace(/\t/g, "    ").length;
+			while (stack.length && stack.at(-1)!.indent > indent) stack.pop();
+			// Limit indentation so a long description still fits a narrow sheet.
+			if (stack.length === MAX_DEPTH && indent > stack.at(-1)!.indent)
+				stack.pop();
+			let current = stack.at(-1);
+			const ordered = item[2] !== undefined;
+			if (
+				current?.indent === indent &&
+				ordered !== (current.list.start !== undefined)
+			) {
+				stack.pop();
+				current = stack.at(-1);
+			}
+			if (current?.indent !== indent) {
+				const list: DescriptionList = {
+					type: "list",
+					items: [],
+					...(ordered ? { start: Number(item[2]) } : {}),
+				};
+				if (current) current.list.items.at(-1)!.children.push(list);
+				else blocks.push(list);
+				current = { indent, list };
+				stack.push(current);
+			}
+			current.list.items.push({
+				nodes: parseInline(item[3]!.trim()),
+				children: [],
+			});
 			continue;
 		}
-		const item = LIST_ITEM.exec(line);
-		if (item) {
-			paragraph = null;
-			if (!list) {
-				list = [];
-				blocks.push({ type: "list", items: list });
-			}
-			list.push(parseInline(item[1]!.trim()));
-		} else {
-			list = null;
-			if (!paragraph) {
-				paragraph = [];
-				blocks.push({ type: "paragraph", lines: paragraph });
-			}
-			paragraph.push(parseInline(line.trim()));
+		stack.length = 0;
+		if (!line) {
+			lines = undefined;
+			continue;
 		}
+		if (FENCE.test(line)) {
+			lines = undefined;
+			const code: Inline[][] = [];
+			while (++index < rows.length && rows[index]!.trim() !== "```")
+				code.push([{ type: "code", text: rows[index]! }]);
+			if (code.length) blocks.push({ type: "code", lines: code });
+			else
+				blocks.push({
+					type: "paragraph",
+					lines: [[{ type: "text", text: line }]],
+				});
+			continue;
+		}
+		const heading = HEADING.exec(line);
+		if (heading) {
+			lines = undefined;
+			blocks.push({
+				type: "heading",
+				level: heading[1]!.length,
+				lines: [parseInline(heading[2]!)],
+			});
+			continue;
+		}
+		const next = line.startsWith(">") ? "quote" : "paragraph";
+		if (!lines || kind !== next) {
+			kind = next;
+			lines = [];
+			blocks.push({ type: next, lines });
+		}
+		lines.push(parseInline(next === "quote" ? line.slice(1).trim() : line));
 	}
 	return blocks;
 }
-
 function inlineText(nodes: readonly Inline[]): string {
 	return nodes
 		.map((node) =>
-			node.type === "text"
+			node.type === "text" || node.type === "code"
 				? node.text
 				: node.type === "link"
 					? node.label
@@ -127,6 +183,8 @@ function cutNodes(nodes: readonly Inline[], budget: number): Inline[] {
 		}
 		if (node.type === "text") {
 			pushText(out, node.text.slice(0, left).trimEnd());
+		} else if (node.type === "code") {
+			out.push({ ...node, text: node.text.slice(0, left) });
 		} else if (node.type !== "link") {
 			out.push({ ...node, children: cutNodes(node.children, left) });
 		}
@@ -172,37 +230,64 @@ export function descriptionPreview(
 		chars += length;
 		return line;
 	};
-	for (const block of parseDescription(text)) {
-		const source = block.type === "list" ? block.items : block.lines;
-		const kept: Inline[][] = [];
-		for (const line of source) {
-			const taken = take(line);
-			if (!taken) break;
-			kept.push(taken);
+	const clipList = (list: DescriptionList): DescriptionList => {
+		const items: DescriptionList["items"] = [];
+		for (const item of list.items) {
+			const nodes = take(item.nodes);
+			if (!nodes) break;
+			const children: DescriptionList[] = [];
+			for (const child of item.children) {
+				if (truncated) break;
+				const clipped = clipList(child);
+				if (clipped.items.length) children.push(clipped);
+			}
+			items.push({ nodes, children });
+			if (truncated) break;
 		}
-		if (kept.length > 0) {
-			blocks.push(
-				block.type === "list"
-					? { type: "list", items: kept }
-					: { type: "paragraph", lines: kept }
-			);
+		return { ...list, items };
+	};
+	for (const block of parseDescription(text)) {
+		if (block.type === "list") {
+			const list = clipList(block);
+			if (list.items.length) blocks.push(list);
+		} else {
+			const kept: Inline[][] = [];
+			for (const line of block.lines) {
+				const taken = take(line);
+				if (!taken) break;
+				kept.push(taken);
+			}
+			if (kept.length) blocks.push({ ...block, lines: kept });
 		}
 		if (truncated) break;
 	}
 	return { blocks, truncated };
 }
 
-/** Visible text without marks (screen readers, one-line summaries). */
+function plainList(list: DescriptionList, indent = ""): string {
+	return list.items
+		.flatMap((item, i) => [
+			indent +
+				(list.start === undefined ? "•" : String(list.start + i) + ".") +
+				" " +
+				inlineText(item.nodes),
+			...item.children.map((child) => plainList(child, indent + "  ")),
+		])
+		.join("\n");
+}
+
 export function plainDescription(text: string): string {
 	return parseDescription(text)
 		.map((block) =>
 			block.type === "list"
-				? block.items.map((item) => `• ${inlineText(item)}`).join("\n")
+				? plainList(block)
 				: block.lines.map(inlineText).join("\n")
 		)
 		.join("\n");
 }
 
+export const DESCRIPTION_HINT =
+	"Aceita **negrito**, _itálico_, links, # título, > citação, `código` e listas com - ou 1. Use espaços para criar sublistas.";
 export function hasDescription(habit: { description?: string }): boolean {
 	return (habit.description ?? "").trim() !== "";
 }

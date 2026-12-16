@@ -52,6 +52,7 @@ async function open(options?: { failDelete?: "conflict" }) {
 	const app = renderApp("/habits", { routes });
 	await screen.findByRole("list", { name: "Hábitos ativos" });
 	await app.user.click(screen.getByText(/Histórico \(/));
+	await app.user.click(await screen.findByRole("tab", { name: /Arquivados/ }));
 	return { ...app, habits };
 }
 

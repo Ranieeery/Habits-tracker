@@ -16,6 +16,7 @@ import type {
 	UpdateHabitRequest,
 	UpdateDesktopOrganizationRequest,
 	UpdateUserSettingsRequest,
+	UpdateHistoryArchiveRequest,
 } from "@habits/contracts";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { AuthService } from "./auth.ts";
@@ -27,6 +28,7 @@ export const queryKeys = {
 	settings: ["settings"] as const,
 	habits: ["habits"] as const,
 	management: ["habits", "management"] as const,
+	historyArchive: ["history-archive"] as const,
 	organization: ["desktop-organization"] as const,
 	archivedTasks: ["habits", "archived-tasks"] as const,
 	days: ["day"] as const,
@@ -98,6 +100,22 @@ export function habitsQuery(api: ApiClient) {
 			return habits.filter(({ id }) => !hidden.has(id));
 		},
 	});
+}
+
+export function historyArchiveQuery(api: ApiClient) {
+	return queryOptions({
+		queryKey: queryKeys.historyArchive,
+		queryFn: () => unwrap(api.v1["history-archive"].$get()),
+		staleTime: 0,
+		retry: false,
+	});
+}
+
+export function putHistoryArchive(
+	api: ApiClient,
+	request: UpdateHistoryArchiveRequest
+) {
+	return unwrap(api.v1["history-archive"].$put({ json: request }));
 }
 
 export function organizationQuery(api: ApiClient) {

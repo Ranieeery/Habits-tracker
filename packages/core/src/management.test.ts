@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import type { Habit, DesktopOrganization } from "@habits/contracts";
-import { managementLists, filterManagementHistory } from "./management.ts";
+import {
+	managementLists,
+	filterManagementHistory,
+	isHistoryArchived,
+} from "./management.ts";
 import { NO_RESCHEDULES, rescheduleIndex } from "./reschedule-index.ts";
 import { todayView } from "./overdue.ts";
 import { newHabit } from "./sync.ts";
@@ -114,6 +118,59 @@ describe("management", () => {
 			"archived",
 		]);
 	});
+	it("separates legacy archives from cancellations and moves cards without changing status", () => {
+		const habits = [
+			{ ...task("archived"), archived_at: 2 },
+			{
+				...task("cancelled"),
+				archived_at: 2,
+				lifecycle: { end_date: null, pauses: [], cancelled: true as const },
+			},
+			task("done"),
+		];
+		const { history } = managementLists({
+			...input,
+			habits,
+			firsts: { done: today },
+		});
+		const filters = { kind: null, status: null, search: "  ", archived: true };
+		expect(filterManagementHistory(history, filters)).toEqual([history[0]]);
+		const placements = { archived: false, done: true };
+		expect(
+			filterManagementHistory(history, { ...filters, placements })
+		).toEqual([history[2]]);
+		expect(
+			filterManagementHistory(history, {
+				...filters,
+				placements,
+				archived: false,
+			})
+		).toEqual([history[0], history[1]]);
+		for (const archived of [true, false]) {
+			expect(
+				filterManagementHistory(history, {
+					...filters,
+					archived,
+					placements,
+					search: " revisao ",
+				})
+			).toEqual(history);
+			expect(
+				filterManagementHistory(history, {
+					...filters,
+					archived,
+					placements,
+					search: "revisão",
+					status: "completed",
+				})
+			).toEqual([history[2]]);
+		}
+		expect(history.map((row) => row.status)).toEqual([
+			"archived",
+			"cancelled",
+			"completed",
+		]);
+	});
 	it("groups only explicit links, keeps history with a live primary and matches filters on a single occurrence", () => {
 		const habits = [
 			task("a", today),
@@ -166,5 +223,25 @@ describe("management", () => {
 		});
 		expect(done.history[0]?.occurrences).toHaveLength(3);
 		expect(done.active).toHaveLength(0);
+		const placements = { a: true, b: false };
+		for (const cards of [history, done.history]) {
+			expect(isHistoryArchived(cards[0]!, placements)).toBe(true);
+			expect(
+				filterManagementHistory(cards, {
+					...filters,
+					archived: false,
+					placements,
+				})
+			).toEqual([cards[0]]);
+			expect(
+				filterManagementHistory(cards, {
+					kind: null,
+					status: null,
+					search: "",
+					archived: true,
+					placements,
+				})
+			).toEqual([cards[0]]);
+		}
 	});
 });

@@ -8,6 +8,26 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+### Added
+
+- Version 2.29.0 adds numbered and nested lists, headings, quotes, inline and fenced code, and underscore italics to habit descriptions on web and Android.
+
+### Changed
+
+- Habits keeps creation prominent and groups bulk actions. History restores the selected view, filters and scroll position on return. Insights shows changes in percentage points, and Settings explains notification permissions on the current device.
+
+### Added
+
+- Version 2.28.0 lets you browse the heatmap by year, quarter or month, review totals for the selected habits and return to today on web and Android. A circle marks perfect days. An outline distinguishes zero completions from an empty day, and a diagonal marks a confirmed pause when filtering a single routine. The streak threshold stays at 80%.
+
+### Changed
+
+- Version 2.27.0 simplifies creating and editing routines and tasks on web and Android. Review the schedule, expand optional fields and save without scrolling to the bottom. Tasks keep the option to reuse a previous entry.
+
+### Added
+
+- Version 2.26.0 splits History into General and Archived on web and Android. Search both sections and move records without reopening them or changing past activity.
+
 ### Fixed
 
 - Version 2.25.1 fixes Undo after checking or unchecking a habit on the web. Today keeps completed items in their custom order on Android and the web.

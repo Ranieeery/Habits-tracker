@@ -1,7 +1,7 @@
 import type { ThemeColors } from "@habits/design-tokens";
 import type { CalendarDate } from "@habits/contracts";
 import type { GridCell, GridWeek, YearGrid } from "@habits/core";
-import { monthLabels } from "@habits/core";
+import { heatmapState, monthLabels } from "@habits/core";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
 	type AccessibilityActionEvent,
@@ -44,6 +44,7 @@ import {
 	type GridPoint,
 	hasGlow,
 	initialWeekIndex,
+	revealWeek,
 	levelFill,
 	MONTH_ROW_HEIGHT,
 	previewLines,
@@ -78,6 +79,7 @@ const PREVIEW_HOLD_MS = 300;
  */
 export function HeatmapGrid({
 	grid,
+	label,
 	filtered = false,
 	selectedDate = null,
 	initialScrollOffset = null,
@@ -85,6 +87,7 @@ export function HeatmapGrid({
 	onOpenDay,
 }: {
 	grid: YearGrid;
+	label: string;
 	/** The history shows one habit: the preview says "Feito"/"Não feito". */
 	filtered?: boolean;
 	/** Selected date in Hoje (gets `palette.accent.text` ring when not today). */
@@ -99,8 +102,12 @@ export function HeatmapGrid({
 	const { width } = useWindowDimensions();
 	const viewport = width - SCREEN_PADDING * 2 - WEEKDAY_COLUMN_WIDTH;
 	const visibleWeeks = visibleWeekCount(viewport);
+	const selectedWeek = grid.weeks.findIndex((week) =>
+		week.days.some((day) => day.shown && day.date === selectedDate)
+	);
+	const target = selectedWeek < 0 ? grid.today_week_index : selectedWeek;
 	const initialIndex = initialWeekIndex({
-		todayWeekIndex: grid.today_week_index,
+		todayWeekIndex: target,
 		weekCount: grid.weeks.length,
 		visibleWeeks,
 	});
@@ -123,8 +130,7 @@ export function HeatmapGrid({
 
 	// Day preview: the day under a holding finger, from the list's offset.
 	const flatListRef = useRef<FlatList<GridWeek>>(null);
-	const restoredForYear = useRef<number | null>(null);
-	const userScrolled = useRef(false);
+
 	const onScrollOffsetChangeRef = useRef(onScrollOffsetChange);
 	useEffect(() => {
 		onScrollOffsetChangeRef.current = onScrollOffsetChange;
@@ -132,22 +138,33 @@ export function HeatmapGrid({
 	const scrollX = useSharedValue(
 		hasRestoredOffset ? initialScrollOffset : initialIndex * CELL_PITCH
 	);
-	useEffect(() => {
-		userScrolled.current = false;
-	}, [grid.year]);
-	useEffect(() => {
-		return () => {
-			if (userScrolled.current) {
-				onScrollOffsetChangeRef.current?.(scrollX.get());
-			}
-		};
-	}, [scrollX]);
 	const [preview, setPreview] = useState<Preview | null>(null);
 	// The whole hold, also while the finger is over a day without a preview
 	// (future, outside the year): the list must not start scrolling then.
 	const [holding, setHolding] = useState(false);
 	const [rowWidth, setRowWidth] = useState(0);
 	const weeks = grid.weeks;
+	const firstLayout = useRef(true);
+	const restoredOffset = useRef(initialScrollOffset);
+	useEffect(() => {
+		if (!rowWidth) return;
+		const width = rowWidth - WEEKDAY_COLUMN_WIDTH;
+		const restored = firstLayout.current && restoredOffset.current !== null;
+		const offset = restored ? restoredOffset.current! : scrollX.get();
+		const next = revealWeek(
+			restored ? null : target,
+			offset,
+			width,
+			weeks.length
+		);
+		firstLayout.current = false;
+		if (restored || next !== offset) {
+			scrollX.set(next);
+			flatListRef.current?.scrollToOffset({ offset: next, animated: false });
+			onScrollOffsetChangeRef.current?.(next);
+		}
+	}, [rowWidth, scrollX, target, weeks.length, selectedDate]);
+
 	// Updates only when the finger reaches another day (or leaves the days).
 	const track = (x: number, y: number) => {
 		const point = cellAt(x, y, scrollX.get(), weeks);
@@ -224,22 +241,11 @@ export function HeatmapGrid({
 						contentOffset={
 							hasRestoredOffset ? { x: initialScrollOffset, y: 0 } : undefined
 						}
-						onLayout={() => {
-							if (hasRestoredOffset && restoredForYear.current !== grid.year) {
-								restoredForYear.current = grid.year;
-								scrollX.set(initialScrollOffset);
-								flatListRef.current?.scrollToOffset({
-									offset: initialScrollOffset,
-									animated: false,
-								});
-							}
-						}}
 						initialNumToRender={visibleWeeks + 2}
 						maxToRenderPerBatch={8}
 						windowSize={5}
 						onScrollBeginDrag={() => {
 							sweep.finish();
-							userScrolled.current = true;
 						}}
 						onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
 							const x = event.nativeEvent.contentOffset.x;
@@ -263,7 +269,7 @@ export function HeatmapGrid({
 						// Holding a square sweeps days instead of scrolling.
 						scrollEnabled={!holding}
 						showsHorizontalScrollIndicator={false}
-						accessibilityLabel={`Mapa de hábitos de ${grid.year}`}
+						accessibilityLabel={`Mapa de hábitos de ${label}`}
 					/>
 				</View>
 			</GestureDetector>
@@ -410,9 +416,12 @@ const WeekColumn = memo(
 		const [focused, setFocused] = useState(false);
 		const [pressed, setPressed] = useState<number | null>(null);
 		// The day a screen reader is on (swipe up/down changes it).
-		const [chosen, setChosen] = useState(() =>
+		const [adjusted, setChosen] = useState(() =>
 			defaultDayIndex(week, selectedDate)
 		);
+		const chosen = canOpen(week.days[adjusted])
+			? adjusted
+			: defaultDayIndex(week, selectedDate);
 		const openable = week.days.some((day) => canOpen(day));
 
 		const fade = useAnimatedStyle(() => {
@@ -561,12 +570,15 @@ function DayCell({
 				style={[
 					styles.cell,
 					{ backgroundColor: levelFill(paint.fills, cell.level) },
-					cell.level === 0 && paint.empty,
+					heatmapState(cell) === "perfect" && styles.perfect,
+					heatmapState(cell) === "zero" && paint.zero,
 					hasGlow(cell.level) && paint.glow,
 					cell.relation === "future" && paint.future,
 					(selected || pressed) && paint.highlight,
 				]}
-			/>
+			>
+				<CellMark paint={paint} cell={cell} />
+			</View>
 		</View>
 	);
 }
@@ -601,14 +613,36 @@ function TodayCell({
 				style={[
 					styles.cell,
 					{ backgroundColor: levelFill(paint.fills, cell.level) },
+					heatmapState(cell) === "perfect" && styles.perfect,
 					hasGlow(cell.level) && paint.glow,
 					paint.today,
 					pressed && paint.highlight,
 					pulseStyle,
 				]}
-			/>
+			>
+				<CellMark paint={paint} cell={cell} />
+			</Animated.View>
 		</View>
 	);
+}
+
+function CellMark({
+	cell,
+	paint,
+}: {
+	cell: GridCell;
+	paint: ReturnType<typeof cellStyles>;
+}) {
+	switch (heatmapState(cell)) {
+		case "paused":
+			return <View style={paint.pause} />;
+		case "zero":
+			return cell.relation === "today" ? (
+				<View style={paint.innerZero} />
+			) : null;
+		default:
+			return null;
+	}
 }
 
 const SLOT_INSET = (CELL_PITCH - CELL_SIZE) / 2;
@@ -626,14 +660,34 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		justifyContent: "center",
 	},
-	cell: { width: CELL_SIZE, height: CELL_SIZE, borderRadius: 6 },
+	perfect: { borderRadius: CELL_SIZE / 2 },
+	cell: {
+		alignItems: "center",
+		justifyContent: "center",
+		width: CELL_SIZE,
+		height: CELL_SIZE,
+		borderRadius: 6,
+	},
 });
 function cellStyles(palette: ThemeColors) {
 	return {
 		fills: palette.heat,
 		...StyleSheet.create({
-			empty: { borderWidth: 1, borderColor: palette.border.strong },
-			glow: { boxShadow: `0 0 8px ${withAlpha(palette.glow, 0.55)}` },
+			zero: { borderWidth: 1.5, borderColor: palette.subtle },
+			innerZero: {
+				width: 17,
+				height: 17,
+				borderWidth: 1,
+				borderColor: palette.subtle,
+				borderRadius: 3,
+			},
+			pause: {
+				width: 20,
+				height: 2,
+				backgroundColor: palette.muted,
+				transform: [{ rotate: "-45deg" }],
+			},
+			glow: { boxShadow: `0 0 4px ${withAlpha(palette.glow, 0.2)}` },
 			today: { borderWidth: 2, borderColor: palette.foreground },
 			future: { opacity: 0.4 },
 			// A dashed preview needs a stronger outline than an empty cell.

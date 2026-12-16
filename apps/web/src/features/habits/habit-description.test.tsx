@@ -28,6 +28,12 @@ const RICH = [
 	"- três",
 	"- quatro",
 	"> citação literal",
+	"# Próximos",
+	"3. _Hoje_",
+	"  - `teste`",
+	"```",
+	"https://x.test",
+	"```",
 ].join("\n");
 const SHORT = "Livro atual: **Duna**";
 const LONG = [
@@ -236,13 +242,19 @@ describe("habit page", () => {
 		).toBeInTheDocument();
 	});
 
-	it("uses the reading typography and keeps unsupported marks literal", async () => {
+	it("renders headings, nested lists, quotes and code in the reading view", async () => {
 		const { routes } = server();
 		renderApp(`/habits/${ids.rico}`, { routes });
 		await screen.findByRole("heading", { name: LONG_NAME });
 
-		const quote = screen.getByText("> citação literal");
-		expect(quote.closest("blockquote")).toBeNull();
+		const quote = screen.getByText("citação literal");
+		expect(quote.closest("blockquote")).not.toBeNull();
+		expect(screen.getByRole("heading", { name: "Próximos" })).toBeVisible();
+		expect(
+			screen.getByText("Hoje", { selector: "em" }).closest("ol")
+		).toHaveAttribute("start", "3");
+		expect(screen.getByText("teste").closest("ol ul code")).not.toBeNull();
+		expect(screen.getByText("https://x.test").closest("pre")).not.toBeNull();
 		const body = quote.closest(".wrap-anywhere");
 		expect(body).toHaveClass("leading-7", "text-night-foreground");
 		// The whole text: nothing faded on the page.
@@ -257,6 +269,9 @@ describe("habit page", () => {
 		const dialog = await screen.findByRole("dialog", {
 			name: "Editar hábito",
 		});
+		await user.click(
+			screen.getByRole("button", { name: /Descrição \(opcional\)/ })
+		);
 		const field = within(dialog).getByLabelText("Descrição (opcional)");
 		expect(field).toHaveValue(LONG);
 		await user.clear(field);

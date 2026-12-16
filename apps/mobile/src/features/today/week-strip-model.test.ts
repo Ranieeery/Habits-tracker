@@ -55,3 +55,17 @@ describe("week strip", () => {
 		expect(days[3]).toMatchObject({ date: "2025-12-31", level: 5 });
 	});
 });
+
+it("distinguishes perfect days and zero from partial and empty even at the same level", () => {
+	const days = stripDays("2026-10-12", [
+		{ date: "2026-10-09", completed: 4, possible: 5 },
+		{ date: "2026-10-10", completed: 5, possible: 5 },
+		{ date: "2026-10-11", completed: 0, possible: 5 },
+	]);
+	expect(days.slice(-4).map((d) => d.state)).toEqual([
+		"partial",
+		"perfect",
+		"zero",
+		"empty",
+	]);
+});

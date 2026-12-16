@@ -51,6 +51,9 @@ function setup(input: Habit[], failOnce?: string) {
 							...fields,
 							...(archived !== undefined && {
 								archived_at: archived ? NOW : null,
+								lifecycle: archived
+									? { cancelled: true, pauses: [], end_date: null }
+									: undefined,
 							}),
 						}
 			);
@@ -162,7 +165,10 @@ it("pauses until the selected day, resumes early and ends today", async () => {
 
 it("keeps only failed vacation updates selected for retry", async () => {
 	const { requests, user } = setup([read, task, run], run.id);
-	await user.click(await button("Modo férias"));
+	await user.click(await button("Ações coletivas"));
+	await user.click(
+		await screen.findByRole("menuitem", { name: "Modo férias" })
+	);
 	const dialog = within(await screen.findByRole("dialog"));
 	expect(dialog.getAllByRole("checkbox")).toHaveLength(2);
 	for (const item of dialog.getAllByRole("checkbox")) await user.click(item);
@@ -223,6 +229,7 @@ it("schedules another linked task from its past card", async () => {
 	});
 	const { user } = renderApp("/habits", { routes });
 	await user.click(await screen.findByText("Histórico (1)"));
+	await user.click(await screen.findByRole("tab", { name: /Arquivados/ }));
 	await user.click(await button("Mais ações para Pagar"));
 	await user.click(
 		await screen.findByRole("menuitem", { name: "Fazer novamente" })
@@ -231,7 +238,7 @@ it("schedules another linked task from its past card", async () => {
 	expect(screen.queryByText("Término")).toBeNull();
 	await user.click(await button(/^Em qual data/));
 	await user.click(await button("12/10/2026"));
-	await user.click(await button("Criar"));
+	await user.click(await button("Criar tarefa"));
 	await user.click(await button("Confirmar nova data"));
 	await waitFor(() =>
 		expect(reuse).toMatchObject({
