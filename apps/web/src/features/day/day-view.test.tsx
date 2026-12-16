@@ -1,5 +1,5 @@
 import { screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
 	apiError,
 	defaultRoutes,
@@ -40,6 +40,51 @@ function dayRoutes(
 }
 
 describe("day view toggle", () => {
+	it.each([false, true])(
+		"undoes a delayed save from the toast and preserves order (initially checked: %s)",
+		async (initial) => {
+			const response = deferred<Response>();
+			let saved = initial;
+			let calls = 0;
+			localStorage.setItem("habits.dayOrder", "pending");
+			const { user, requests } = renderApp("/", {
+				routes: dayRoutes(
+					() => (saved ? [water.id] : []),
+					() => {
+						if (++calls === 1) return response.promise;
+						saved = initial;
+						return json({});
+					}
+				),
+			});
+			const box = await screen.findByRole("checkbox", { name: water.name });
+			const order = () =>
+				screen
+					.getAllByRole("checkbox")
+					.map((row) => row.getAttribute("aria-label"));
+			expect(order()).toEqual([water.name, read.name]);
+			expect(
+				screen.queryByRole("combobox", { name: "Ordem de hoje" })
+			).toBeNull();
+			await user.click(box);
+			await screen.findByText("Salvando…");
+			saved = !initial;
+			response.resolve(json({}));
+			const undo = await screen.findByRole("button", { name: "Desfazer" });
+			expect(box).toHaveAttribute("aria-checked", String(!initial));
+			expect(order()).toEqual([water.name, read.name]);
+			await user.click(undo);
+			await screen.findByText("Alteração desfeita");
+			expect(box).toHaveAttribute("aria-checked", String(initial));
+			expect(order()).toEqual([water.name, read.name]);
+			const puts = requests.filter((r) => r.method === "PUT");
+			expect(await Promise.all(puts.map((r) => r.json()))).toEqual([
+				{ completed: !initial },
+				{ completed: initial },
+			]);
+		}
+	);
+
 	it("keeps another pending mark when one fails and retries the desired value", async () => {
 		const first = deferred<Response>();
 		const second = deferred<Response>();
@@ -169,121 +214,5 @@ describe("day view toggle", () => {
 		expect(
 			screen.queryByRole("button", { name: "Novo hábito" })
 		).not.toBeInTheDocument();
-	});
-});
-describe("today's display order", () => {
-	const names = () =>
-		screen
-			.getAllByRole("checkbox")
-			.map((box) => box.getAttribute("aria-label"));
-	const order = () => screen.findByRole("combobox", { name: "Ordem de hoje" });
-	const completed = (count: number) =>
-		screen.findByRole("button", { name: `Concluídos (${count})` });
-
-	it("groups by default, collapses completed and saves only a local display preference", async () => {
-		const { user, requests } = renderApp("/today", {
-			routes: dayRoutes(
-				() => [water.id],
-				() => json({})
-			),
-		});
-		const select = await order();
-		expect(select).toHaveValue("pending");
-		expect(names()).toEqual([read.name, water.name]);
-		const disclosure = await completed(1);
-		expect(disclosure).toHaveAttribute("aria-expanded", "true");
-		await user.click(disclosure);
-		expect(disclosure).toHaveAttribute("aria-expanded", "false");
-		expect(names()).toEqual([read.name]);
-		expect(screen.getByText("1 de 2 concluídos (50%)")).toBeInTheDocument();
-		await user.selectOptions(select, "custom");
-		expect(names()).toEqual([water.name, read.name]);
-		expect(localStorage.getItem("habits.dayOrder")).toBe("custom");
-		expect(requests.filter((r) => r.method !== "GET")).toHaveLength(0);
-	});
-
-	it("restores custom ordering even with completed rows", async () => {
-		localStorage.setItem("habits.dayOrder", "custom");
-		renderApp("/today", {
-			routes: dayRoutes(
-				() => [water.id],
-				() => json({})
-			),
-		});
-		expect(await order()).toHaveValue("custom");
-		expect(names()).toEqual([water.name, read.name]);
-		expect(screen.queryByRole("button", { name: /Concluídos/ })).toBeNull();
-	});
-
-	it("checks in place, then advances keyboard focus and restores failed rows", async () => {
-		const response = deferred<Response>();
-		const { user } = renderApp("/today", {
-			routes: dayRoutes(
-				() => [],
-				() => response.promise
-			),
-		});
-		const first = await screen.findByRole("checkbox", { name: water.name });
-		first.focus();
-		await user.keyboard(" ");
-		expect(first).toBeChecked();
-		expect(names()).toEqual([water.name, read.name]);
-		await completed(1);
-		expect(screen.getByRole("checkbox", { name: read.name })).toHaveFocus();
-		expect(names()).toEqual([read.name, water.name]);
-		response.resolve(apiError(500, "internal_error"));
-		await screen.findByText("Não foi possível salvar");
-		expect(names()).toEqual([water.name, read.name]);
-		expect(
-			screen.getByRole("checkbox", { name: water.name })
-		).not.toBeChecked();
-	});
-
-	it("keeps focus on a completed item when keyboard undo returns it to the pending list", async () => {
-		const response = deferred<Response>();
-		let done = [water.id];
-		const { user } = renderApp("/today", {
-			routes: dayRoutes(
-				() => done,
-				() => response.promise
-			),
-		});
-		await completed(1);
-		screen.getByRole("checkbox", { name: water.name }).focus();
-		await user.keyboard(" ");
-		expect(names()).toEqual([water.name, read.name]);
-		expect(screen.getByRole("checkbox", { name: water.name })).toHaveFocus();
-		done = [];
-		response.resolve(json({}));
-		await waitFor(() => expect(screen.queryByText("Salvando…")).toBeNull());
-		expect(screen.getByRole("checkbox", { name: water.name })).toHaveFocus();
-	});
-
-	it("moves immediately with reduced motion and focuses the disclosure after the last pending item", async () => {
-		const original = window.matchMedia;
-		vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-			...original(query),
-			matches: query.includes("prefers-reduced-motion"),
-		}));
-		const done = [read.id];
-		const { user } = renderApp("/today", {
-			routes: dayRoutes(
-				() => done,
-				() => {
-					done.push(water.id);
-					return json({});
-				}
-			),
-		});
-		await user.click(await completed(1));
-		const first = screen.getByRole("checkbox", { name: water.name });
-		first.focus();
-		await user.keyboard(" ");
-		expect(
-			screen.getByRole("button", { name: "Concluídos (2)" })
-		).toHaveFocus();
-		expect(screen.queryByRole("checkbox")).toBeNull();
-		await user.click(await completed(2));
-		expect(names()).toEqual([water.name, read.name]);
 	});
 });

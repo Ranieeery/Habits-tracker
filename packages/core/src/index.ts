@@ -6,7 +6,6 @@
 export * from "./calendar.ts";
 export * from "./dates.ts";
 export * from "./day-edit.ts";
-export * from "./day-order.ts";
 export * from "./deadline.ts";
 export * from "./description.ts";
 export * from "./digest.ts";

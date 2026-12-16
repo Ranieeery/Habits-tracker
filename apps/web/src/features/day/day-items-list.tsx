@@ -1,10 +1,7 @@
 import type { CalendarDate } from "@habits/contracts";
-import { DAY_ORDER_LABELS, type DayItem } from "@habits/core";
-import { CalendarRange, ChevronDown } from "lucide-react";
-import { useId, useState } from "react";
-import { Button } from "@/components/ui/button.tsx";
-import { Select } from "@/components/ui/select.tsx";
-import { useDayOrder } from "./use-day-order.ts";
+import type { DayItem } from "@habits/core";
+import { CalendarRange } from "lucide-react";
+import { useId } from "react";
 import { EditHabitDialog } from "@/features/habits/edit-habit-dialog.tsx";
 import { useToday } from "@/lib/use-today.ts";
 import { DayHabitItem } from "./day-habit-item.tsx";
@@ -13,7 +10,7 @@ import { RescheduleDialog } from "./reschedule-dialog.tsx";
 import { useHabitActions } from "./use-habit-actions.ts";
 import type { CompletionToggle } from "./use-toggle-completion.ts";
 
-/** Group today without changing the synced order or the history view. */
+/** Keep the original day order and deadline section across completion changes. */
 export function DayItemsList({
 	date,
 	items,
@@ -34,16 +31,6 @@ export function DayItemsList({
 	const headingId = useId();
 	const menu = useHabitActions();
 	const today = useToday();
-	const completedId = useId();
-	const [expanded, setExpanded] = useState(true);
-	const {
-		groups: { regular: dayRows, deadlines: deadlineRows, completed },
-		container,
-		disclosure,
-		order,
-		changeOrder,
-		onToggle,
-	} = useDayOrder(items, date === today, toggle);
 	const row = (item: DayItem) => (
 		<DayHabitItem
 			key={item.habit.id}
@@ -52,26 +39,16 @@ export function DayItemsList({
 			today={today}
 			editable={editable && !toggle.dateLocked && !item.mergedHistory}
 			completion={toggle.rows.get(item.habit.id)}
-			onToggle={onToggle}
+			onToggle={toggle.mutate}
 			highlighted={highlightedHabits?.includes(item.habit.id) ?? false}
-			firstHabit={!item.done && item.habit.id === firstHabit}
+			firstHabit={item.habit.id === firstHabit}
 			onAction={actions && !item.mergedHistory ? menu.onAction : undefined}
 		/>
 	);
+	const dayRows = items.filter((item) => item.dueDate === null);
+	const deadlineRows = items.filter((item) => item.dueDate !== null);
 	return (
-		<div ref={container} className="flex flex-col gap-3">
-			{date === today && items.length > 0 && (
-				<Select
-					className="w-full text-sm"
-					aria-label="Ordem de hoje"
-					value={order}
-					onChange={(event) => changeOrder(event.target.value)}
-				>
-					<option value="pending">{DAY_ORDER_LABELS.pending}</option>
-					<option value="custom">{DAY_ORDER_LABELS.custom}</option>
-				</Select>
-			)}
-
+		<div className="flex flex-col gap-3">
 			{dayRows.length > 0 && (
 				<ul className="-mx-2 flex flex-col">{dayRows.map(row)}</ul>
 			)}
@@ -89,28 +66,6 @@ export function DayItemsList({
 					</h3>
 					<ul className="-mx-2 flex flex-col">{deadlineRows.map(row)}</ul>
 				</section>
-			)}
-
-			{completed.length > 0 && (
-				<div className="border-t border-night-border">
-					<Button
-						ref={disclosure}
-						variant="ghost"
-						className="w-full justify-between px-0"
-						aria-expanded={expanded}
-						aria-controls={completedId}
-						onClick={() => setExpanded(!expanded)}
-					>
-						Concluídos ({completed.length})
-						<ChevronDown
-							aria-hidden="true"
-							className={expanded ? "size-4 rotate-180" : "size-4"}
-						/>
-					</Button>
-					<ul id={completedId} hidden={!expanded} className="-mx-2">
-						{completed.map(row)}
-					</ul>
-				</div>
 			)}
 			{actions && menu.editing && (
 				<EditHabitDialog

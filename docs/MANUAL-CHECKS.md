@@ -10,13 +10,12 @@ To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>
 - [ ] Usar o teclado para selecionar datas na semana, incluindo uma virada de ano. Filtrar hábitos e conferir os percentuais. Abrir uma prévia, voltar para hoje e conferir que a agenda continua relativa a amanhã.
 - [ ] Concluir e desfazer um atraso. Conferir a recuperação fora da meta, o progresso do mapa e da semana e a presença de uma única ação para cada tarefa com prazo.
 
-## 2.24.0 Hoje e pendências
+## 2.25.1 Hoje e pendências
 
-- [ ] Com várias rotinas intercaladas entre concluídas e pendentes, abrir Hoje no Android e na web em 390 × 844. Conferir se a primeira pendência aparece acima da navegação sem rolar. Testar também com fonte ampliada.
+- [ ] Com várias rotinas intercaladas entre concluídas e pendentes, abrir Hoje no Android e na web em 390 × 844. Conferir se a primeira ação aparece acima da navegação sem rolar. Testar também com fonte ampliada.
 - [ ] Na web estreita, selecionar um dia da faixa, expandir o ano, filtrar e recolher. Conferir o dia e o destaque dos hábitos. Testar a virada do ano e voltar para hoje.
-- [ ] Testar as duas ordens, fechar e reabrir o aplicativo, inclusive offline no Android. Conferir se a ordem definida em Hábitos permanece intacta nos outros aparelhos.
-- [ ] Recolher Concluídos, marcar duas linhas seguidas e recuperar um atraso. Conferir o contador, os prazos e a meta. Desfazer pelo aviso e pela lista. Concluir a última pendência e expandir novamente.
-- [ ] Testar teclado, TalkBack e movimento reduzido. Conferir o foco depois de marcar, a leitura do estado expandido e a mudança imediata com movimento reduzido. Na web, simular falha na gravação e confirmar que a linha volta ao grupo original.
+- [ ] Definir uma ordem em Hábitos. Marcar e desmarcar em Hoje, inclusive offline no Android. Conferir se a posição e o foco se mantêm e se a ordem persiste após reabrir.
+- [ ] Na web, com rede lenta, testar Desfazer após marcar e após desmarcar. Recarregar e conferir a persistência, a meta e o mapa. Conferir que uma falha de gravação restaura o estado anterior.
 
 ## 2.23.0 Temas e acessibilidade
 

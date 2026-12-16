@@ -73,9 +73,6 @@ import {
 } from "@/ui/states.tsx";
 import { useToastAnchor } from "@/ui/toast.tsx";
 import { useReducedMotion } from "@/ui/use-reduced-motion.ts";
-import { dayRowKey } from "./day-order.ts";
-import { DayOrderButton } from "./day-order-button.tsx";
-import { useDayRows } from "./use-day-rows.ts";
 import { useDayItemsRenderer } from "./day-items-list.tsx";
 import { EditDayFooter } from "./edit-day-sheet.tsx";
 import { ExceptionNotes } from "./exception-notes.tsx";
@@ -240,22 +237,17 @@ export function DayView({
 		[planned, view]
 	);
 
-	const list = useDayRows(listItems, isToday, reduced, handleToggle);
 	const { renderItem, sheets } = useDayItemsRenderer({
 		date,
 		today,
-		items: list.rows,
-		dueStart: list.dueStart,
-		expanded: list.expanded,
-		toggleExpanded: list.toggleExpanded,
-		grouped: list.order === "pending",
+		items: listItems,
 		disabled: !editable,
 		actions: true,
 		highlightedIds,
 		firstHabitId: isToday ? highlightedNewHabitId : null,
 		syncStates,
 		rowStates,
-		onToggle: list.toggle,
+		onToggle: handleToggle,
 	});
 
 	let footer: ReactNode;
@@ -391,9 +383,6 @@ export function DayView({
 						unlocked={unlocked}
 					/>
 				)}
-				{isToday && listItems.length > 0 ? (
-					<DayOrderButton order={list.order} onChange={list.chooseOrder} />
-				) : null}
 			</Animated.View>
 		</View>
 	);
@@ -425,8 +414,8 @@ export function DayView({
 			)}
 			{sheets}
 			<FlatList
-				data={list.rows}
-				keyExtractor={dayRowKey}
+				data={listItems}
+				keyExtractor={(item) => item.habit.id}
 				renderItem={renderItem}
 				ListHeaderComponent={listHeader}
 				ListFooterComponent={listFooter}

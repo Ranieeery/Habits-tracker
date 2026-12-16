@@ -42,9 +42,7 @@ export interface HabitRowProps {
 	syncState?: DayHabitSyncState | null;
 	writeError?: string | null;
 	retryCompleted?: boolean | null;
-	rowIndex: number;
-	registerRow?: (id: string, node: View | null) => void;
-	onToggle: (habit: Habit, completed: boolean, keyboardIndex?: number) => void;
+	onToggle: (habit: Habit, completed: boolean) => void;
 	onShowDescription?: (habit: Habit) => void;
 	onShowActions?: (
 		habit: Habit,
@@ -84,8 +82,6 @@ export const HabitRow = memo(function HabitRow({
 	syncState = null,
 	writeError = null,
 	retryCompleted = null,
-	rowIndex,
-	registerRow,
 	onToggle,
 	onShowDescription,
 	onShowActions,
@@ -94,7 +90,6 @@ export const HabitRow = memo(function HabitRow({
 }: HabitRowProps) {
 	const palette = usePalette();
 	const more = useRef<View>(null);
-	const keyboard = useRef(false);
 	const archived = habit.archived_at !== null;
 
 	const overdue = useMemo(
@@ -181,13 +176,6 @@ export const HabitRow = memo(function HabitRow({
 		>
 			<View className="flex-row items-center">
 				<FocusPressable
-					ref={(node) => registerRow?.(habit.id, node)}
-					onFocus={() => {
-						keyboard.current = true;
-					}}
-					onBlur={() => {
-						keyboard.current = false;
-					}}
 					accessibilityRole="checkbox"
 					accessibilityLabel={[
 						habit.name,
@@ -212,12 +200,7 @@ export const HabitRow = memo(function HabitRow({
 					// Without the menu the row is simply disabled when locked.
 					disabled={!canShowActions && locked}
 					onPress={() => {
-						if (!locked && !writing)
-							onToggle(
-								habit,
-								!checked,
-								keyboard.current ? rowIndex : undefined
-							);
+						if (!locked && !writing) onToggle(habit, !checked);
 					}}
 					onLongPress={canShowActions ? () => showActions(true) : undefined}
 					delayLongPress={LONG_PRESS_MS}

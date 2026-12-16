@@ -1,6 +1,5 @@
 import type { Completion, DayResponse, Habit } from "@habits/contracts";
 import { describe, expect, it } from "vitest";
-import { groupDayItems, parseDayOrder } from "./day-order.ts";
 import { addDays } from "./dates.ts";
 import {
 	dayItems,
@@ -447,59 +446,6 @@ describe("dayItems", () => {
 		overdue: [
 			{ habit: monthly15, since: "2026-10-15", completed_today: false },
 		],
-	});
-
-	it("defaults to pending first unless the saved preference is custom", () => {
-		for (const value of [null, undefined, "invalid", "pending", 1])
-			expect(parseDayOrder(value)).toBe("pending");
-		expect(parseDayOrder("custom")).toBe("custom");
-	});
-
-	it("keeps manual order inside groups and counts recoveries independently", () => {
-		const view = dayItems({
-			...day([monthly15.id, "b", "early"], [a, b, habit("c")]),
-			deadline: [
-				{
-					habit: habit("early"),
-					due_date: "2026-10-17",
-					completed_today: true,
-				},
-				{
-					habit: habit("later"),
-					due_date: "2026-10-18",
-					completed_today: false,
-				},
-			],
-		});
-		const rows = Object.freeze(view.items);
-		const [recovered, first, second, third, early, later] = rows;
-		expect(groupDayItems(rows, "pending")).toEqual({
-			regular: [first, third],
-			deadlines: [later],
-			completed: [recovered, second, early],
-		});
-		expect(groupDayItems(rows, "custom")).toEqual({
-			regular: [recovered, first, second, third],
-			deadlines: [early, later],
-			completed: [],
-		});
-		expect(view.progress).toEqual({ possible: 4, completed: 2 });
-		expect(view.recovered).toBe(1);
-	});
-
-	it("keeps simultaneous checks in position, then restores a reverted check", () => {
-		const checked = dayItems(day(["a", "b"])).items;
-		const holding = new Set(["a", "b"]);
-		expect(groupDayItems(checked, "pending", holding).regular).toEqual(checked);
-		holding.delete("b");
-		expect(groupDayItems(checked, "pending", holding).completed).toEqual([
-			checked[2],
-		]);
-		const reverted = dayItems(day(["a"])).items;
-		expect(groupDayItems(reverted, "pending").regular).toEqual([
-			reverted[0],
-			reverted[2],
-		]);
 	});
 
 	it("puts overdue habits first and leaves them out of the progress while pending", () => {

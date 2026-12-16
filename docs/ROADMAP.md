@@ -5,14 +5,14 @@ As prioridades orientam o desenvolvimento ocasional do projeto, sem prazos defin
 ## P0 · Publicação e verificações em produção
 
 - [ ] Validar no aparelho de produção o recebimento da notificação de teste após a restrição da chave do Firebase.
-- [ ] Após publicar a 2.22.0, conferir a versão ativa e a atualização manual em Ajustes. Seguir as [verificações em aparelho](MANUAL-CHECKS.md), incluindo reconexão com ações pendentes, virada do dia, término de rotinas e contagem de atrasados no resumo da manhã.
+- [ ] Conferir a versão ativa e a atualização manual em Ajustes. Seguir as [verificações em aparelho](MANUAL-CHECKS.md), incluindo reconexão com ações pendentes, virada do dia, término de rotinas e contagem de atrasados no resumo da manhã.
 
 ## P1 · Redesign e modo claro
 
 Seguir a [auditoria de interface](AUDITORIA-UX.md) e o [guia de design](../DESIGN.md). Preservar o tema escuro, o roxo, a tipografia e o mapa como parte central da identidade. Validar cada etapa na web e no Android.
 
 1. **Temas e acessibilidade · implementados na 2.23.0.** Falta validar o [novo build Android](DEPLOYMENT.md) em aparelho com os [testes de tema, foco e mapa](MANUAL-CHECKS.md).
-2. **Hoje e pendências · implementados na 2.24.0.** Validar a [ordenação e a conclusão no aparelho](MANUAL-CHECKS.md). Avaliar agrupamento por período do dia quando houver horário por hábito.
+2. **Hoje e pendências · ajustados na 2.25.1.** Ordem personalizada única e correção do Desfazer na web. Validar [conclusão e ordem no aparelho](MANUAL-CHECKS.md).
 3. **Desktop · implementado na 2.25.0.** Painel do dia ampliado, indicadores alinhados ao mapa, semana navegável e agenda de 14 dias. Ver [guia visual](../DESIGN.md#hoje-e-pendências).
 4. **Criação e edição.** Simplificar os caminhos de Rotina e Tarefa, recolher opções avançadas e manter visíveis a prévia, os erros e a ação de salvar. Preservar o reaproveitamento de tarefas anteriores.
 5. **Mapa.** Distinguir dias sem obrigação, zero conclusões, pausas confirmadas e dias perfeitos. Preservar a regra de 80% da sequência. Manter a data visível ao redimensionar e ao voltar para hoje. Avaliar brilho reduzido, mês, trimestre e resumo do período.
