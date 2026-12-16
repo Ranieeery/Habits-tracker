@@ -257,6 +257,9 @@ describe("habit page", () => {
 		const dialog = await screen.findByRole("dialog", {
 			name: "Editar hábito",
 		});
+		await user.click(
+			screen.getByRole("button", { name: /Descrição \(opcional\)/ })
+		);
 		const field = within(dialog).getByLabelText("Descrição (opcional)");
 		expect(field).toHaveValue(LONG);
 		await user.clear(field);

@@ -1,3 +1,4 @@
+import { useHabitFooter } from "./habit-form-controls.tsx";
 import {
 	type DesktopHabitClassification,
 	type RoutineLifecycle,
@@ -12,7 +13,12 @@ import {
 	resumeRoutine,
 	setRoutineEnd,
 } from "@habits/core";
-import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import {
+	Stack,
+	useLocalSearchParams,
+	useNavigation,
+	useRouter,
+} from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useRef, useState } from "react";
 import { Text, View } from "react-native";
@@ -106,17 +112,24 @@ export function NewHabitScreen() {
 	const onError = useErrorToast("Não foi possível criar o hábito");
 	const exit = useLeaveGuard();
 	const scrollRef = useRef<ScreenScroll>(null);
+	const form = useHabitFooter(create.isPending || reuse.isPending, false);
 	const [error, setError] = useState<string>();
 	const [saveError, setSaveError] = useState<unknown>();
 
 	return (
-		<Screen edges={["bottom"]} scrollRef={scrollRef}>
+		<Screen
+			edges={["bottom"]}
+			scrollRef={scrollRef}
+			footer={form.footer}
+			keyboardFooter
+		>
+			<Stack.Screen options={{ title: form.title }} />
 			{exit.confirm}
 			<HabitForm
 				today={today}
 				timeZone={timeZone}
 				allowArchivedReuse
-				submitLabel="Criar hábito"
+				{...form.fields}
 				pending={create.isPending || reuse.isPending}
 				error={error}
 				saveError={saveError}
@@ -198,6 +211,7 @@ export function EditHabitScreen() {
 	const onDeleteError = useErrorToast("Não foi possível apagar o hábito");
 	const exit = useLeaveGuard();
 	const scrollRef = useRef<ScreenScroll>(null);
+	const form = useHabitFooter(update.isPending, true);
 	const [orgError, setOrgError] = useState<string>();
 	const [saveError, setSaveError] = useState<unknown>();
 	const [confirmKind, setConfirmKind] = useState<EditConfirmKind>(null);
@@ -207,7 +221,13 @@ export function EditHabitScreen() {
 	const offline = syncStatus.state === "offline";
 
 	return (
-		<Screen edges={["bottom"]} scrollRef={scrollRef}>
+		<Screen
+			edges={["bottom"]}
+			scrollRef={scrollRef}
+			footer={form.footer}
+			keyboardFooter
+		>
+			<Stack.Screen options={{ title: form.title }} />
 			{exit.confirm}
 			<QueryState query={habits}>
 				{(list) => {
@@ -435,7 +455,7 @@ export function EditHabitScreen() {
 								today={today}
 								timeZone={timeZone}
 								reschedules={reschedules}
-								submitLabel="Salvar"
+								{...form.fields}
 								pending={update.isPending}
 								saveError={saveError}
 								scrollRef={scrollRef}

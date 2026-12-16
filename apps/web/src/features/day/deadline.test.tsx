@@ -96,7 +96,7 @@ describe("the form", () => {
 				"Pode ser concluído até 16/10. Se passar do prazo, fica atrasado."
 			)
 		).toBeInTheDocument();
-		await user.click(screen.getByRole("button", { name: "Criar" }));
+		await user.click(screen.getByRole("button", { name: "Criar tarefa" }));
 
 		expect(onSubmit).toHaveBeenCalledWith({
 			name: "Relatório",

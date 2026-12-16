@@ -7,9 +7,6 @@ import { Button } from "@/components/ui/button.tsx";
 import {
 	Dialog,
 	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
 	DialogTrigger,
 } from "@/components/ui/dialog.tsx";
 import { errorMessage } from "@/lib/errors.ts";
@@ -75,20 +72,16 @@ export function NewHabitDialog({
 				</Button>
 			</DialogTrigger>
 			<DialogContent
+				className="flex flex-col gap-0 overflow-hidden p-0"
 				onCloseAutoFocus={(event) => {
 					if (!focusFirst.current || !onFirstCreated) return;
 					event.preventDefault();
 					onFirstCreated(focusFirst.current);
 				}}
 			>
-				<DialogHeader>
-					<DialogTitle>Novo hábito</DialogTitle>
-					<DialogDescription>
-						Começa a contar na data escolhida e não muda os dias anteriores.
-					</DialogDescription>
-				</DialogHeader>
 				{habitId && (
 					<HabitForm
+						dialogTitle="Novo hábito"
 						key={habitId}
 						today={today}
 						timeZone={timeZone}

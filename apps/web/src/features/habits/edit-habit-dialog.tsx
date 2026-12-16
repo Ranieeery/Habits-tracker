@@ -1,12 +1,6 @@
 import type { Habit } from "@habits/contracts";
 import { DiscardChangesDialog } from "@/components/discard-changes-dialog.tsx";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog.tsx";
+import { Dialog, DialogContent } from "@/components/ui/dialog.tsx";
 import { useScheduleOptions } from "@/lib/use-schedule-options.ts";
 import { useToday, useUserTimeZone } from "@/lib/use-today.ts";
 import { HabitForm } from "./habit-form.tsx";
@@ -42,15 +36,10 @@ export function EditHabitDialog({
 				next ? onOpenChange(true) : guard.onOpenChange(false)
 			}
 		>
-			<DialogContent>
-				<DialogHeader>
-					<DialogTitle>Editar hábito</DialogTitle>
-					<DialogDescription>
-						Por padrão, a nova repetição vale a partir de hoje.
-					</DialogDescription>
-				</DialogHeader>
+			<DialogContent className="flex flex-col gap-0 overflow-hidden p-0">
 				{open && (
 					<HabitForm
+						dialogTitle="Editar hábito"
 						key={habit.id}
 						initial={habit}
 						today={today}

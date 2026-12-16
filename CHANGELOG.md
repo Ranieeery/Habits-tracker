@@ -8,6 +8,10 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+### Changed
+
+- Version 2.27.0 simplifies creating and editing routines and tasks on web and Android. Review the schedule, expand optional fields and save without scrolling to the bottom. Tasks keep the option to reuse a previous entry.
+
 ### Added
 
 - Version 2.26.0 splits History into General and Archived on web and Android. Search both sections and move records without reopening them or changing past activity.

@@ -28,13 +28,7 @@ import { toast } from "sonner";
 import { DiscardChangesDialog } from "@/components/discard-changes-dialog.tsx";
 import { ErrorState } from "@/components/states.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog.tsx";
+import { Dialog, DialogContent } from "@/components/ui/dialog.tsx";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -609,19 +603,10 @@ export function HabitsPage() {
 					if (!open && !saving.current) guard.onOpenChange(false);
 				}}
 			>
-				<DialogContent>
-					<DialogHeader>
-						<DialogTitle>
-							{editing?.mode === "edit" ? "Editar hábito" : "Criar hábito"}
-						</DialogTitle>
-						<DialogDescription>
-							{editing?.mode === "edit"
-								? "Por padrão, a nova repetição vale a partir de hoje."
-								: "O hábito passa a contar a partir da data escolhida."}
-						</DialogDescription>
-					</DialogHeader>
+				<DialogContent className="flex flex-col gap-0 overflow-hidden p-0">
 					{editing && (
 						<HabitForm
+							dialogTitle="Criar hábito"
 							key={editing.mode === "edit" ? editing.habit.id : editing.id}
 							initial={editing.mode === "edit" ? editing.habit : undefined}
 							initialSource={

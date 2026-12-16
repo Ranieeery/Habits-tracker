@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { TIME_ZONE, TODAY } from "@/test/harness.tsx";
@@ -23,7 +23,7 @@ function setup(initial?: HabitFormInitial) {
 const nameField = () => screen.getByLabelText("Nome");
 const submit = () =>
 	screen.getByRole("button", {
-		name: /^(Criar|Salvar|Confirmar alteração|Confirmar correção)$/,
+		name: /^(Criar|Criar tarefa|Salvar|Confirmar alteração|Confirmar correção)$/,
 	});
 const kind = (label: string) => screen.getByRole("radio", { name: label });
 const dateButton = (label: string) =>
@@ -43,9 +43,25 @@ async function pickDate(
 	await user.click(screen.getByRole("button", { name: day }));
 }
 
+it("reopens a collapsed invalid description and focuses the editor on Ctrl+Enter", async () => {
+	const { user, onSubmit } = setup();
+	await user.type(nameField(), "Meditar");
+	const toggle = screen.getByRole("button", { name: "Descrição (opcional)" });
+	await user.click(toggle);
+	fireEvent.change(screen.getByLabelText("Descrição (opcional)"), {
+		target: { value: "x".repeat(5001) },
+	});
+	await user.click(toggle);
+	expect(toggle).toHaveAttribute("aria-expanded", "false");
+	await user.keyboard("{Control>}{Enter}{/Control}");
+	expect(screen.getByLabelText("Descrição (opcional)")).toHaveFocus();
+	expect(onSubmit).not.toHaveBeenCalled();
+});
 describe("HabitForm: weekdays (default)", () => {
-	it("offers the seven weekdays from Sunday to Saturday, all selected", () => {
-		setup();
+	it("offers the seven weekdays from Sunday to Saturday, all selected", async () => {
+		const { user } = setup();
+		expect(screen.queryByRole("button", { pressed: true })).toBeNull();
+		await user.click(screen.getByRole("button", { name: /Frequência/ }));
 		expect(kind("Dias da semana")).toBeChecked();
 		const days = screen.getAllByRole("button", { pressed: true });
 		expect(days.map((day) => day.getAttribute("aria-label"))).toEqual([
@@ -70,6 +86,7 @@ describe("HabitForm: weekdays (default)", () => {
 
 	it("submits the name, the chosen days sorted and the start", async () => {
 		const { onSubmit, user } = setup();
+		await user.click(screen.getByRole("button", { name: /Frequência/ }));
 		await user.type(nameField(), "  Meditar ");
 		for (const day of [
 			"terça-feira",
@@ -91,6 +108,7 @@ describe("HabitForm: weekdays (default)", () => {
 
 	it("requires a name and at least one day", async () => {
 		const { onSubmit, user } = setup();
+		await user.click(screen.getByRole("button", { name: /Frequência/ }));
 		for (const day of screen.getAllByRole("button", { pressed: true })) {
 			await user.click(day);
 		}
@@ -123,6 +141,7 @@ describe("HabitForm: weekdays (default)", () => {
 describe("HabitForm: other repetitions", () => {
 	it("every N days, with a summary and the next date before saving", async () => {
 		const { onSubmit, user } = setup();
+		await user.click(screen.getByRole("button", { name: /Frequência/ }));
 		await user.type(nameField(), "Trocar filtro");
 		await user.click(kind("A cada N dias"));
 		const every = screen.getByLabelText("A cada quantos dias?");
@@ -148,6 +167,7 @@ describe("HabitForm: other repetitions", () => {
 
 	it("days of the month", async () => {
 		const { onSubmit, user } = setup();
+		await user.click(screen.getByRole("button", { name: /Frequência/ }));
 		await user.type(nameField(), "Pagar condomínio");
 		await user.click(kind("Dias do mês"));
 		// Today (9th) is preselected; pick the 20th instead.
@@ -166,6 +186,7 @@ describe("HabitForm: other repetitions", () => {
 
 	it("a single date: past days cannot be picked", async () => {
 		const { onSubmit, user } = setup();
+		await user.click(screen.getByRole("button", { name: /Frequência/ }));
 		await user.type(nameField(), "Consulta no dermatologista");
 		kind("Rotina").focus();
 		await user.keyboard("{ArrowRight}");
@@ -206,6 +227,7 @@ describe("HabitForm: other repetitions", () => {
 
 	it("every year, explaining February 29", async () => {
 		const { onSubmit, user } = setup();
+		await user.click(screen.getByRole("button", { name: /Frequência/ }));
 		await user.type(nameField(), "Aniversário");
 		await user.click(kind("Todo ano"));
 		await user.selectOptions(screen.getByLabelText("Dia"), "29");

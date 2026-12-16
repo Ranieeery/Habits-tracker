@@ -75,3 +75,7 @@ Preserve manual order in Today when toggling completions. Use dayItems for the p
 ## History placement
 
 Use the account-scoped `/v1/history-archive` resource for History placement. Keep this separate from habit lifecycle and classification. See [history rules](../../docs/ARCHITECTURE.md#geral-e-arquivados).
+
+## Habit forms
+
+Follow [creation and editing](../../DESIGN.md#criação-e-edição). Keep the first-habit shortcut, task reuse and schedule change confirmation. Test field errors in collapsed sections and check the save action with the keyboard open.

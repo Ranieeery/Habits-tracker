@@ -98,6 +98,7 @@ describe("new habit from today's view", () => {
 
 		const dialog = await openDialog(user);
 		expect(nameInput(dialog)).toHaveFocus();
+		await user.click(screen.getByRole("button", { name: /Frequência/ }));
 		expect(
 			within(dialog).getAllByRole("button", { pressed: true })
 		).toHaveLength(7);
@@ -135,6 +136,7 @@ describe("new habit from today's view", () => {
 			within(dialog).getByText("Dê um nome ao hábito.")
 		).toBeInTheDocument();
 
+		await user.click(screen.getByRole("button", { name: /Frequência/ }));
 		for (const day of within(dialog).getAllByRole("button", {
 			pressed: true,
 		})) {
@@ -181,6 +183,7 @@ describe("new habit from today's view", () => {
 
 		const dialog = await openDialog(user);
 		await user.type(nameInput(dialog), "Ler");
+		await user.click(screen.getByRole("button", { name: /Frequência/ }));
 		for (const name of [
 			"domingo",
 			"terça-feira",

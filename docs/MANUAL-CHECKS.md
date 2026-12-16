@@ -4,6 +4,14 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.27.0 Criação e edição
+
+- [ ] Na web com 320 e 390 px e no Android com fonte ampliada, abrir o formulário por Hoje e Hábitos. Digitar um nome longo, abrir o teclado e conferir se o campo em foco, a prévia e a ação de salvar podem ser alcançados sem sobreposição.
+- [ ] Personalizar uma rotina diária. Selecionar dias da semana, mudar o início e definir duração. Conferir o último dia, a prévia e os sete alvos de toque nos dois temas.
+- [ ] Em Tarefa, testar data única, prazo e reaproveitamento com nova data. Cancelar a confirmação e conferir se a original ficou intacta.
+- [ ] Editar uma descrição, recolher e reabrir. Provocar erro em uma seção recolhida e conferir expansão, foco e leitura pelo TalkBack. Testar Voltar ou Esc com e sem alterações.
+- [ ] Editar a recorrência a partir de hoje e conferir a prévia antes de confirmar uma correção retroativa. Verificar se as conclusões anteriores foram preservadas.
+
 ## 2.26.0 Geral e Arquivados
 
 - [ ] Em Hábitos → Histórico, conferir Geral, Arquivados e o total de cartões. Verificar arquivos antigos, tarefas canceladas e itens com nomes iguais.

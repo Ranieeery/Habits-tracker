@@ -72,10 +72,13 @@ it("requires a fresh date and explicit confirmation, then retries the same reuse
 	expect(
 		dialog.getByRole("button", { name: "Trocar tarefa de origem" })
 	).toBeInTheDocument();
+	await user.click(
+		screen.getByRole("button", { name: /Descrição \(opcional\)/ })
+	);
 	expect(dialog.getByLabelText("Descrição (opcional)")).toHaveValue(
 		"Levar os exames"
 	);
-	const submit = dialog.getByRole("button", { name: "Criar" });
+	const submit = dialog.getByRole("button", { name: "Criar tarefa" });
 	const date = dialog.getByRole("button", { name: /^Em qual data\?/ });
 	await user.click(submit);
 	expect(date).toHaveFocus();

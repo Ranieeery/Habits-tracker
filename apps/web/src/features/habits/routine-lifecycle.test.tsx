@@ -235,7 +235,7 @@ it("schedules another linked task from its past card", async () => {
 	expect(screen.queryByText("Término")).toBeNull();
 	await user.click(await button(/^Em qual data/));
 	await user.click(await button("12/10/2026"));
-	await user.click(await button("Criar"));
+	await user.click(await button("Criar tarefa"));
 	await user.click(await button("Confirmar nova data"));
 	await waitFor(() =>
 		expect(reuse).toMatchObject({

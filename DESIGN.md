@@ -20,7 +20,15 @@ Manter a ordem personalizada de Hoje e o foco na linha ao concluir ou desmarcar.
 
 ### Desktop em validação
 
-O card usa o dia da semana como título e a data por extenso abaixo, com o ano quando difere do atual. Em Hoje, a segunda linha inclui o dia da semana. O aviso de leitura fica separado. No formulário completo, Rotina / Tarefa precede Nome. A ação de usar uma tarefa arquivada fica junto ao rótulo do campo de busca.
+O card usa o dia da semana como título e a data por extenso abaixo, com o ano quando difere do atual. Em Hoje, a segunda linha inclui o dia da semana. O aviso de leitura fica separado.
+
+### Criação e edição
+
+No formulário completo, escolher **Rotina** ou **Tarefa** antes de preencher o nome. Manter o caminho curto do primeiro hábito. Na rotina, resumir a frequência e permitir personalizá-la. Quando os sete dias não couberem em uma linha com alvos de 44 px, distribuir em duas linhas equilibradas. Na tarefa, manter **Usar tarefa anterior** junto ao nome e distinguir data única de prazo.
+
+Deixar a descrição recolhível, com resumo quando preenchida. Exibir os erros junto ao campo, abrir a seção correspondente e levar o foco ao primeiro erro. Manter uma única ação de salvar acessível durante a rolagem e reservar espaço para que o teclado e o rodapé não cubram o conteúdo. Preservar a prévia, o alcance da edição e a confirmação de alterações retroativas.
+
+### Organização dos hábitos
 
 Em Hábitos e no menu Hoje do Android, a classificação mostra a categoria e a origem (automática ou manual). O menu oferece a outra categoria e permite fixar a atual ou restaurar a classificação automática. Sem categoria, oferece as duas opções.
 
