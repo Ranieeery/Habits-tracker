@@ -1,5 +1,6 @@
 import { type Habit, isSupportedSchedule } from "@habits/contracts";
 import {
+	percentagePointChange,
 	addDays,
 	formatDayMonthYear,
 	parseCalendarDate,
@@ -103,8 +104,13 @@ export function InsightsPage() {
 					</h1>
 					<p className="mt-2 text-night-muted">Seu progresso até ontem</p>
 				</div>
-				<div className="flex gap-2" aria-label="Período">
+				<div
+					role="group"
+					className="flex max-w-full flex-wrap gap-2"
+					aria-label="Período"
+				>
 					<Button
+						className="motion-reduce:transition-none aria-pressed:underline underline-offset-4 aria-pressed:hover:bg-night-accent"
 						variant={weeks === 4 ? "default" : "outline"}
 						aria-pressed={weeks === 4}
 						onClick={() => setWeeks(4)}
@@ -112,6 +118,7 @@ export function InsightsPage() {
 						4 semanas
 					</Button>
 					<Button
+						className="motion-reduce:transition-none aria-pressed:underline underline-offset-4 aria-pressed:hover:bg-night-accent"
 						variant={weeks === 12 ? "default" : "outline"}
 						aria-pressed={weeks === 12}
 						onClick={() => setWeeks(12)}
@@ -120,7 +127,7 @@ export function InsightsPage() {
 					</Button>
 				</div>
 			</header>
-			<p className="text-sm text-night-muted">
+			<p aria-live="polite" className="text-sm text-night-muted">
 				{format(period.from)} a {format(period.to)} · comparação:{" "}
 				{format(period.previousFrom)} a {format(period.previousTo)}
 			</p>
@@ -188,7 +195,8 @@ function InsightGroup({ title, rows }: { title: string; rows: Row[] }) {
 						</span>
 						{prior.percent !== null && (
 							<span className="text-sm text-night-muted">
-								{prior.percent}% no período anterior
+								{prior.percent}% no período anterior ·{" "}
+								{variation(now.percent, prior.percent)}
 							</span>
 						)}
 					</div>
@@ -205,9 +213,9 @@ function InsightGroup({ title, rows }: { title: string; rows: Row[] }) {
 					{rows.map(({ habit, current, previous }) => (
 						<div
 							key={habit.id}
-							className="flex flex-wrap items-center justify-between gap-3 border-b border-night-border px-4 py-4 last:border-0"
+							className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,auto)] sm:items-center sm:gap-5 border-b border-night-border px-4 py-4 last:border-0"
 						>
-							<span className="min-w-0 break-words font-medium">
+							<span className="min-w-0 [overflow-wrap:anywhere] font-medium">
 								{habit.name}
 								<span className="block text-sm font-normal text-night-muted">
 									{isSupportedSchedule(habit.schedule) &&
@@ -219,7 +227,7 @@ function InsightGroup({ title, rows }: { title: string; rows: Row[] }) {
 									{habit.archived_at !== null && " (arquivado)"}
 								</span>
 							</span>
-							<div className="text-right">
+							<div className="min-w-0 tabular-nums sm:text-right">
 								<p>
 									{current.possible
 										? `${Math.round(current.ratio * 100)}% · ${current.completed} de ${current.possible}`
@@ -230,11 +238,31 @@ function InsightGroup({ title, rows }: { title: string; rows: Row[] }) {
 										? `Anterior: ${Math.round(previous.ratio * 100)}% · ${previous.completed} de ${previous.possible}`
 										: "Sem dados no período anterior"}
 								</p>
+								{current.possible > 0 && previous.possible > 0 && (
+									<p className="text-sm font-medium text-night-accent-text">
+										{variation(
+											Math.round(current.ratio * 100),
+											Math.round(previous.ratio * 100)
+										)}
+									</p>
+								)}
 							</div>
 						</div>
 					))}
 				</div>
 			)}
 		</section>
+	);
+}
+
+function variation(current: number, previous: number) {
+	const delta = percentagePointChange(current, previous);
+	if (!delta) return "Sem variação";
+	const points = Math.abs(delta);
+	return (
+		points +
+		" " +
+		(points === 1 ? "ponto percentual" : "pontos percentuais") +
+		(delta > 0 ? " a mais" : " a menos")
 	);
 }

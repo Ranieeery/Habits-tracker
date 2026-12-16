@@ -15,16 +15,21 @@ import {
 import type { InsightHabitRow } from "@/data/repository.ts";
 import { capitalizeFirst, formatPercent, weekdayName } from "@/lib/format.ts";
 
-/** "Últimas 4 semanas: 78%, 6 pontos acima das 4 anteriores." */
+/** "Últimas 4 semanas: 78%, 6 pontos percentuais acima das 4 anteriores." */
 export function trendSentence(change: TrendChange): string | null {
 	if (change.recent.possible === 0) return null;
 	const recent = `Últimas 4 semanas: ${formatPercent(change.recent.ratio)}`;
 	if (change.delta === null) return `${recent}.`;
 	if (change.delta === 0) return `${recent}, igual às 4 anteriores.`;
-	const points = Math.abs(change.delta);
-	const unit = points === 1 ? "ponto" : "pontos";
-	const direction = change.delta > 0 ? "acima" : "abaixo";
-	return `${recent}, ${points} ${unit} ${direction} das 4 anteriores.`;
+	return `${recent}, ${comparisonLabel(change.delta)} das 4 anteriores.`;
+}
+
+/** Comparison between two displayed percentages. */
+export function comparisonLabel(delta: number | null) {
+	if (delta === null) return null;
+	if (delta === 0) return "Sem variação";
+	const amount = Math.abs(delta);
+	return `${amount} ${amount === 1 ? "ponto percentual" : "pontos percentuais"} ${delta > 0 ? "acima" : "abaixo"}`;
 }
 
 /** At most three short highlights, only those the data supports. */

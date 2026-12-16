@@ -1,11 +1,13 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import {
+	parseDescription,
 	formatSchedule,
 	historyStatuses,
 	managementLabels,
 	type ManagementItem,
 	type ManagementStatus,
 } from "@habits/core";
+import { DescriptionText } from "@/ui/description-text.tsx";
 import { useState } from "react";
 import { FlatList, Text, TextInput, View } from "react-native";
 import { formatFullDate } from "@/lib/format.ts";
@@ -33,17 +35,21 @@ const kinds = [
 ] as const;
 
 export function HistorySearch({
+	expanded,
+	onExpandedChange,
 	filters,
 	onChange,
 	count,
 }: {
+	expanded: boolean;
+	onExpandedChange: (expanded: boolean) => void;
 	filters: HistoryFilters;
 	onChange: (next: HistoryFilters) => void;
 	count: number;
 }) {
 	const palette = usePalette();
 	const [searchFocused, setSearchFocused] = useState(false);
-	const [expanded, setExpanded] = useState(false);
+
 	const { kind, status, search } = filters;
 	const active = [
 		kinds.find((option) => kind && option.value === kind)?.label,
@@ -87,7 +93,7 @@ export function HistorySearch({
 				<PressableScale
 					accessibilityRole="button"
 					accessibilityState={{ expanded }}
-					onPress={() => setExpanded((on) => !on)}
+					onPress={() => onExpandedChange(!expanded)}
 					className="min-h-touch flex-row items-center gap-2 rounded-md px-2 active:bg-night-surface-raised"
 				>
 					<MaterialCommunityIcons
@@ -208,9 +214,9 @@ export function OccurrencesSheet({
 							</Text>
 						) : null}
 						{row.habit.description ? (
-							<Text selectable className="text-base text-night-foreground">
-								{row.habit.description}
-							</Text>
+							<DescriptionText
+								blocks={parseDescription(row.habit.description)}
+							/>
 						) : null}
 					</View>
 				)}

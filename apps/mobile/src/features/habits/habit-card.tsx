@@ -66,7 +66,10 @@ export function ScheduleStrip({
 			</View>
 		);
 	}
-	if (schedule.type === "weekdays") {
+	if (
+		schedule.type === "weekdays" &&
+		!WEEKDAYS.every((day) => schedule.days.includes(day))
+	) {
 		const todayWeekday = weekdayOf(today);
 		return (
 			<View className="flex-row gap-1">

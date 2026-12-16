@@ -1,4 +1,4 @@
-import type { DescriptionBlock, Inline } from "@habits/core";
+import type { DescriptionBlock, DescriptionList, Inline } from "@habits/core";
 import { Linking, Text, View } from "react-native";
 
 /**
@@ -18,6 +18,16 @@ function Inlines({ nodes }: { nodes: readonly Inline[] }) {
 		switch (node.type) {
 			case "text":
 				return node.text;
+			case "code":
+				return (
+					<Text
+						key={index}
+						style={{ fontFamily: "monospace" }}
+						className="bg-night-surface-raised text-night-foreground"
+					>
+						{node.text}
+					</Text>
+				);
 			case "bold":
 				return (
 					<Text key={index} className="font-bold text-night-foreground">
@@ -65,34 +75,79 @@ export function DescriptionText({
 	const { gap, text } = VARIANT[variant];
 	return (
 		<View className={gap}>
-			{blocks.map((block, index) =>
-				block.type === "paragraph" ? (
-					<Text key={index} className={text}>
-						{block.lines.map((line, at) => (
-							<Text key={at}>
-								{at > 0 ? "\n" : null}
-								<Inlines nodes={line} />
-							</Text>
-						))}
-					</Text>
-				) : (
-					<View key={index} className="gap-1.5">
-						{block.items.map((item, at) => (
-							<View key={at} className="flex-row gap-2.5 pl-1">
-								<Text
-									importantForAccessibility="no"
-									className={`${text} text-night-accent-text`}
-								>
-									•
-								</Text>
-								<Text className={`flex-1 ${text}`}>
-									<Inlines nodes={item} />
-								</Text>
-							</View>
-						))}
-					</View>
-				)
-			)}
+			{blocks.map((block, index) => (
+				<Block key={index} block={block} text={text} />
+			))}
 		</View>
 	);
+}
+
+function List({ list, text }: { list: DescriptionList; text: string }) {
+	return (
+		<View className="gap-1.5">
+			{list.items.map((item, i) => (
+				<View key={i} className="flex-row gap-2 pl-1">
+					<Text
+						importantForAccessibility={list.start === undefined ? "no" : "auto"}
+						className={`${text} text-night-accent-text`}
+					>
+						{list.start === undefined ? "•" : String(list.start + i) + "."}
+					</Text>
+					<View className="flex-1 gap-1.5">
+						<Text className={text}>
+							<Inlines nodes={item.nodes} />
+						</Text>
+						{item.children.map((child, j) => (
+							<List key={j} list={child} text={text} />
+						))}
+					</View>
+				</View>
+			))}
+		</View>
+	);
+}
+
+function Block({ block, text }: { block: DescriptionBlock; text: string }) {
+	if (block.type === "list") return <List list={block} text={text} />;
+	const lines = block.lines.map((line, at) => (
+		<Text key={at}>
+			{at > 0 ? "\n" : null}
+			<Inlines nodes={line} />
+		</Text>
+	));
+	if (block.type === "heading") {
+		const size =
+			block.level === 1
+				? "text-xl"
+				: block.level === 2
+					? "text-lg"
+					: "text-base";
+		return (
+			<Text
+				accessibilityRole="header"
+				className={`font-bold text-night-foreground ${size}`}
+			>
+				{lines}
+			</Text>
+		);
+	}
+	if (block.type === "quote")
+		return (
+			<View className="border-l-2 border-night-accent pl-3">
+				<Text className={text}>{lines}</Text>
+			</View>
+		);
+	if (block.type === "code")
+		return (
+			<View className="rounded-lg bg-night-surface-raised p-3">
+				<Text
+					selectable
+					className="text-sm leading-6 text-night-foreground"
+					style={{ fontFamily: "monospace" }}
+				>
+					{lines}
+				</Text>
+			</View>
+		);
+	return <Text className={text}>{lines}</Text>;
 }

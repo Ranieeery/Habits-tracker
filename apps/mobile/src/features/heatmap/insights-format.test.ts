@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { highlightSentences, trendSentence } from "./insights-format.ts";
+import {
+	comparisonLabel,
+	highlightSentences,
+	trendSentence,
+} from "./insights-format.ts";
 
 const progress = (ratio: number, possible = 10) => ({
 	completed: Math.round(ratio * possible),
@@ -15,14 +19,18 @@ describe("trendSentence", () => {
 				previous: progress(0.72),
 				delta: 6,
 			})
-		).toBe("Últimas 4 semanas: 78%, 6 pontos acima das 4 anteriores.");
+		).toBe(
+			"Últimas 4 semanas: 78%, 6 pontos percentuais acima das 4 anteriores."
+		);
 		expect(
 			trendSentence({
 				recent: progress(0.5),
 				previous: progress(0.51),
 				delta: -1,
 			})
-		).toBe("Últimas 4 semanas: 50%, 1 ponto abaixo das 4 anteriores.");
+		).toBe(
+			"Últimas 4 semanas: 50%, 1 ponto percentual abaixo das 4 anteriores."
+		);
 		expect(
 			trendSentence({
 				recent: progress(0.5),
@@ -78,4 +86,11 @@ describe("highlightSentences", () => {
 			)
 		).toEqual([]);
 	});
+});
+
+it("words percentage point differences including ties and unavailable periods", () => {
+	expect(comparisonLabel(null)).toBeNull();
+	expect(comparisonLabel(0)).toBe("Sem variação");
+	expect(comparisonLabel(-1)).toBe("1 ponto percentual abaixo");
+	expect(comparisonLabel(11)).toBe("11 pontos percentuais acima");
 });

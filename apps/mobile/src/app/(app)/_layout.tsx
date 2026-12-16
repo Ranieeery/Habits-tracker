@@ -1,3 +1,4 @@
+import { ManagementMemoryProvider } from "@/features/habits/management-memory.tsx";
 import { usePalette } from "@/ui/theme.tsx";
 import { Stack } from "expo-router";
 import { useEffect, useRef } from "react";
@@ -54,35 +55,37 @@ export default function AppLayout() {
 				<TodayStateProvider>
 					<TodayStateSessionSync />
 					<NotificationResponder />
-					<Stack
-						screenOptions={{
-							headerStyle: { backgroundColor: palette.bg },
-							headerTintColor: palette.foreground,
-							headerTitleStyle: { fontWeight: "700" },
-							headerShadowVisible: false,
-							contentStyle: { backgroundColor: palette.bg },
-						}}
-					>
-						<Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-						<Stack.Screen name="day/[date]" options={{ title: "" }} />
-						<Stack.Screen
-							name="habit/new"
-							options={{ title: "Novo hábito", presentation: "modal" }}
-						/>
-						<Stack.Screen
-							name="habit/[id]"
-							options={{ title: "Editar hábito", presentation: "modal" }}
-						/>
-						<Stack.Screen
-							name="habit/about/[id]"
-							options={{ title: "Hábito" }}
-						/>
-						<Stack.Screen name="settings" options={{ title: "Ajustes" }} />
-						<Stack.Screen
-							name="sync"
-							options={{ title: "Sincronização", presentation: "modal" }}
-						/>
-					</Stack>
+					<ManagementMemoryProvider>
+						<Stack
+							screenOptions={{
+								headerStyle: { backgroundColor: palette.bg },
+								headerTintColor: palette.foreground,
+								headerTitleStyle: { fontWeight: "700" },
+								headerShadowVisible: false,
+								contentStyle: { backgroundColor: palette.bg },
+							}}
+						>
+							<Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+							<Stack.Screen name="day/[date]" options={{ title: "" }} />
+							<Stack.Screen
+								name="habit/new"
+								options={{ title: "Novo hábito", presentation: "modal" }}
+							/>
+							<Stack.Screen
+								name="habit/[id]"
+								options={{ title: "Editar hábito", presentation: "modal" }}
+							/>
+							<Stack.Screen
+								name="habit/about/[id]"
+								options={{ title: "Hábito" }}
+							/>
+							<Stack.Screen name="settings" options={{ title: "Ajustes" }} />
+							<Stack.Screen
+								name="sync"
+								options={{ title: "Sincronização", presentation: "modal" }}
+							/>
+						</Stack>
+					</ManagementMemoryProvider>
 				</TodayStateProvider>
 			</SettingsGate>
 		</InitialSyncGate>

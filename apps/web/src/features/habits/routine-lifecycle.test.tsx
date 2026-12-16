@@ -165,7 +165,10 @@ it("pauses until the selected day, resumes early and ends today", async () => {
 
 it("keeps only failed vacation updates selected for retry", async () => {
 	const { requests, user } = setup([read, task, run], run.id);
-	await user.click(await button("Modo férias"));
+	await user.click(await button("Ações coletivas"));
+	await user.click(
+		await screen.findByRole("menuitem", { name: "Modo férias" })
+	);
 	const dialog = within(await screen.findByRole("dialog"));
 	expect(dialog.getAllByRole("checkbox")).toHaveLength(2);
 	for (const item of dialog.getAllByRole("checkbox")) await user.click(item);

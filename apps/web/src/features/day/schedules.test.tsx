@@ -113,7 +113,7 @@ describe("habits list", () => {
 		expect(await screen.findByText("A cada 8 dias")).toBeInTheDocument();
 		expect(screen.getByText("Todo dia 20")).toBeInTheDocument();
 		expect(screen.getByText("Dia 11/10")).toBeInTheDocument();
-		expect(screen.getByText("Repete: Todos os dias")).toBeInTheDocument();
+		expect(screen.getByText("Todos os dias")).toBeInTheDocument();
 	});
 
 	it("shows expired single dates in history", async () => {

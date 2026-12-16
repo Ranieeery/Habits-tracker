@@ -212,3 +212,11 @@ export function insightPeriods(
 		previous: periodProgress(days, previousFrom, previousTo),
 	};
 }
+
+/** Difference in percentage points between the two displayed percentages. */
+export function percentagePointChange(
+	current: number | null,
+	previous: number | null
+): number | null {
+	return current === null || previous === null ? null : current - previous;
+}

@@ -1,4 +1,4 @@
-import type { DraftErrors } from "@habits/core";
+import { plainDescription, type DraftErrors } from "@habits/core";
 export type InvalidTarget = {
 	field: "name" | "description" | "schedule" | "start" | "end";
 	message: string;
@@ -44,7 +44,7 @@ export function formLabels(
 }
 
 export function descriptionSummary(text: string) {
-	const clean = text.trim().replace(/\s+/g, " ");
+	const clean = plainDescription(text).trim().replace(/\s+/g, " ");
 	const chars = Array.from(clean);
 	if (chars.length > 100) return chars.slice(0, 100).join("") + "…";
 	return clean || "Adicionar descrição";

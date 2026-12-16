@@ -21,6 +21,8 @@ import {
 	buildFromDraft,
 	DEADLINE_LOCKED,
 	DESCRIPTION_COUNTER_FROM,
+	DESCRIPTION_HINT,
+	plainDescription,
 	descriptionError,
 	type DraftErrors,
 	draftFromHabit,
@@ -1156,7 +1158,7 @@ export function HabitForm({
 							Descrição (opcional)
 							{!showDescription && description.trim() && (
 								<span className="min-w-0 flex-1 truncate font-normal text-night-muted">
-									{description.trim()}
+									{plainDescription(description)}
 								</span>
 							)}
 							<ChevronDownIcon
@@ -1192,9 +1194,7 @@ export function HabitForm({
 									id={ids.descriptionHint}
 									className="flex justify-between gap-3 text-sm text-night-muted"
 								>
-									<span>
-										Aceita **negrito**, *itálico*, listas com - e links.
-									</span>
+									<span>{DESCRIPTION_HINT}</span>
 									{description.length >= DESCRIPTION_COUNTER_FROM && (
 										<span
 											className={cn(

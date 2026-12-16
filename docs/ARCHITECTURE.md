@@ -109,6 +109,17 @@ A divisão só organiza a consulta. Mover um cartão preserva programação, con
 
 O recurso autenticado `/v1/history-archive` tem uma versão por conta, independente da classificação e do protocolo de sincronização. O GET retorna `{ version, placements }`. O PUT recebe `{ version, habitId, archived }`, verifica a propriedade do item e grava uma posição por vez. Uma versão antiga retorna 409 e requer nova leitura. A ausência de registro equivale à versão zero, sem escolhas explícitas. No Android, mover requer conexão e a leitura offline usa a última divisão salva no aparelho.
 
+Na tela Hábitos, a organização sincronizada é independente da posição de leitura. Na web, aba, busca, filtros e posição ficam no `sessionStorage` da aba do navegador, separados por conta e limpos ao sair ou perder a sessão. No Android, o estado fica na memória da sessão autenticada e se perde ao encerrar o processo. A busca não vai para a URL.
+
+### Formatação das descrições
+
+O texto continua salvo sem conversão e não entra nas notificações. O parser de `packages/core/src/description.ts` produz blocos para a prévia e a leitura completa nos dois clientes, inclusive em ocorrências vinculadas. Os clientes renderizam componentes próprios, sem interpretar HTML.
+
+- Use `#` a `######` seguidos de espaço para títulos e `>` para citações.
+- Comece listas com `-`, `*`, `+`, `1.` ou `1)`. Indente os itens filhos para criar até três níveis.
+- Use `**negrito**`, `*itálico*` ou `_itálico_`. Links aceitam HTTP e HTTPS.
+- Delimite código curto com uma crase de cada lado ou use linhas de três crases para abrir e fechar um bloco. Conteúdo de código permanece literal.
+
 ### Ciclo de vida
 
 `habits.lifecycle` é JSON opcional (D1 0012, SQLite 6). Um valor ausente mantém a agenda sem término. O contrato valida datas locais e pausas ordenadas, sem sobreposição. O núcleo verifica a compatibilidade com o início e o tipo de agenda.
@@ -235,7 +246,7 @@ O filtro opcional `habit_id` de `GET /v1/summary` aceita um UUID ou uma lista de
 ### Outras regras
 
 - **Ordem** (`sort-key.ts`): `sort_key` é um índice fracionário em base 62 comparado como texto. Mover um hábito grava só a chave dele (`moveHabit`); vazio vai por último; desempate por `created_at` e `id`.
-- **Descrição** (`description.ts`): texto com um pouco de Markdown (parágrafos, `**negrito**`, `*itálico*`, listas com "- "/"* ", links http(s)), parser próprio, nunca renderizado como HTML. Nunca vai em notificações.
+- **Descrição**. Ver [formatação das descrições](#formatação-das-descrições).
 - **Exclusão** (`applyHabitDelete`): só hábitos arquivados; tombstone; as conclusões ficam (restaurar devolve o histórico). Um hábito apagado sai de todos os dias, inclusive passados.
 - **Menu de ações** (`habit-actions.ts`): lista declarativa (Editar, Adiar, Dispensar, Registrar falta, Ver descrição, Arquivar/Desarquivar); cada app só mapeia ícone e ação. Para tarefas, o menu oferece Cancelar ou Reabrir. As rotinas arquivadas continuam em Hoje e no histórico com o selo "Arquivado".
 - **Formulário** (`habit-draft.ts`, `habit-form-dirty.ts`): campos, mensagens, agenda montada e prévia vêm do core; fechar com alterações pergunta "Descartar alterações?" (`isHabitFormDirty`, `resolveCloseRequest`).

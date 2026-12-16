@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { clampDayToMonth, daysInAnyYear } from "./calendar.ts";
 import { addDays, eachDay } from "./dates.ts";
 import {
+	percentagePointChange,
 	insightPeriods,
 	MIN_MONTH_SAMPLE,
 	MIN_WEEKDAY_SAMPLE,
@@ -168,4 +169,12 @@ describe("insightPeriods", () => {
 		expect(p12.previousTo).toBe("2026-09-11");
 		expect(p12.previousFrom).toBe("2026-06-20");
 	});
+});
+
+it("compares displayed percentages only when both periods have data", () => {
+	expect(percentagePointChange(84, 60)).toBe(24);
+	expect(percentagePointChange(0, 2)).toBe(-2);
+	expect(percentagePointChange(0, 0)).toBe(0);
+	expect(percentagePointChange(null, 0)).toBeNull();
+	expect(percentagePointChange(50, null)).toBeNull();
 });

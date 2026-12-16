@@ -25,6 +25,7 @@ import {
 	daysInAnyYear,
 	DEADLINE_LOCKED,
 	DESCRIPTION_COUNTER_FROM,
+	DESCRIPTION_HINT,
 	descriptionError,
 	type DraftErrors,
 	draftFromHabit,
@@ -1274,7 +1275,7 @@ export function HabitForm({
 								textAlignVertical="top"
 								maxLength={DESCRIPTION_MAX_LENGTH + 200}
 								placeholder="Detalhes, passos, links…"
-								hint="Aceita **negrito**, *itálico*, listas com - e links."
+								hint={DESCRIPTION_HINT}
 								error={descriptionProblem}
 								style={{ minHeight: 96 }}
 							/>

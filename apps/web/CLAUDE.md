@@ -83,3 +83,7 @@ Follow [creation and editing](../../DESIGN.md#criação-e-edição). Keep the fi
 ## Heatmap periods
 
 Use the shared grid, interval and summary helpers in core. Keep the [heatmap legend](../../DESIGN.md#mapa-de-atividade) consistent with the week strip and preserve the seven-day preview across period boundaries.
+
+## Habits and History
+
+Keep history filters and scroll state scoped to the signed-in account. Use sessionStorage in this tab and clear it on sign-out. Never put searches in route parameters. Render descriptions using the shared [parser](../../docs/ARCHITECTURE.md#formatação-das-descrições) and DescriptionText.

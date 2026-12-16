@@ -13,7 +13,8 @@ import {
 } from "@habits/core";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
+import { useManagementMemory } from "./management-memory.tsx";
+import { FlatList, RefreshControl, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { errorMessage, isUnauthorized } from "@/data/errors.ts";
 import {
@@ -73,10 +74,18 @@ export function HabitsScreen() {
 	const reportFooter = useToastAnchor();
 	const footerRef = useRef<View>(null);
 	const focused = useRef(false);
-	const [historyOpen, setHistoryOpen] = useState(false);
-	const [archived, setArchived] = useState(false);
+	const memory = useManagementMemory();
+	const [initial] = useState(memory.read);
+	const [historyOpen, setHistoryOpen] = useState(initial?.historyOpen ?? false);
+	const [archived, setArchived] = useState(initial?.archived ?? false);
+	const [expanded, setExpanded] = useState(initial?.expanded ?? false);
+	const [toolsOpen, setToolsOpen] = useState(false);
+	const listRef = useRef<FlatList<ManagementItem>>(null);
+	const offset = useRef(initial?.offset ?? 0);
+	const pendingOffset = useRef(initial?.offset ?? 0);
+
 	const archive = useHistoryArchive(historyOpen);
-	const [filters, setFilters] = useState(NO_FILTERS);
+	const [filters, setFilters] = useState(initial?.filters ?? NO_FILTERS);
 	const [detail, setDetail] = useState<string | null>(null);
 	const [reordering, setReordering] = useState(false);
 	const [merging, setMerging] = useState(false);
@@ -89,6 +98,20 @@ export function HabitsScreen() {
 	});
 	useHideSplashWhen(isSettled(habits));
 
+	useFocusEffect(
+		useCallback(
+			() => () => {
+				memory.save({
+					historyOpen,
+					archived,
+					filters,
+					expanded,
+					offset: offset.current,
+				});
+			},
+			[memory, historyOpen, archived, filters, expanded]
+		)
+	);
 	const measureFooter = useCallback(() => {
 		if (!focused.current) return;
 		footerRef.current?.measureInWindow((_x, y) => reportFooter(y));
@@ -284,11 +307,12 @@ export function HabitsScreen() {
 				className="flex-row gap-1 rounded-xl border border-night-border bg-night-surface p-1"
 			>
 				{[false, true].map((history) => (
-					<Pressable
+					<FocusPressable
 						key={String(history)}
 						accessibilityRole="tab"
 						accessibilityState={{ selected: historyOpen === history }}
 						onPress={() => {
+							pendingOffset.current = 0;
 							setHistoryOpen(history);
 							setReordering(false);
 						}}
@@ -301,7 +325,7 @@ export function HabitsScreen() {
 								? `Histórico (${lists.history.length})`
 								: `Ativos (${lists.active.length})`}
 						</Text>
-					</Pressable>
+					</FocusPressable>
 				))}
 			</View>
 			{historyOpen ? (
@@ -316,7 +340,10 @@ export function HabitsScreen() {
 								key={String(folder)}
 								accessibilityRole="tab"
 								accessibilityState={{ selected: archived === folder }}
-								onPress={() => setArchived(folder)}
+								onPress={() => {
+									pendingOffset.current = 0;
+									setArchived(folder);
+								}}
 								className={`min-h-touch flex-1 items-center justify-center border-b-2 ${archived === folder ? "border-night-accent-text" : "border-night-border"}`}
 							>
 								<Text
@@ -353,7 +380,12 @@ export function HabitsScreen() {
 					) : null}
 					<HistorySearch
 						filters={filters}
-						onChange={setFilters}
+						expanded={expanded}
+						onExpandedChange={setExpanded}
+						onChange={(next) => {
+							pendingOffset.current = 0;
+							setFilters(next);
+						}}
 						count={rows.length}
 					/>
 				</View>
@@ -361,35 +393,59 @@ export function HabitsScreen() {
 			{!missing && !historyOpen && habits.data?.length ? (
 				<View className="gap-2">
 					<View className="flex-row flex-wrap items-center justify-between gap-2">
-						{pausable.length > 0 && !reordering ? (
-							<Button
-								variant="secondary"
-								icon="palm-tree"
-								label="Modo férias"
-								accessibilityHint="Pausa uma ou mais rotinas a partir de hoje"
-								onPress={() => setVacation(pausable)}
-							/>
+						{!reordering && (pausable.length > 0 || organization) ? (
+							<FocusPressable
+								accessibilityRole="button"
+								accessibilityState={{ expanded: toolsOpen }}
+								className="min-h-touch flex-row items-center gap-2 px-2"
+								onPress={() => setToolsOpen((open) => !open)}
+							>
+								<Text className="shrink text-sm font-semibold text-night-accent-text">
+									Ações em grupo
+								</Text>
+								<Text
+									accessible={false}
+									importantForAccessibility="no"
+									className="text-night-accent-text"
+								>
+									{toolsOpen ? "−" : "+"}
+								</Text>
+							</FocusPressable>
 						) : null}
-						{organization ? (
-							<Button
-								variant="outline"
-								icon="source-merge"
-								label="Unir tarefas"
-								accessibilityHint="Une tarefas repetidas preservando o histórico"
-								onPress={() => setMerging(true)}
-							/>
-						) : (
-							<View />
-						)}
 						{active.length > 1 ? (
 							<Button
 								variant="ghost"
 								icon={reordering ? "check" : "swap-vertical"}
 								label={reordering ? "Concluir" : "Reordenar"}
-								onPress={() => setReordering((on) => !on)}
+								onPress={() => {
+									setToolsOpen(false);
+									setReordering((on) => !on);
+								}}
 							/>
 						) : null}
 					</View>
+					{toolsOpen && !reordering ? (
+						<View className="gap-2">
+							{pausable.length > 0 ? (
+								<Button
+									variant="secondary"
+									icon="palm-tree"
+									label="Modo férias"
+									accessibilityHint="Pausa uma ou mais rotinas a partir de hoje"
+									onPress={() => setVacation(pausable)}
+								/>
+							) : null}
+							{organization ? (
+								<Button
+									variant="outline"
+									icon="source-merge"
+									label="Unir tarefas"
+									accessibilityHint="Une tarefas repetidas preservando o histórico"
+									onPress={() => setMerging(true)}
+								/>
+							) : null}
+						</View>
+					) : null}
 					{active.length > 1 ? (
 						<Text className="text-sm text-night-muted">
 							{reordering
@@ -408,6 +464,24 @@ export function HabitsScreen() {
 			style={{ flex: 1, backgroundColor: palette.bg }}
 		>
 			<FlatList
+				ref={listRef}
+				onScroll={(event) => {
+					offset.current = Math.max(0, event.nativeEvent.contentOffset.y);
+				}}
+				scrollEventThrottle={100}
+				onScrollBeginDrag={() => {
+					pendingOffset.current = 0;
+				}}
+				onContentSizeChange={(_, height) => {
+					const target = pendingOffset.current;
+					if (!missing && target > 0 && height > target && rows.length) {
+						pendingOffset.current = 0;
+						listRef.current?.scrollToOffset({
+							offset: target,
+							animated: false,
+						});
+					}
+				}}
 				data={rows}
 				keyboardShouldPersistTaps="handled"
 				keyExtractor={(item) => item.habit.id}

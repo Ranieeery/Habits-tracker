@@ -74,12 +74,12 @@ export function HabitPage({ habitId }: { habitId: string }) {
 							aria-hidden="true"
 							className="absolute -top-20 -right-16 -z-10 size-56 rounded-full bg-night-accent/20 blur-3xl"
 						/>
-						<div className="flex items-start justify-between gap-3">
-							<div className="flex min-w-0 flex-col gap-3">
+						<div className="flex flex-wrap items-start justify-between gap-3">
+							<div className="flex min-w-0 flex-1 basis-40 flex-col gap-3">
 								{period && (
 									<span className="text-sm text-night-muted">{period}</span>
 								)}
-								<p className="flex items-center gap-2 text-sm text-night-muted">
+								<p className="flex flex-wrap items-center gap-2 text-sm text-night-muted">
 									Hábito
 									{habit.archived_at !== null && (
 										<span className="inline-flex items-center gap-1 rounded-full border border-night-border px-2 py-0.5 text-xs">
@@ -134,7 +134,11 @@ export function HabitPage({ habitId }: { habitId: string }) {
 								<p className="text-night-muted">
 									Sem descrição ainda. Anote passos, detalhes ou um link.
 								</p>
-								<Button variant="secondary" onClick={() => setEditing(true)}>
+								<Button
+									variant="secondary"
+									className="max-w-full whitespace-normal"
+									onClick={() => setEditing(true)}
+								>
 									<PlusIcon aria-hidden="true" />
 									Adicionar descrição
 								</Button>

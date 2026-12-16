@@ -1,4 +1,5 @@
 import {
+	percentagePointChange,
 	insightPeriods,
 	parseCalendarDate,
 	trendNeedsPreviousYear,
@@ -17,6 +18,7 @@ import type { InsightHabitRow } from "@/data/repository.ts";
 import { useToday } from "@/data/today.ts";
 import { HighlightsSection } from "@/features/heatmap/highlights-section.tsx";
 import {
+	comparisonLabel,
 	formatInsightsPeriodRange,
 	habitPeriodSubtitle,
 	summarizeInsightGroup,
@@ -127,15 +129,17 @@ export function InsightsScreen() {
 								accessibilityLabel={option.label}
 								accessibilityState={{ selected: active }}
 								onPress={() => setWeeks(option.weeks)}
-								className={`min-h-touch items-center justify-center rounded-md border px-4 py-2.5 ${
+								className={`min-h-touch items-center justify-center rounded-md border px-2 py-2.5 ${
 									active
-										? "border-night-accent bg-night-accent active:bg-night-accent-hover"
+										? "border-night-accent-text bg-night-surface-raised active:bg-night-surface-overlay"
 										: "border-night-border-strong bg-night-surface active:bg-night-surface-raised"
 								}`}
 							>
 								<Text
 									className={`text-sm font-semibold ${
-										active ? "text-night-accent-on" : "text-night-muted"
+										active
+											? "text-night-accent-text underline"
+											: "text-night-muted"
 									}`}
 								>
 									{option.label}
@@ -145,7 +149,7 @@ export function InsightsScreen() {
 					})}
 				</View>
 				<Text
-					className="text-xs text-night-muted"
+					className="text-sm text-night-muted"
 					style={{ fontVariant: ["tabular-nums"] }}
 				>
 					{formatInsightsPeriodRange(period)}
@@ -203,6 +207,9 @@ function InsightGroup({
 	const { current, previous } = useMemo(
 		() => summarizeInsightGroup(rows),
 		[rows]
+	);
+	const change = comparisonLabel(
+		percentagePointChange(current.percent, previous.percent)
 	);
 
 	return (
@@ -271,6 +278,11 @@ function InsightGroup({
 							</Text>
 						) : null}
 					</View>
+					{change ? (
+						<Text className="text-sm font-semibold text-night-accent-text">
+							{change} em relação ao período anterior
+						</Text>
+					) : null}
 					<ProgressBar
 						ratio={current.ratio}
 						label={`Conclusão de ${title.toLowerCase()}`}
@@ -307,6 +319,12 @@ const InsightHabitItem = memo(function InsightHabitItem({
 }) {
 	const { habit, current, previous } = row;
 	const subtitle = habitPeriodSubtitle(habit);
+	const change = comparisonLabel(
+		percentagePointChange(
+			current.possible ? Math.round(current.ratio * 100) : null,
+			previous.possible ? Math.round(previous.ratio * 100) : null
+		)
+	);
 	const currentText =
 		current.possible > 0
 			? `${Math.round(current.ratio * 100)}% · ${current.completed} de ${current.possible}`
@@ -319,7 +337,7 @@ const InsightHabitItem = memo(function InsightHabitItem({
 	return (
 		<View
 			accessible
-			accessibilityLabel={`${habit.name}${subtitle ? `, ${subtitle}` : ""}. ${currentText}. ${previousText}`}
+			accessibilityLabel={`${habit.name}${subtitle ? `, ${subtitle}` : ""}. Atual: ${currentText}. ${previousText}${change ? ". " + change : ""}`}
 			className={`gap-1.5 px-4 py-3.5 ${divider ? "border-t border-night-border" : ""}`}
 		>
 			<View className="gap-0.5">
@@ -330,19 +348,22 @@ const InsightHabitItem = memo(function InsightHabitItem({
 					<Text className="text-sm text-night-muted">{subtitle}</Text>
 				) : null}
 			</View>
-			<View className="flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+			<View className="gap-1">
 				<Text
 					className="text-sm font-medium text-night-foreground"
 					style={{ fontVariant: ["tabular-nums"] }}
 				>
-					{currentText}
+					Atual: {currentText}
 				</Text>
 				<Text
-					className="text-xs text-night-muted"
+					className="text-sm text-night-muted"
 					style={{ fontVariant: ["tabular-nums"] }}
 				>
 					{previousText}
 				</Text>
+				{change ? (
+					<Text className="text-sm text-night-accent-text">{change}</Text>
+				) : null}
 			</View>
 		</View>
 	);

@@ -53,3 +53,9 @@ describe("habit form display", () => {
 		}
 	);
 });
+
+it("shows a readable summary for Markdown descriptions", () => {
+	expect(descriptionSummary("# Treino\n1. _Alongar_\n  - `3 min`")).toBe(
+		"Treino 1. Alongar • 3 min"
+	);
+});

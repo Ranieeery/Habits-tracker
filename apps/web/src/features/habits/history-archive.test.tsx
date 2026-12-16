@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 import {
 	apiError,
@@ -87,4 +87,33 @@ it("refreshes the archive on version conflict", async () => {
 	await waitFor(() => expect(move).not.toHaveAttribute("data-disabled"));
 	await user.click(move);
 	expect(await screen.findByText("Arquivados (2)")).toBeVisible();
+});
+
+it("restores this account's history and filters without exposing the search in the URL", async () => {
+	const routes = defaultRoutes({ "GET /v1/habits": habits });
+	const { user } = renderApp("/habits", { routes });
+	await user.click(await screen.findByText("Histórico (2)"));
+	await user.click(await screen.findByText("Arquivados (1)"));
+	await user.type(screen.getByRole("searchbox"), "Consulta");
+	await user.selectOptions(
+		screen.getByRole("combobox", { name: "Tipo" }),
+		"task"
+	);
+	cleanup();
+	const { router } = renderApp("/habits", { routes });
+	expect(await screen.findByRole("searchbox")).toHaveValue("Consulta");
+	expect(screen.getByRole("tab", { name: "Arquivados (1)" })).toHaveAttribute(
+		"aria-selected",
+		"true"
+	);
+	expect(screen.getByRole("combobox", { name: "Tipo" })).toHaveValue("task");
+	expect(router.state.location.href).toBe("/habits");
+	cleanup();
+	renderApp("/habits", {
+		routes,
+		user: { name: "Outra", email: "other@example.com", id: "other" },
+	});
+	expect(
+		await screen.findByRole("tab", { name: "Ativos (0)" })
+	).toHaveAttribute("aria-selected", "true");
 });

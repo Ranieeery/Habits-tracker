@@ -8,6 +8,7 @@ import {
 	deadlineLabel,
 	managementLabels,
 	type ManagementItem,
+	parseDescription,
 	formatSchedule,
 	formatDayMonthYear,
 	effectiveDueDate,
@@ -17,6 +18,7 @@ import {
 	periodLabel,
 	routineStatus,
 } from "@habits/core";
+import { DescriptionText } from "@/components/description-text.tsx";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { useScheduleOptions } from "@/lib/use-schedule-options.ts";
 import { cn } from "@/lib/utils.ts";
@@ -204,7 +206,9 @@ export function HabitCard({
 											formatDayMonthYear(row.completedOn)}
 								</p>
 								{row.habit.description && (
-									<p className="whitespace-pre-wrap">{row.habit.description}</p>
+									<DescriptionText
+										blocks={parseDescription(row.habit.description)}
+									/>
 								)}
 							</li>
 						))}

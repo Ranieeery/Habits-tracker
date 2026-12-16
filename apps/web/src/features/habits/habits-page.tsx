@@ -1,3 +1,5 @@
+import { useRouteContext } from "@tanstack/react-router";
+import { useManagementView } from "./use-management-view.ts";
 import { type ArchivedTask, type Habit } from "@habits/contracts";
 import {
 	managementLists,
@@ -85,6 +87,13 @@ function notifyError(title: string) {
 }
 
 export function HabitsPage() {
+	const owner = useRouteContext({
+		from: "/app",
+		select: (context) => context.user.id,
+	});
+	return <ManagementPage key={owner} owner={owner} />;
+}
+function ManagementPage({ owner }: { owner: string }) {
 	const { api, newId } = useServices();
 	const queryClient = useQueryClient();
 	const today = useToday();
@@ -95,7 +104,9 @@ export function HabitsPage() {
 	const day = useQuery(dayQuery(api, today));
 	const toggle = useToggleCompletion(today);
 	const organization = useHabitOrganization();
-	const [historyOpen, setHistoryOpen] = useState(false);
+
+	const management = useManagementView(owner);
+	const { historyOpen } = management.view;
 	const folders = useQuery({
 		...historyArchiveQuery(api),
 		enabled: historyOpen,
@@ -176,7 +187,7 @@ export function HabitsPage() {
 			toast.success(
 				editing?.mode === "edit" ? "Hábito atualizado" : "Hábito criado"
 			);
-			if (editing?.mode === "create") setHistoryOpen(false);
+			if (editing?.mode === "create") management.update({ historyOpen: false });
 			setEditing(null);
 		},
 		onSettled: () => {
@@ -499,40 +510,52 @@ export function HabitsPage() {
 			aria-labelledby="habits-title"
 			className="mx-auto flex w-full max-w-2xl flex-col gap-6"
 		>
-			<header className="flex flex-wrap items-center justify-between gap-4">
+			<header className="flex flex-wrap items-center justify-between gap-3">
 				<h1
 					id="habits-title"
-					className="font-display text-4xl font-bold tracking-tight"
+					className="font-display text-3xl sm:text-4xl font-bold tracking-tight"
 				>
 					Hábitos
 				</h1>
-				<div className="flex flex-wrap gap-2">
-					{!historyOpen && pausable.length > 0 && (
-						<Button
-							variant="outline"
-							onClick={() => setRoutine({ type: "vacation", habits: pausable })}
-						>
-							<TreePalmIcon aria-hidden="true" />
-							Modo férias
-						</Button>
-					)}
-					{arrangement && all.length > 0 && (
-						<Button
-							variant="outline"
-							disabled={organization.isPending}
-							onClick={() => setMerging(true)}
-						>
-							<MergeIcon aria-hidden="true" />
-							Unir tarefas
-						</Button>
-					)}
+				<div className="flex items-center gap-1">
 					<Button
-						variant="outline"
+						className="px-3 hover:bg-night-accent hover:underline motion-reduce:transition-none"
 						onClick={() => setEditing({ mode: "create", id: newId() })}
 					>
-						<PlusIcon className="text-night-accent-text" aria-hidden="true" />
+						<PlusIcon className="hidden sm:block" aria-hidden="true" />
 						Novo hábito
 					</Button>
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>
+							<Button
+								variant="ghost"
+								size="icon"
+								aria-label="Ações coletivas"
+								disabled={!arrangement || all.length === 0}
+							>
+								<EllipsisVerticalIcon aria-hidden="true" />
+							</Button>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end">
+							{!historyOpen && pausable.length > 0 && (
+								<DropdownMenuItem
+									onSelect={() =>
+										setRoutine({ type: "vacation", habits: pausable })
+									}
+								>
+									<TreePalmIcon aria-hidden="true" />
+									Modo férias
+								</DropdownMenuItem>
+							)}
+							<DropdownMenuItem
+								disabled={organization.isPending}
+								onSelect={() => setMerging(true)}
+							>
+								<MergeIcon aria-hidden="true" />
+								Unir tarefas
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
 				</div>
 			</header>
 
@@ -569,8 +592,8 @@ export function HabitsPage() {
 			) : (
 				<Tooltip.Provider delayDuration={350}>
 					<ManagementTabs
-						historyOpen={historyOpen}
-						setHistoryOpen={setHistoryOpen}
+						management={management}
+						ready={!historyOpen || !folders.isPending}
 						active={active}
 						history={history}
 						placements={folders.data?.placements}
