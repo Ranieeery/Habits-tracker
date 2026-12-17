@@ -28,6 +28,7 @@ export interface HabitRowProps {
 	checked: boolean;
 	exceptionDate?: CalendarDate | null;
 	disabled: boolean;
+	goalLabel?: string;
 	divider: boolean;
 	overdueSince: CalendarDate | null;
 	dueDate: CalendarDate | null;
@@ -68,6 +69,7 @@ export const HabitRow = memo(function HabitRow({
 	checked,
 	exceptionDate,
 	disabled,
+	goalLabel,
 	divider,
 	overdueSince,
 	dueDate,
@@ -179,6 +181,7 @@ export const HabitRow = memo(function HabitRow({
 					accessibilityRole="checkbox"
 					accessibilityLabel={[
 						habit.name,
+						goalLabel,
 						overdue?.spoken,
 						due?.spoken,
 						moved?.spoken,
@@ -188,7 +191,10 @@ export const HabitRow = memo(function HabitRow({
 						mergedHistory && "histórico unificado, desfaça a união para editar",
 						syncState === "pending" && "pendente de sincronização",
 						syncState === "failed" && "falha ao sincronizar",
-						firstHabit && !checked && "marque para registrar o primeiro dia",
+						firstHabit &&
+							!goalLabel &&
+							!checked &&
+							"marque para registrar o primeiro dia",
 					]
 						.filter(Boolean)
 						.join(", ")}
@@ -223,7 +229,12 @@ export const HabitRow = memo(function HabitRow({
 								{descriptionLine}
 							</Text>
 						) : null}
-						{firstHabit && !checked ? (
+						{goalLabel ? (
+							<Text className="text-sm text-night-muted">
+								{goalLabel} · Somente leitura
+							</Text>
+						) : null}
+						{firstHabit && !goalLabel && !checked ? (
 							<Text className="text-sm font-medium text-night-accent-text">
 								Marque para registrar o primeiro dia.
 							</Text>

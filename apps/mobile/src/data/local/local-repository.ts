@@ -58,6 +58,8 @@ import {
 	todayIn,
 	todayView,
 } from "@habits/core";
+import { goalAt } from "@habits/core";
+import { projectGoals, localGoals } from "./goal-projection.ts";
 import { DataError } from "../errors.ts";
 import type { HabitsRepository, InsightHabitRow } from "../repository.ts";
 import type { DateRange, LocalStore } from "./store.ts";
@@ -113,6 +115,17 @@ export function createLocalRepository({
 	newId,
 	onWrite,
 }: LocalRepositoryDeps): HabitsRepository {
+	async function tracking(habitId: string) {
+		const user = await store.getMeta("user_id");
+		if (!user) return [];
+		if (
+			(await store.readGoalOutbox(user)).some(
+				(e) => e.mutation.habit_id === habitId && e.mutation.type === "goal.set"
+			)
+		)
+			return (await localGoals(store, user, habitId, now(), newId)).history;
+		return (await store.readGoals(user, habitId))?.history ?? [];
+	}
 	async function settings(): Promise<UserSettings> {
 		const cached = await store.getSettings();
 		if (cached) return cached;
@@ -126,9 +139,13 @@ export function createLocalRepository({
 		range: DateRange | "habits" | "tasks" | "all",
 		recurringOverdueFrom?: CalendarDate
 	) {
+		const user = await store.getMeta("user_id");
+		const goals = user ? await store.readGoalOutbox(user) : [];
 		const [mirror, outbox] = await Promise.all([
 			store.readMirror(
-				range === "all" ? undefined : range,
+				range === "all" || (goals.length && typeof range === "object")
+					? undefined
+					: range,
 				recurringOverdueFrom ? { recurringOverdueFrom } : undefined
 			),
 			store.readOutbox(),
@@ -162,6 +179,8 @@ export function createLocalRepository({
 				legacyScheduleDate: todayIn((await settings()).timezone, at),
 			}),
 		});
+		if (user && goals.length && range !== "habits" && range !== "tasks")
+			await projectGoals(store, user, state, goals, at);
 		const habits = [...state.habits.values()];
 		// Include deadlines from earlier versions: a completion before the
 		// selected period can fulfill an old deadline inside that period.
@@ -349,6 +368,13 @@ export function createLocalRepository({
 				throw new DataError("not_found", "Habit not found");
 			}
 			const at = now();
+			if (changes.schedule) {
+				if ((await tracking(habitId)).some((v) => v.goal.type !== "binary"))
+					throw new DataError(
+						"conflict",
+						"Não é possível mudar a frequência desta meta."
+					);
+			}
 			const period = changes.lifecycle !== undefined;
 			const today = changes.schedule
 				? todayIn((await settings()).timezone, at)
@@ -765,6 +791,11 @@ export function createLocalRepository({
 			await write(mutation.data);
 		},
 		async setCompletion(habitId, date, completed) {
+			if (goalAt(await tracking(habitId), date).type !== "binary")
+				throw new DataError(
+					"conflict",
+					"Esta rotina exige registro de progresso."
+				);
 			const { timezone } = await settings();
 			const at = now();
 			if (!isWithinWriteWindow(date, todayIn(timezone, at))) {

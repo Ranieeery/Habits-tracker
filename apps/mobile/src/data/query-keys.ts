@@ -2,6 +2,7 @@ import type { CalendarDate } from "@habits/contracts";
 import type { QueryClient } from "@tanstack/react-query";
 
 export const queryKeys = {
+	goals: ["goals"] as const,
 	historyArchive: ["history-archive"] as const,
 	session: ["session"] as const,
 	settings: ["settings"] as const,
@@ -26,6 +27,7 @@ export const queryKeys = {
 /** After a habit or completion change: lists, days and heatmaps refetch. */
 export function invalidateHabitData(queryClient: QueryClient) {
 	return Promise.all([
+		queryClient.invalidateQueries({ queryKey: queryKeys.goals }),
 		queryClient.invalidateQueries({ queryKey: queryKeys.habits }),
 		queryClient.invalidateQueries({ queryKey: queryKeys.allHabits }),
 		queryClient.invalidateQueries({ queryKey: queryKeys.organization }),

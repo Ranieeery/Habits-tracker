@@ -1,4 +1,5 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { GoalQueue } from "./goal-queue.tsx";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { errorMessage, isUnauthorized } from "@/data/errors.ts";
@@ -51,6 +52,7 @@ export function SyncScreen() {
 				onPress={() => syncNow.mutate()}
 			/>
 			{__DEV__ ? <RunBackgroundTask /> : null}
+			<GoalQueue />
 
 			{isClockSkewed(status.clockSkewMs) ? (
 				<View
@@ -74,14 +76,14 @@ export function SyncScreen() {
 					accessibilityRole="header"
 					className="text-lg font-bold text-night-foreground"
 				>
-					Falhas
+					Outras falhas
 				</Text>
 				<QueryState query={failures}>
 					{(list) =>
 						list.length === 0 ? (
 							<EmptyState
-								title="Nenhuma falha"
-								description="Todas as alterações foram aceitas ou aguardam envio."
+								title="Nenhuma outra falha"
+								description="As demais alterações foram aceitas ou aguardam envio."
 							/>
 						) : (
 							<View className="gap-3">

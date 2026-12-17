@@ -17,6 +17,12 @@ import {
 	type UserSettings,
 } from "@habits/contracts";
 import { blockedBy, habitDependency, orderOutbox } from "@habits/core";
+import {
+	negotiateGoals,
+	pushGoals,
+	collectGoals,
+	type GoalSession,
+} from "./goal-sync.ts";
 import type { LocalStore } from "../local/store.ts";
 import { classifyFailure, type SyncTransport } from "./transport.ts";
 
@@ -224,7 +230,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 		set({ nextRetryAt: at });
 	};
 
-	async function pushAll(): Promise<boolean> {
+	async function pushAll(goals: boolean): Promise<boolean> {
 		let isolate = false;
 		let changed = false;
 		for (;;) {
@@ -257,7 +263,10 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 
 			let results;
 			try {
-				results = await transport.push(batch.map((entry) => entry.mutation));
+				results = await transport.push(
+					batch.map((entry) => entry.mutation),
+					goals
+				);
 			} catch (error) {
 				const failure = classifyFailure(error);
 				if (failure.kind === "rejected") {
@@ -293,21 +302,17 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 		}
 	}
 
-	async function pullAll(): Promise<boolean> {
-		let storedCursor = await store.getMeta("cursor");
+	async function pullAll(
+		userId: string,
+		goals: GoalSession | null
+	): Promise<boolean> {
+		const storedCursor = await store.getMeta("cursor");
 		let changed = false;
 		// A mirror pulled by an older build (2.1.0 announced no schedule
 		// version) lacks the habits the API left out for it, behind its cursor:
 		// pull everything again (the outbox stays).
 		const pulledWith = Number((await store.getMeta("schedule_version")) ?? 1);
-		if (pulledWith < SCHEDULE_VERSION) {
-			if (storedCursor !== null) {
-				await store.resetMirror();
-				storedCursor = null;
-				changed = true;
-			}
-			await store.setMeta("schedule_version", String(SCHEDULE_VERSION));
-		}
+
 		// A previous build may have advanced its cursor without storing
 		// schedule history. Keep the offline mirror until a full pull succeeds.
 		const mirrorWith = Number((await store.getMeta("mirror_version")) ?? 1);
@@ -317,7 +322,10 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 		const prevRecurringOverdueFrom = await store.getRecurringOverdueFrom();
 		let fetchedOrg: DesktopOrganization | undefined;
 		let shouldResetMirror =
-			mirrorWith < MIRROR_VERSION && storedCursor !== null;
+			(pulledWith < SCHEDULE_VERSION ||
+				mirrorWith < MIRROR_VERSION ||
+				goals?.cursor === null) &&
+			storedCursor !== null;
 
 		for (let attempt = 0; attempt < 3; attempt++) {
 			let cursor = shouldResetMirror ? null : storedCursor;
@@ -331,7 +339,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 			let lastPage: SyncPullResponse | undefined;
 
 			for (;;) {
-				const page = await transport.pull(cursor, PULL_PAGE_SIZE);
+				const page = await transport.pull(cursor, PULL_PAGE_SIZE, !!goals);
 				if (page.reset) {
 					// Our cursor is too old (or unknown): start over from nothing.
 					if (++resets > 1) throw new Error("Pull keeps asking for a reset");
@@ -398,7 +406,31 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 					fetchedOrg.version !== localOrg.version ||
 					JSON.stringify(fetchedOrg) !== JSON.stringify(localOrg));
 
+			const batch = goals
+				? await collectGoals(
+						store,
+						userId,
+						goals,
+						shouldResetMirror,
+						lastPage?.facts_seq,
+						PULL_PAGE_SIZE
+					)
+				: null;
+			if (goals && !batch) {
+				if (attempt < 2) continue;
+				throw new Error("Goal and fact snapshots diverged");
+			}
+			if (
+				batch &&
+				(batch.appliedIds.length ||
+					batch.pages.some(
+						(p) => p.reset || p.entries.length || p.states.length
+					))
+			)
+				changed = true;
 			await store.commitSyncPull({
+				userId,
+				...(batch && { goals: batch }),
 				changes: { habits, completions, reschedules },
 				cursor: lastPage!.cursor,
 				clearAppliedOutbox: true,
@@ -410,6 +442,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 				...(shouldResetMirror && { reset: true }),
 			});
 
+			if (pulledWith < SCHEDULE_VERSION)
+				await store.setMeta("schedule_version", String(SCHEDULE_VERSION));
 			if (mirrorWith < MIRROR_VERSION)
 				await store.setMeta("mirror_version", String(MIRROR_VERSION));
 			if (
@@ -424,8 +458,10 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 		return changed;
 	}
 
-	async function refreshSettings() {
+	async function refreshSettings(user: string) {
 		const settings = await transport.getSettings();
+		if ((await store.getMeta("user_id")) !== user)
+			throw new Error("Account changed");
 		const cached = await store.getSettings();
 		if (JSON.stringify(cached) !== JSON.stringify(settings)) {
 			await store.setSettings(settings);
@@ -440,10 +476,23 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 		set({ state: "syncing", error: null, progress: null });
 		let changed = false;
 		try {
-			changed = (await pushAll()) || changed;
+			const user = await store.getMeta("user_id");
+			if (!user) throw new Error("No account");
+			const goals = await negotiateGoals(
+				store,
+				transport,
+				user,
+				PULL_PAGE_SIZE
+			);
+			if ((await store.getMeta("user_id")) !== user)
+				throw new Error("Account changed");
+			changed = (await pushAll(!!goals)) || changed;
+			if (goals) changed = (await pushGoals(store, user, goals)) || changed;
 			await refreshCounts();
-			changed = (await pullAll()) || changed;
-			await refreshSettings();
+			changed = (await pullAll(user, goals)) || changed;
+			if (!goals && (await store.readGoalOutbox(user)).length)
+				throw new Error("Goal API unavailable");
+			await refreshSettings(user);
 			const at = now();
 			await store.setMeta("initial_sync_done", "1");
 			await store.setMeta("last_synced_at", String(at));

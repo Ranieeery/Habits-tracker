@@ -310,7 +310,7 @@ Regras:
 
 ## Metas quantitativas
 
-Desde a 2.30.0 a API oferece uma extensão opcional do protocolo 1. As [regras por ocorrência](P2-METAS-QUANTITATIVAS.md#etapa-1-implementada) ficam no core. A interface e a fila offline ainda não ativam a extensão.
+Desde a 2.30.0 a API oferece uma extensão opcional do protocolo 1. As [regras por ocorrência](P2-METAS-QUANTITATIVAS.md#etapa-1-implementada) ficam no core. Desde a 2.31.0 o Android negocia a extensão na sincronização. Hoje mostra o progresso para consulta. Os formulários e os controles de registro pertencem à etapa 4.
 
 - `GET /v1/sync/goals/pull` autenticado anuncia `protocol: 1` e `goal_version: 1`. Verificar ambos antes de habilitar `quantitativeGoals` no cliente RPC. Em API antiga, manter a intenção na fila. Nunca converter uma meta em marcação binária.
 - `POST /v1/sync/goals/push` exige `X-Habits-Goal-Version: 1` e recebe uma operação por requisição no [envelope de metas](../packages/contracts/src/goal-sync.ts). Os tipos são `goal.set`, `progress.add`, `progress.correct` e `progress.reverse`. O lote geral continua aceitando apenas as operações anteriores. A resposta confirma o identificador e indica aplicação ou repetição. Conflitos retornam 409 com o motivo em `error.details.reason`. Se o motivo for `retry`, repetir com o mesmo identificador. Uma correção desatualizada exige revisão.
@@ -318,6 +318,16 @@ Desde a 2.30.0 a API oferece uma extensão opcional do protocolo 1. As [regras p
 - A gravação compara a sequência da conta e a revisão lida. Um único lote condiciona o histórico e as conclusões ao recibo da tentativa vencedora. Mover a conclusão de uma recuperação para a data devida gera a baixa da antiga e a nova conclusão no mesmo lote. A API recalcula uma vez após concorrência. O D1 atribui as sequências por gatilhos.
 - O pull de metas tem cursor opaco próprio, `limit`, `has_more` e `facts_seq`. Uma página pode trazer lançamentos antes da versão correspondente. Consumir todas as páginas e reconciliar com a sequência do pull geral antes de exibir resultados. Se houver `reset`, reconstruir o espelho afetado. SQLite v9 persiste cada página e o cursor em uma transação e descarta respostas de outra conta ou de um cursor anterior.
 - Sem o cabeçalho, rotinas com histórico quantitativo ficam ocultas mesmo se voltarem ao modo binário. O pull geral envia uma exclusão apenas para o espelho antigo. Ao ativar suporte, refazer o pull geral completo preservando a fila. A API protege datas quantitativas contra marcações binárias inclusive de clientes novos. Mudanças de agenda dessas rotinas ficam bloqueadas até haver análise do impacto nos lançamentos.
+
+### Fila de metas no Android
+
+A migração SQLite v10 cria `goal_outbox`, separada da fila de marcações binárias. A conta ativa é verificada antes de gravar. Reiniciar o app ou reconstruir o espelho mantém a fila. A troca de conta e a limpeza explícita dos dados a apagam junto com o espelho. Os contadores de pendências e o aviso de saída incluem metas.
+
+1. O [motor de sincronização](../apps/mobile/src/data/sync/engine.ts) consulta a extensão antes de anunciar suporte. A primeira sincronização compatível refaz a leitura geral completa para recuperar rotinas ocultadas de clientes antigos. Uma API antiga sem a rota de metas continua atendendo contas binárias. Se já houver metas no espelho e a rota desaparecer, o motor mantém os dados locais e tenta novamente depois.
+2. A [projeção local](../apps/mobile/src/data/local/goal-projection.ts) aplica as operações ainda não reconciliadas em ordem por rotina, usando a data da conta e as regras do core. Atualiza em memória o progresso e a conclusão. Em caso de conflito, preserva o estado confirmado e interrompe a projeção das operações seguintes daquela rotina.
+3. A fila geral é enviada antes das metas para que as rotinas novas já existam. Uma criação recusada bloqueia o envio das metas dependentes. Sem resposta, o identificador permanece o mesmo. Uma resposta com outro identificador não serve como confirmação.
+4. Um recibo válido mantém a operação em `applied` até o pull. O motor compara `facts_seq` dos dois fluxos e tenta reconciliá-los até três vezes. A mesma transação grava as páginas, os cursores e as conclusões e remove apenas operações confirmadas no espelho. Em falha, o estado anterior continua disponível.
+5. **Ajustes → Sincronização** mostra as intenções em espera ou recusadas. Uma correção desatualizada permite comparar o saldo confirmado até a data escolhida com a intenção original. Confirmar substitui a correção na mesma posição com novo identificador e revisão atual. Se o cursor mudar durante a revisão, é preciso conferir novamente. Descartar remove apenas a intenção recusada.
 
 ## Sincronização offline (mobile)
 

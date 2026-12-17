@@ -15,11 +15,11 @@ As seis etapas foram implementadas e publicadas até a 2.29.0. Ver [changelog](.
 
 ## P2 · Metas quantitativas
 
-**Em andamento.** As etapas 1 e 2 do [plano funcional](P2-METAS-QUANTITATIVAS.md) estão implementadas. A próxima etapa é a fila offline do Android e a reconciliação dos dados. A funcionalidade ainda não está disponível nos aplicativos.
+**Em andamento.** As etapas 1 a 3 do [plano funcional](P2-METAS-QUANTITATIVAS.md) estão implementadas. A etapa 4 vai adicionar a criação e o registro de metas na web e no Android. O Android já permite consultar progresso e revisar conflitos de sincronização.
 
 - [x] Definir e testar contratos e regras de precisão, vigência, conclusão, correção, estorno e recuperação.
 - [x] Persistir versões e lançamentos no D1 e SQLite e integrar a API com compatibilidade entre versões.
-- [ ] Integrar a fila offline, o espelho de metas e a resolução de conflitos no Android.
+- [x] Integrar a fila offline, o espelho de metas e a resolução de conflitos no Android.
 - [ ] Oferecer acompanhamento binário, por quantidade ou por duração, com unidade, meta, incremento rápido e registro manual.
 - [ ] Exibir progresso parcial e histórico de valores, com correção e Desfazer.
 - [ ] Preservar metas anteriores, conclusões e incrementos concorrentes, inclusive no Android offline.

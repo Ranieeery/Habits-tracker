@@ -10,6 +10,10 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ### Added
 
+- Version 2.31.0 lets Android users view quantitative progress in Today and review pending changes in Settings → Sync. Offline changes survive restarts. When another device changes a total, users can compare it with their correction before confirming or discarding it. Goal creation and entry controls are still planned.
+
+### Added
+
 - Version 2.30.0 adds storage and API support for quantitative goals. The Android database upgrade preserves existing habits and pending changes. Goal entry screens are still planned.
 
 ### Added

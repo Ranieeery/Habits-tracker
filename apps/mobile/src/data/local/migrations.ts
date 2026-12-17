@@ -123,6 +123,20 @@ export const MIGRATIONS: readonly string[] = [
 		has_more INTEGER NOT NULL
 	);
 	`,
+	// 10: independent of server mirror resets, cleared on account changes.
+	`
+	CREATE TABLE goal_outbox (
+		seq INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id TEXT NOT NULL,
+		mutation_id TEXT NOT NULL,
+		payload TEXT NOT NULL,
+		original_goal TEXT,
+		habit_name TEXT,
+		state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','applied','failed')),
+		error TEXT,
+		UNIQUE(user_id,mutation_id)
+	);
+	`,
 ];
 
 export async function migrate(db: SqlDatabase): Promise<number> {

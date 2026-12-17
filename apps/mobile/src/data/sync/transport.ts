@@ -2,6 +2,11 @@
 // failure classified as offline, transient (retry with backoff), unauthorized
 // or a permanent rejection of the whole request.
 import {
+	GOAL_VERSION,
+	GOAL_VERSION_HEADER,
+	GoalPullResponse,
+	GoalPushResponse,
+	type GoalMutation,
 	type ApiErrorBody,
 	type DesktopOrganization,
 	DesktopOrganizationSchema,
@@ -56,6 +61,14 @@ export function classifyFailure(
 	if (error instanceof ApiClientError) {
 		const { status } = error;
 		if (status === 401) return { kind: "unauthorized" };
+		if (
+			status === 409 &&
+			error.details &&
+			typeof error.details === "object" &&
+			"reason" in error.details &&
+			error.details.reason === "retry"
+		)
+			return { kind: "transient", status, retryAfterMs };
 		if (status === 408 || status === 429 || status >= 500) {
 			return { kind: "transient", status, retryAfterMs };
 		}
@@ -80,9 +93,23 @@ export function classifyFailure(
 	return { kind: "transient", status: 0, retryAfterMs: null };
 }
 
+const goalHeaders = {
+	headers: { [GOAL_VERSION_HEADER]: String(GOAL_VERSION) },
+};
 export interface SyncTransport {
-	push(mutations: readonly Mutation[]): Promise<MutationResult[]>;
-	pull(cursor: string | null, limit: number): Promise<SyncPullResponse>;
+	goals?: {
+		pull(cursor: string | null, limit: number): Promise<GoalPullResponse>;
+		push(mutation: GoalMutation): Promise<GoalPushResponse>;
+	};
+	push(
+		mutations: readonly Mutation[],
+		goals?: boolean
+	): Promise<MutationResult[]>;
+	pull(
+		cursor: string | null,
+		limit: number,
+		goals?: boolean
+	): Promise<SyncPullResponse>;
 	getDesktopOrganization(): Promise<DesktopOrganization>;
 	getSettings(): Promise<UserSettings>;
 	/**
@@ -150,27 +177,62 @@ export function createSyncTransport(
 		}
 	}
 	return {
-		push: (mutations) =>
+		goals: {
+			pull: (cursor, limit) =>
+				call(async () =>
+					GoalPullResponse.parse(
+						await unwrap(
+							api.v1.sync.goals.pull.$get({
+								query: { ...(cursor ? { cursor } : {}), limit: String(limit) },
+							})
+						)
+					)
+				),
+			push: (mutation) =>
+				call(async () =>
+					GoalPushResponse.parse(
+						await unwrap(
+							api.v1.sync.goals.push.$post(
+								{
+									json: {
+										protocol: SYNC_PROTOCOL_VERSION,
+										goal_version: GOAL_VERSION,
+										mutation,
+									},
+								},
+								goalHeaders
+							)
+						)
+					)
+				),
+		},
+		push: (mutations, goals) =>
 			call(async () => {
 				const body = await unwrap(
-					api.v1.sync.push.$post({
-						json: {
-							protocol: SYNC_PROTOCOL_VERSION,
-							mutations: [...mutations],
+					api.v1.sync.push.$post(
+						{
+							json: {
+								protocol: SYNC_PROTOCOL_VERSION,
+								mutations: [...mutations],
+							},
 						},
-					})
+						goals ? goalHeaders : undefined
+					)
 				);
 				return SyncPushResponse.parse(body).results;
 			}),
-		pull: (cursor, limit) =>
+		pull: (cursor, limit, goals) =>
 			call(async () => {
 				const body = await unwrap(
-					api.v1.sync.pull.$get({
-						query: {
-							...(cursor ? { cursor } : {}),
-							limit: String(limit),
+					api.v1.sync.pull.$get(
+						{
+							query: {
+								...(cursor ? { cursor } : {}),
+								limit: String(limit),
+							},
 						},
-					})
+						goals ? goalHeaders : undefined
+					)
 				);
 				return SyncPullResponse.parse(body);
 			}),

@@ -1,6 +1,6 @@
 # P2 · Metas quantitativas por ocorrência
 
-**Etapas 1 e 2 concluídas.** A [persistência e a API](ARCHITECTURE.md#metas-quantitativas) estão implementadas. A integração da fila offline e as interfaces continuam no [roadmap](ROADMAP.md).
+**Etapas 1 a 3 concluídas.** A [persistência e a API](ARCHITECTURE.md#metas-quantitativas) e a [fila offline do Android](ARCHITECTURE.md#fila-de-metas-no-android) estão implementadas. A próxima etapa do [roadmap](ROADMAP.md) cobre as interfaces de criação e registro.
 
 ## Objetivo e limites
 
@@ -129,7 +129,7 @@ No Android, refletir o lançamento imediatamente no [espelho e na fila local](AR
 | --------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | 1. Regras e contratos (concluída) | Escopo, limites numéricos, compatibilidade e regras de data no core e nos contratos. | Testes de precisão, vigência, conclusão, estorno e recuperação passam com exemplos comuns às plataformas.                    |
 | 2. Persistência e API (concluída) | Migrações aditivas D1 e SQLite, operações por conta, histórico e sincronização.      | Reenvios e concorrência produzem um único resultado dentro dos limites do D1. Dados antigos continuam legíveis.              |
-| 3. Android offline                | Fila, espelho, indicadores de pendência e resolução de conflitos.                    | Reiniciar offline, reconectar e reconstruir o espelho preserva cada lançamento uma vez.                                      |
+| 3. Android offline (concluída)    | Fila, espelho, indicadores de pendência e resolução de conflitos.                    | Reiniciar offline, reconectar e reconstruir o espelho preserva cada lançamento uma vez.                                      |
 | 4. Interfaces                     | Criação, edição, Hoje, Ativos e detalhe na web e no Android.                         | Fluxos completos com teclado e TalkBack, nos dois temas e com fonte ampliada.                                                |
 | 5. Integração e publicação        | Conferir indicadores, lembretes, versões mistas e restauração isolada.               | Validar em aparelho e testar reversão sem perda de lançamentos. Publicar API compatível antes dos clientes após autorização. |
 

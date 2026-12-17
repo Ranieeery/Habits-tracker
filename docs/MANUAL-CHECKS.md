@@ -4,6 +4,15 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.31.0 Fila de metas no Android
+
+Usar conta de teste com rotinas quantitativas preparadas na API. Até a etapa 4, preparar as operações pendentes em uma base de teste.
+
+- [ ] Atualizar da 2.30.0 com uma marcação binária pendente. Conectar e conferir a recuperação das rotinas antes ocultas. Em Hoje, verificar a unidade e o saldo em modo de leitura.
+- [ ] Reiniciar sem rede com um lançamento pendente, conferir o indicador e o aviso de saída. Reconectar com uma resposta perdida e verificar que o lançamento aparece uma vez.
+- [ ] Conferir uma correção concorrente em Ajustes → Sincronização com TalkBack, fonte ampliada e ambos os temas. Testar cancelar, confirmar e descartar. Alterar o saldo em outro aparelho durante a revisão e conferir a nova solicitação de confirmação.
+- [ ] Trocar de conta e conferir que a fila, as metas e os saldos da conta anterior não aparecem.
+
 ## 2.30.0 Persistência de metas
 
 - [ ] Em aparelho de teste, atualizar uma instalação 2.29.0 com dados locais e uma marcação binária na fila. Abrir sem rede, conferir o histórico e reiniciar. Reconectar e confirmar que a marcação sincroniza uma única vez.
