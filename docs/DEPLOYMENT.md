@@ -461,6 +461,8 @@ Fica de fora: alerta em tempo real de erros 5xx, CPU ou cron, e monitoramento de
 
 ### Checklist pós-deploy
 
+**Metas na 2.30.0.** Aplicar `0016_quantitative_goals.sql` antes da API pelo workflow normal. Conferir as duas tabelas de metas na contagem de restauração. Antes de habilitar clientes, validar a [negociação de suporte](ARCHITECTURE.md#metas-quantitativas). Depois da primeira gravação quantitativa, manter uma API com proteção contra escritas binárias durante qualquer reversão de cliente. Uma API anterior desconhece essa proteção.
+
 **Histórico na 2.26.0.** Aplicar a migração D1 `0015_history_archive.sql` e publicar a API antes dos clientes. O workflow normal já segue essa ordem.
 
 Depois do primeiro deploy pelo CI (e de mudanças grandes). Os comandos são para o Git Bash; no PowerShell use `curl.exe`.

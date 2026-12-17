@@ -8,6 +8,7 @@ import {
 	RescheduleResponse,
 	ReschedulesResponse,
 } from "@habits/contracts";
+import { hiddenGoals } from "../http/goal-access.ts";
 import { createRoute } from "@hono/zod-openapi";
 import { router } from "../http/context.ts";
 import {
@@ -92,12 +93,21 @@ export const rescheduleRoutes = router()
 			reschedules.length === 0
 				? []
 				: await listRescheduleCompletions(db, userId);
-		return c.json({ reschedules, completions }, 200);
+		const hidden = await hiddenGoals(c);
+		return c.json(
+			{
+				reschedules: reschedules.filter((r) => !hidden.has(r.habit_id)),
+				completions: completions.filter((r) => !hidden.has(r.habit_id)),
+			},
+			200
+		);
 	})
 	.openapi(createRescheduleRoute, async (c) => {
 		const { habit_id } = c.req.valid("param");
 		const body = c.req.valid("json");
 		const { db, userId } = c.var;
+		if ((await hiddenGoals(c, habit_id)).has(habit_id))
+			return c.json(errorBody("not_found", "Habit not found"), 404);
 		const habit = await getHabit(db, userId, habit_id);
 		if (!habit) return c.json(errorBody("not_found", "Habit not found"), 404);
 		const { now, today, timeZone } = await userToday(c);
@@ -118,6 +128,8 @@ export const rescheduleRoutes = router()
 	.openapi(undoRoute, async (c) => {
 		const { habit_id, reschedule_id } = c.req.valid("param");
 		const { db, userId } = c.var;
+		if ((await hiddenGoals(c, habit_id)).has(habit_id))
+			return c.json(errorBody("not_found", "Habit not found"), 404);
 		const habit = await getHabit(db, userId, habit_id);
 		if (!habit) return c.json(errorBody("not_found", "Habit not found"), 404);
 		const { now, today, timeZone } = await userToday(c);

@@ -17,6 +17,7 @@ import {
 	todayView,
 	addDays,
 } from "@habits/core";
+import { hiddenGoals } from "../http/goal-access.ts";
 import { createRoute } from "@hono/zod-openapi";
 import { router } from "../http/context.ts";
 import { commonErrors, jsonResponse } from "../http/errors.ts";
@@ -64,11 +65,15 @@ export const statsRoutes = router()
 	.openapi(insightsRoute, async (c) => {
 		const { db, userId } = c.var;
 		const { today } = await userToday(c);
-		const [habits, completions, reschedules] = await Promise.all([
+		const [allHabits, allCompletions, allMoves, hidden] = await Promise.all([
 			listHabits(db, userId),
 			listLiveCompletions(db, userId, addDays(today, -168), addDays(today, -1)),
 			listLiveReschedules(db, userId),
+			hiddenGoals(c),
 		]);
+		const habits = allHabits.filter((h) => !hidden.has(h.id));
+		const completions = allCompletions.filter((h) => !hidden.has(h.habit_id));
+		const reschedules = allMoves.filter((h) => !hidden.has(h.habit_id));
 		return c.json(
 			{
 				habits,
@@ -93,7 +98,7 @@ export const statsRoutes = router()
 		const range = isToday ? overdueRange(today) : { from: date, to: date };
 		// 2.16.0: the postponed occurrences (the completions of their habits
 		// come with the same statement).
-		const [habits, completions, reschedules] = await Promise.all([
+		const [allHabits, allCompletions, allMoves, hidden] = await Promise.all([
 			listHabits(db, userId),
 			listLiveCompletions(
 				db,
@@ -103,7 +108,11 @@ export const statsRoutes = router()
 				recurringOverdueFrom
 			),
 			listLiveReschedules(db, userId),
+			hiddenGoals(c),
 		]);
+		const habits = allHabits.filter((h) => !hidden.has(h.id));
+		const completions = allCompletions.filter((h) => !hidden.has(h.habit_id));
+		const reschedules = allMoves.filter((h) => !hidden.has(h.habit_id));
 		const view = isToday ? todayView : dayView;
 		const day = view(habits, completions, date, {
 			timeZone,
@@ -130,11 +139,15 @@ export const statsRoutes = router()
 		const to = today < yearEnd ? today : yearEnd;
 		if (to < from) return c.json({ year, days: [] }, 200);
 
-		const [habits, completions, reschedules] = await Promise.all([
+		const [allHabits, allCompletions, allMoves, hidden] = await Promise.all([
 			listHabits(db, userId),
 			listLiveCompletions(db, userId, from, to),
 			listLiveReschedules(db, userId),
+			hiddenGoals(c),
 		]);
+		const habits = allHabits.filter((h) => !hidden.has(h.id));
+		const completions = allCompletions.filter((h) => !hidden.has(h.habit_id));
+		const reschedules = allMoves.filter((h) => !hidden.has(h.habit_id));
 		const scope = habit_id ? new Set(habit_id.split(",")) : null;
 		const days = summarizeMergedYear(
 			habits,

@@ -101,3 +101,7 @@ Use the shared grid, interval and summary helpers in core. Keep the [heatmap leg
 ## Habits and History
 
 Keep history filters and scroll state scoped to the signed-in account. Keep the view in memory within the authenticated stack. Never put searches in route parameters. Render descriptions using the shared [parser](../../docs/ARCHITECTURE.md#formatação-das-descrições) and DescriptionText.
+
+## Quantitative goal mirror
+
+SQLite v9 stores goal histories, accepted entries and a separate per-account pull cursor. Use `applyGoalPullPage` with the account and cursor captured before the request. A false result discards a stale page. Wait for `has_more` to be false before treating the ledger as complete. Full mirror resets clear the goal feed too, preserving the outbox. This storage layer is not yet connected to the offline queue or screens.

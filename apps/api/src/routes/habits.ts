@@ -21,6 +21,8 @@ import {
 	writeWindow,
 	newHabit,
 } from "@habits/core";
+import { hiddenGoals, readsGoals } from "../http/goal-access.ts";
+import { goalAccess } from "../repos/goal-access.ts";
 import { createRoute } from "@hono/zod-openapi";
 import { router } from "../http/context.ts";
 import {
@@ -267,9 +269,10 @@ export const habitRoutes = router()
 		return conflict();
 	})
 	.openapi(listRoute, async (c) => {
+		const hidden = await hiddenGoals(c);
 		const version = clientScheduleVersion(c);
-		const habits = (await listHabits(c.var.db, c.var.userId)).filter((habit) =>
-			isReadableBy(habit, version)
+		const habits = (await listHabits(c.var.db, c.var.userId)).filter(
+			(habit) => !hidden.has(habit.id) && isReadableBy(habit, version)
 		);
 		// Restrict completion facts to tasks this client's schedule version can see.
 		const once = new Set<string>();
@@ -330,7 +333,24 @@ export const habitRoutes = router()
 	})
 	.openapi(updateRoute, async (c) => {
 		const { habit_id } = c.req.valid("param");
+		const { histories, seq } = await goalAccess(
+			c.var.db,
+			c.var.userId,
+			habit_id
+		);
+		if (!readsGoals(c) && histories.has(habit_id))
+			return c.json(errorBody("not_found", "Habit not found"), 404);
 		const changes = c.req.valid("json");
+		if (changes.schedule || changes.schedule_edit) {
+			if (histories.has(habit_id))
+				return c.json(
+					errorBody(
+						"conflict",
+						"Schedule changes require a goal history review"
+					),
+					409
+				);
+		}
 		const { schedule } = changes;
 		const { now, today } =
 			schedule || changes.schedule_edit
@@ -343,6 +363,7 @@ export const habitRoutes = router()
 			changes,
 			now,
 			today,
+			seq,
 			(current) => {
 				if (!schedule || today === undefined) return null;
 				const earliest = earliestStartDate(schedule, today);
@@ -364,6 +385,8 @@ export const habitRoutes = router()
 	})
 	.openapi(exceptionRoute, async (c) => {
 		const { habit_id } = c.req.valid("param");
+		if ((await hiddenGoals(c, habit_id)).has(habit_id))
+			return c.json(errorBody("not_found", "Habit not found"), 404);
 		const change = c.req.valid("json");
 		const context = await userToday(c);
 		if (
@@ -395,6 +418,8 @@ export const habitRoutes = router()
 	})
 	.openapi(deleteRoute, async (c) => {
 		const { habit_id } = c.req.valid("param");
+		if ((await hiddenGoals(c, habit_id)).has(habit_id))
+			return c.json(errorBody("not_found", "Habit not found"), 404);
 		const result = await deleteHabit(
 			c.var.db,
 			c.var.userId,
@@ -407,6 +432,8 @@ export const habitRoutes = router()
 	})
 	.openapi(restoreRoute, async (c) => {
 		const { habit_id } = c.req.valid("param");
+		if ((await hiddenGoals(c, habit_id)).has(habit_id))
+			return c.json(errorBody("not_found", "Habit not found"), 404);
 		const habit = await restoreHabit(
 			c.var.db,
 			c.var.userId,

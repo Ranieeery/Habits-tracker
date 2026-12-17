@@ -13,6 +13,9 @@ import {
 	type DesktopOrganization,
 	type DesktopTaskMerge,
 	type Habit,
+	type GoalHistory,
+	type GoalSetMutation,
+	type GoalProgressMutation,
 	type HistoryArchive,
 	type RoutineLifecycle,
 	type StoredSchedule,
@@ -374,3 +377,49 @@ export const processedMutations = sqliteTable(
 );
 
 export type SyncStateRow = typeof syncState.$inferSelect;
+
+export const goalStates = sqliteTable(
+	"goal_states",
+	{
+		user_id: userId(),
+		habit_id: text()
+			.notNull()
+			.references(() => habits.id, { onDelete: "cascade" }),
+		history: text({ mode: "json" }).$type<GoalHistory>().notNull(),
+		revision: integer().notNull(),
+		server_seq: serverSeq(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.user_id, t.habit_id] }),
+		index("goal_states_user_seq_idx").on(t.user_id, t.server_seq),
+	]
+);
+
+/** One permanent receipt per accepted mutation. A null delta denotes goal.set. */
+export const goalEntries = sqliteTable(
+	"goal_entries",
+	{
+		user_id: userId(),
+		habit_id: text()
+			.notNull()
+			.references(() => habits.id, { onDelete: "cascade" }),
+		mutation_id: text().notNull(),
+		origin_date: text().notNull(),
+		mutation: text({ mode: "json" })
+			.$type<GoalProgressMutation | GoalSetMutation>()
+			.notNull(),
+		delta: integer(),
+		write_token: text().notNull(),
+		server_seq: serverSeq(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.user_id, t.mutation_id] }),
+		index("goal_entries_user_seq_idx").on(t.user_id, t.server_seq),
+		index("goal_entries_occurrence_idx").on(
+			t.user_id,
+			t.habit_id,
+			t.origin_date
+		),
+		check("goal_entries_date_check", isCalendarDate(t.origin_date)),
+	]
+);

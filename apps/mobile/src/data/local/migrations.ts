@@ -98,6 +98,31 @@ export const MIGRATIONS: readonly string[] = [
 	`ALTER TABLE habits ADD COLUMN schedule_history TEXT;`,
 	// 8: no exceptions until a client records one.
 	`ALTER TABLE habits ADD COLUMN exceptions TEXT;`,
+	// 9: independent incremental goal feed. No changes to the v8 mirror or queue.
+	`
+	CREATE TABLE goal_states (
+		user_id TEXT NOT NULL,
+		habit_id TEXT NOT NULL,
+		revision INTEGER NOT NULL,
+		history TEXT NOT NULL,
+		PRIMARY KEY (user_id, habit_id)
+	);
+	CREATE TABLE goal_entries (
+		seq INTEGER PRIMARY KEY,
+		user_id TEXT NOT NULL,
+		habit_id TEXT NOT NULL,
+		mutation_id TEXT NOT NULL,
+		payload TEXT NOT NULL,
+		UNIQUE (user_id, mutation_id)
+	);
+	CREATE INDEX goal_entries_habit_idx ON goal_entries (user_id, habit_id, seq);
+	CREATE TABLE goal_sync (
+		user_id TEXT PRIMARY KEY NOT NULL,
+		cursor TEXT NOT NULL,
+		facts_seq INTEGER NOT NULL,
+		has_more INTEGER NOT NULL
+	);
+	`,
 ];
 
 export async function migrate(db: SqlDatabase): Promise<number> {

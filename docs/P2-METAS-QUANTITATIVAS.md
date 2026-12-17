@@ -1,6 +1,6 @@
 # P2 · Metas quantitativas por ocorrência
 
-**Etapa 1 concluída.** Os contratos e as regras de domínio estão implementados. Persistência, sincronização e interfaces continuam planejadas no [roadmap](ROADMAP.md).
+**Etapas 1 e 2 concluídas.** A [persistência e a API](ARCHITECTURE.md#metas-quantitativas) estão implementadas. A integração da fila offline e as interfaces continuam no [roadmap](ROADMAP.md).
 
 ## Objetivo e limites
 
@@ -120,15 +120,15 @@ No Android, refletir o lançamento imediatamente no [espelho e na fila local](AR
 - Os contratos de [metas](../packages/contracts/src/goal.ts) e [lançamentos](../packages/contracts/src/goal-progress.ts) usam inteiros seguros até 9.007.199.254.740.991 em milésimos ou minutos. A unidade aceita de 1 a 40 caracteres após remover espaços externos. O campo de quantidade aceita vírgula decimal sem separador de milhar.
 - As [regras de vigência](../packages/core/src/goal.ts) consultam a data de origem mesmo após adiamento. Sem versão aplicável, o acompanhamento é binário. A edição confere a última versão conhecida e a data da prévia. O chamador deve informar todas as origens já movimentadas, inclusive as de saldo zerado.
 - As [regras de progresso](../packages/core/src/goal-progress.ts) recebem lançamentos já validados de uma única conta e ocorrência. A correção exige a revisão atual (número de lançamentos aceitos) e o saldo até a data corrigida. O ajuste fica registrado como diferença fixa. Estornar inverte essa diferença na mesma data. Saldos negativos ou acima do limite em qualquer dia impedem a operação.
-- A projeção agrega por data atribuída. Se o saldo cair abaixo da meta, a conclusão é removida até voltar a atingi-la. O resultado traz uma única data de conclusão, que a etapa 2 deverá persistir junto ao lançamento.
-- As operações `goal.set`, `progress.add`, `progress.correct` e `progress.reverse` permanecem fora da união ativa de mutações. A etapa 2 deve verificar a capacidade da API, isolar por conta e garantir a unicidade dos identificadores mesmo entre ocorrências.
+- A projeção agrega por data atribuída. Se o saldo cair abaixo da meta, a conclusão é removida até voltar a atingi-la. O resultado traz uma única data de conclusão, persistida junto ao lançamento.
+- As operações `goal.set`, `progress.add`, `progress.correct` e `progress.reverse` usam uma extensão separada da união de mutações do lote geral.
 
 ## Sequência de implementação
 
 | Etapa                             | Entrega                                                                              | Critério de saída                                                                                                            |
 | --------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | 1. Regras e contratos (concluída) | Escopo, limites numéricos, compatibilidade e regras de data no core e nos contratos. | Testes de precisão, vigência, conclusão, estorno e recuperação passam com exemplos comuns às plataformas.                    |
-| 2. Persistência e API             | Migrações aditivas D1 e SQLite, operações por conta, histórico e sincronização.      | Reenvios e concorrência produzem um único resultado dentro dos limites do D1. Dados antigos continuam legíveis.              |
+| 2. Persistência e API (concluída) | Migrações aditivas D1 e SQLite, operações por conta, histórico e sincronização.      | Reenvios e concorrência produzem um único resultado dentro dos limites do D1. Dados antigos continuam legíveis.              |
 | 3. Android offline                | Fila, espelho, indicadores de pendência e resolução de conflitos.                    | Reiniciar offline, reconectar e reconstruir o espelho preserva cada lançamento uma vez.                                      |
 | 4. Interfaces                     | Criação, edição, Hoje, Ativos e detalhe na web e no Android.                         | Fluxos completos com teclado e TalkBack, nos dois temas e com fonte ampliada.                                                |
 | 5. Integração e publicação        | Conferir indicadores, lembretes, versões mistas e restauração isolada.               | Validar em aparelho e testar reversão sem perda de lançamentos. Publicar API compatível antes dos clientes após autorização. |

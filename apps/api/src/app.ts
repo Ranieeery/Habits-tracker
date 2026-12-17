@@ -1,4 +1,7 @@
-import { SCHEDULE_VERSION_HEADER } from "@habits/contracts";
+import {
+	GOAL_VERSION_HEADER,
+	SCHEDULE_VERSION_HEADER,
+} from "@habits/contracts";
 import { swaggerUI } from "@hono/swagger-ui";
 import { HTTPException } from "hono/http-exception";
 import { cors } from "hono/cors";
@@ -15,6 +18,7 @@ import { errorName, log } from "./lib/log.ts";
 import { completionRoutes } from "./routes/completions.ts";
 import { historyArchiveRoutes } from "./routes/history-archive.ts";
 import { desktopOrganizationRoutes } from "./routes/desktop-organization.ts";
+import { goalRoutes } from "./routes/goals.ts";
 import { habitRoutes } from "./routes/habits.ts";
 import { pushRoutes } from "./routes/push.ts";
 import { rescheduleRoutes } from "./routes/reschedules.ts";
@@ -58,7 +62,12 @@ export function createApp({
 		return cors({
 			origin: (origin) => (trustedOrigins.includes(origin) ? origin : null),
 			credentials: true,
-			allowHeaders: ["Content-Type", "Authorization", SCHEDULE_VERSION_HEADER],
+			allowHeaders: [
+				"Content-Type",
+				"Authorization",
+				SCHEDULE_VERSION_HEADER,
+				GOAL_VERSION_HEADER,
+			],
 			allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 			exposeHeaders: ["set-auth-token"],
 			maxAge: 600,
@@ -114,6 +123,7 @@ export function createApp({
 	app.use("*", requireUser);
 
 	return app
+		.route("/", goalRoutes)
 		.route("/", habitRoutes)
 		.route("/", desktopOrganizationRoutes)
 		.route("/", historyArchiveRoutes)

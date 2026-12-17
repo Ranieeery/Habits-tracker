@@ -9,6 +9,8 @@ import {
 	isWithinWriteWindow,
 	writeWindow,
 } from "@habits/core";
+import { blocksBinaryWrite } from "../http/goal-access.ts";
+import { goalAccess } from "../repos/goal-access.ts";
 import { createRoute } from "@hono/zod-openapi";
 import { router } from "../http/context.ts";
 import {
@@ -50,13 +52,19 @@ export const completionRoutes = router().openapi(setRoute, async (c) => {
 	const { completed, id } = c.req.valid("json");
 	const { db, userId } = c.var;
 
-	const [habit, org] = await Promise.all([
+	const [goals, habit, org] = await Promise.all([
+		goalAccess(db, userId, habit_id),
 		getHabit(db, userId, habit_id),
 		readDesktopOrganization(db, userId),
 	]);
 	if (!habit) {
 		return c.json(errorBody("not_found", "Habit not found"), 404);
 	}
+	if (blocksBinaryWrite(goals.histories.get(habit_id), date))
+		return c.json(
+			errorBody("conflict", "This occurrence requires quantitative tracking"),
+			409
+		);
 	if (completed && exceptionAt(habit, date))
 		return c.json(
 			errorBody(
@@ -89,7 +97,13 @@ export const completionRoutes = router().openapi(setRoute, async (c) => {
 	const completion = await setCompletion(
 		db,
 		userId,
-		{ habitId: habit_id, date, completed, id: id ?? uuidV7(now) },
+		{
+			habitId: habit_id,
+			date,
+			completed,
+			goalSeq: goals.seq,
+			id: id ?? uuidV7(now),
+		},
 		now
 	);
 	if (!completion) {

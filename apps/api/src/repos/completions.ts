@@ -1,6 +1,7 @@
 import type { CalendarDate, Completion, Habit } from "@habits/contracts";
 import { addDays, applyCompletionSet, deadlinePeriodKey } from "@habits/core";
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { goalSnapshotMatches } from "./goal-access.ts";
 import type { Db } from "../db/client.ts";
 import { fromCompletionRow, toCompletionRow } from "../db/records.ts";
 import { completions, habitReschedules, habits } from "../db/schema.ts";
@@ -23,6 +24,7 @@ async function findCompletion(
 
 export interface SetCompletionInput {
 	habitId: string;
+	goalSeq: number;
 	date: CalendarDate;
 	completed: boolean;
 	/** Id for a new row; an existing `(habit_id, date)` row keeps its own. */
@@ -40,18 +42,21 @@ export interface SetCompletionInput {
 export async function setCompletion(
 	db: Db,
 	userId: string,
-	{ habitId, date, completed, id }: SetCompletionInput,
+	{ habitId, date, completed, id, goalSeq }: SetCompletionInput,
 	now: number
 ): Promise<Completion | null> {
+	const matches = goalSnapshotMatches(userId, goalSeq, habitId);
 	const input = { id, habit_id: habitId, date, completed };
 	let current = await findCompletion(db, userId, habitId, date);
 	if (!current) {
 		const { completion } = applyCompletionSet(null, input, now);
-		const [inserted] = await db
-			.insert(completions)
-			.values(toCompletionRow(userId, completion))
-			.onConflictDoNothing()
-			.returning();
+		// Keep the goal guard and insert in one SQL statement, even when a
+		// concurrent goal.set converts a previously binary occurrence.
+		const row = toCompletionRow(userId, completion);
+		const inserted = await db.get<typeof completions.$inferSelect>(sql`
+ INSERT INTO completions (id,user_id,habit_id,date,completed_at,created_at,updated_at,deleted_at)
+ SELECT ${row.id},${row.user_id},${row.habit_id},${row.date},${row.completed_at},${row.created_at},${row.updated_at},${row.deleted_at}
+ WHERE ${matches} ON CONFLICT DO NOTHING RETURNING *`);
 		if (inserted) return fromCompletionRow(inserted);
 		// Either a concurrent request created the row, or `id` is taken.
 		current = await findCompletion(db, userId, habitId, date);
@@ -63,9 +68,15 @@ export async function setCompletion(
 	const [row] = await db
 		.update(completions)
 		.set(toCompletionRow(userId, result.completion))
-		.where(and(eq(completions.user_id, userId), eq(completions.id, current.id)))
+		.where(
+			and(
+				eq(completions.user_id, userId),
+				eq(completions.id, current.id),
+				matches
+			)
+		)
 		.returning();
-	return fromCompletionRow(row!);
+	return row ? fromCompletionRow(row) : null;
 }
 
 /** First day of the current run of deadline schedules, including due-date edits.

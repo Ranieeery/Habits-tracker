@@ -10,6 +10,10 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ### Added
 
+- Version 2.30.0 adds storage and API support for quantitative goals. The Android database upgrade preserves existing habits and pending changes. Goal entry screens are still planned.
+
+### Added
+
 - Version 2.29.0 adds numbered and nested lists, headings, quotes, inline and fenced code, and underscore italics to habit descriptions on web and Android.
 
 ### Changed

@@ -12,6 +12,8 @@ SELECT 'habits' AS tbl, count(*) AS n FROM `habits`;
 SELECT 'habit_reschedules' AS tbl, count(*) AS n FROM habit_reschedules;
 SELECT 'archived_task_reuses' AS tbl, count(*) AS n FROM archived_task_reuses;
 SELECT 'desktop_organization' AS tbl, count(*) AS n FROM desktop_organization;
+SELECT 'goal_states' AS tbl, count(*) AS n FROM goal_states;
+SELECT 'goal_entries' AS tbl, count(*) AS n FROM goal_entries;
 SELECT 'completions' AS tbl, count(*) AS n FROM `completions`;
 SELECT 'user_settings' AS tbl, count(*) AS n FROM `user_settings`;
 SELECT 'push_subscriptions' AS tbl, count(*) AS n FROM `push_subscriptions`;

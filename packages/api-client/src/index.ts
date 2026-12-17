@@ -7,6 +7,8 @@
 
 import {
 	ApiError,
+	GOAL_VERSION,
+	GOAL_VERSION_HEADER,
 	SCHEDULE_VERSION,
 	SCHEDULE_VERSION_HEADER,
 } from "@habits/contracts";
@@ -20,6 +22,8 @@ export type { AppType };
 export interface ApiClientOptions {
 	/** Where the API is served, without `/v1` (e.g. `http://localhost:8787`). */
 	baseUrl: string;
+	/** Opt in only when the client understands goal history and progress. */
+	quantitativeGoals?: boolean;
 	/**
 	 * Session token for `Authorization: Bearer` (mobile). Read on every
 	 * request, so a refreshed token is picked up.
@@ -35,6 +39,7 @@ export interface ApiClientOptions {
 export function createApiClient({
 	baseUrl,
 	getToken,
+	quantitativeGoals = false,
 	credentials,
 	fetch: customFetch,
 }: ApiClientOptions) {
@@ -45,7 +50,11 @@ export function createApiClient({
 			const token = await getToken?.();
 			// Lets the API send schedule types this build understands (older
 			// builds without the header only get weekday habits).
-			const version = { [SCHEDULE_VERSION_HEADER]: String(SCHEDULE_VERSION) };
+			const version: Record<string, string> = {
+				[SCHEDULE_VERSION_HEADER]: String(SCHEDULE_VERSION),
+			};
+			if (quantitativeGoals)
+				version[GOAL_VERSION_HEADER] = String(GOAL_VERSION);
 			return token ? { ...version, Authorization: `Bearer ${token}` } : version;
 		},
 	});

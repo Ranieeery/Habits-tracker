@@ -4,6 +4,11 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.30.0 Persistência de metas
+
+- [ ] Em aparelho de teste, atualizar uma instalação 2.29.0 com dados locais e uma marcação binária na fila. Abrir sem rede, conferir o histórico e reiniciar. Reconectar e confirmar que a marcação sincroniza uma única vez.
+- [ ] Conferir a troca de conta e a reconstrução do espelho após a migração SQLite v9. As telas de metas seguem previstas para a etapa 4.
+
 ## 2.29.0 Hábitos, Histórico, Insights e Ajustes
 
 - [ ] Nos dois temas, usar fonte ampliada e movimento reduzido. Em Hábitos, conferir “Novo hábito”, abrir as ações coletivas e reordenar com teclado ou TalkBack. Validar “Todos os dias” e uma rotina de dias alternados.
