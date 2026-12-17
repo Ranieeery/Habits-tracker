@@ -8,6 +8,8 @@ export * from "./completion.ts";
 export * from "./day.ts";
 export * from "./desktop-organization.ts";
 export * from "./errors.ts";
+export * from "./goal.ts";
+export * from "./goal-progress.ts";
 export * from "./habit.ts";
 export * from "./history-archive.ts";
 export * from "./primitives.ts";

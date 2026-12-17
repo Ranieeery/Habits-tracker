@@ -15,9 +15,10 @@ As seis etapas foram implementadas e publicadas até a 2.29.0. Ver [changelog](.
 
 ## P2 · Metas quantitativas
 
-**Próxima prioridade.** O [plano funcional](P2-METAS-QUANTITATIVAS.md) está em revisão. A implementação ainda não começou. Primeiro vamos definir o progresso de uma ocorrência. Depois poderemos reunir registros em semanas flexíveis e construir os novos Insights sobre essas regras.
+**Em andamento.** A etapa 1 do [plano funcional](P2-METAS-QUANTITATIVAS.md) definiu as regras por ocorrência e os contratos. A próxima etapa é a persistência e a integração com a API. A funcionalidade ainda não está disponível nos aplicativos.
 
-- [ ] Revisar as decisões propostas e os critérios de aceite antes de alterar contratos.
+- [x] Definir e testar contratos e regras de precisão, vigência, conclusão, correção, estorno e recuperação.
+- [ ] Persistir versões e lançamentos no D1 e SQLite e integrar a API com compatibilidade entre versões.
 - [ ] Oferecer acompanhamento binário, por quantidade ou por duração, com unidade, meta, incremento rápido e registro manual.
 - [ ] Exibir progresso parcial e histórico de valores, com correção e Desfazer.
 - [ ] Preservar metas anteriores, conclusões e incrementos concorrentes, inclusive no Android offline.

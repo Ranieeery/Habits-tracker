@@ -1,6 +1,6 @@
 # P2 · Metas quantitativas por ocorrência
 
-**Planejamento funcional para revisão.** A prioridade foi definida no [roadmap](ROADMAP.md). Os comportamentos abaixo são propostas para web e Android. A implementação ainda não começou.
+**Etapa 1 concluída.** Os contratos e as regras de domínio estão implementados. Persistência, sincronização e interfaces continuam planejadas no [roadmap](ROADMAP.md).
 
 ## Objetivo e limites
 
@@ -17,9 +17,9 @@ Cada ocorrência começa em zero e mantém seu próprio histórico. O excedente 
 
 O P2 mantém os Insights atuais. Gráficos de valores e médias ficam no P4. Cronômetro, sensores, conversões automáticas de unidades, widgets e registro pela notificação ficam fora desta entrega.
 
-## Decisões para revisar antes de implementar
+## Decisões funcionais
 
-| Questão                 | Proposta inicial                                                                                                                 | Consequência                                                                                   |
+| Questão                 | Regra                                                                                                                            | Consequência                                                                                   |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Quais itens entram?     | Rotinas recorrentes de todas as frequências atuais. A agenda real define a elegibilidade, independentemente da categoria visual. | Tarefas de data única, com prazo e reaproveitadas continuam binárias.                          |
 | Como contar o parcial?  | Só concluir ao atingir a meta.                                                                                                   | 19 de 20 páginas avançam a barra da linha e valem zero conclusões no mapa.                     |
@@ -34,7 +34,7 @@ O P2 mantém os Insights atuais. Gráficos de valores e médias ficam no P4. Cro
 2. Em **Quantidade**, pedir meta e unidade. Sugerir páginas, ml, km e repetições e oferecer unidade personalizada. Remover espaços externos e rejeitar unidade vazia. A unidade é um rótulo estável. Não converter ml em litros automaticamente.
 3. Em **Duração**, aceitar horas e minutos e mostrar a equivalência no resumo. Uma hora e meia equivale a 90 minutos. Quando combinado com horas, o campo de minutos aceita de 0 a 59.
 4. Sugerir um incremento editável de 1 unidade ou 15 minutos, limitado à meta. Aceitar passo menor ou igual à meta mesmo sem divisão exata. Mostrar na prévia, por exemplo, **20 páginas por ocorrência · +5 por toque**.
-5. Validar no formulário e no servidor. Meta, incremento e acréscimo manual precisam ser positivos e finitos. Aceitar vírgula decimal em pt-BR. Rejeitar entradas ambíguas e precisão excedente sem arredondamento silencioso. Usar representação exata para somar e comparar. Definir no contrato o limite numérico seguro comum aos clientes e ao banco.
+5. Validar no formulário e no servidor. Meta, incremento e acréscimo manual precisam ser positivos e finitos. Aceitar vírgula decimal em pt-BR. Rejeitar entradas ambíguas e precisão excedente sem arredondamento silencioso. Usar representação exata para somar e comparar. Respeitar os limites descritos na etapa 1.
 6. Preservar os campos ao trocar de modo no rascunho. Salvar somente o modo escolhido. Abrir a seção do primeiro erro e focar o campo. Incluir os novos campos na confirmação de descarte.
 
 ### Preservação histórica
@@ -115,15 +115,23 @@ No Android, refletir o lançamento imediatamente no [espelho e na fila local](AR
 - **Mudança de contexto.** Se uma alteração de unidade, agenda, exceção ou exclusão tornar o registro inválido, preservar a intenção para revisão ou descarte. Nunca redirecionar o valor para outra data ou unidade automaticamente.
 - **Versões mistas.** Manter o protocolo 1 com extensões aditivas, capacidade explícita da API e novos tipos de mutação. API antiga deve bloquear a funcionalidade sem confirmar gravação. Impedir que uma marcação binária antiga altere uma ocorrência quantitativa. Continuar processando operações binárias válidas. Antes de habilitar o recurso, garantir que clientes antigos não exibam uma ação enganosa nem apaguem valores ao editar.
 
-## Sequência de implementação proposta
+## Etapa 1 implementada
 
-| Etapa                      | Entrega                                                                                               | Critério de saída                                                                                                            |
-| -------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| 1. Regras e contratos      | Aprovar escopo, limites numéricos, compatibilidade e regras de data. Modelar no core e nos contratos. | Testes de precisão, vigência, conclusão, estorno e recuperação passam com exemplos comuns às plataformas.                    |
-| 2. Persistência e API      | Migrações aditivas D1 e SQLite, operações por conta, histórico e sincronização.                       | Reenvios e concorrência produzem um único resultado dentro dos limites do D1. Dados antigos continuam legíveis.              |
-| 3. Android offline         | Fila, espelho, indicadores de pendência e resolução de conflitos.                                     | Reiniciar offline, reconectar e reconstruir o espelho preserva cada lançamento uma vez.                                      |
-| 4. Interfaces              | Criação, edição, Hoje, Ativos e detalhe na web e no Android.                                          | Fluxos completos com teclado e TalkBack, nos dois temas e com fonte ampliada.                                                |
-| 5. Integração e publicação | Conferir indicadores, lembretes, versões mistas e restauração isolada.                                | Validar em aparelho e testar reversão sem perda de lançamentos. Publicar API compatível antes dos clientes após autorização. |
+- Os contratos de [metas](../packages/contracts/src/goal.ts) e [lançamentos](../packages/contracts/src/goal-progress.ts) usam inteiros seguros até 9.007.199.254.740.991 em milésimos ou minutos. A unidade aceita de 1 a 40 caracteres após remover espaços externos. O campo de quantidade aceita vírgula decimal sem separador de milhar.
+- As [regras de vigência](../packages/core/src/goal.ts) consultam a data de origem mesmo após adiamento. Sem versão aplicável, o acompanhamento é binário. A edição confere a última versão conhecida e a data da prévia. O chamador deve informar todas as origens já movimentadas, inclusive as de saldo zerado.
+- As [regras de progresso](../packages/core/src/goal-progress.ts) recebem lançamentos já validados de uma única conta e ocorrência. A correção exige a revisão atual (número de lançamentos aceitos) e o saldo até a data corrigida. O ajuste fica registrado como diferença fixa. Estornar inverte essa diferença na mesma data. Saldos negativos ou acima do limite em qualquer dia impedem a operação.
+- A projeção agrega por data atribuída. Se o saldo cair abaixo da meta, a conclusão é removida até voltar a atingi-la. O resultado traz uma única data de conclusão, que a etapa 2 deverá persistir junto ao lançamento.
+- As operações `goal.set`, `progress.add`, `progress.correct` e `progress.reverse` permanecem fora da união ativa de mutações. A etapa 2 deve verificar a capacidade da API, isolar por conta e garantir a unicidade dos identificadores mesmo entre ocorrências.
+
+## Sequência de implementação
+
+| Etapa                             | Entrega                                                                              | Critério de saída                                                                                                            |
+| --------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| 1. Regras e contratos (concluída) | Escopo, limites numéricos, compatibilidade e regras de data no core e nos contratos. | Testes de precisão, vigência, conclusão, estorno e recuperação passam com exemplos comuns às plataformas.                    |
+| 2. Persistência e API             | Migrações aditivas D1 e SQLite, operações por conta, histórico e sincronização.      | Reenvios e concorrência produzem um único resultado dentro dos limites do D1. Dados antigos continuam legíveis.              |
+| 3. Android offline                | Fila, espelho, indicadores de pendência e resolução de conflitos.                    | Reiniciar offline, reconectar e reconstruir o espelho preserva cada lançamento uma vez.                                      |
+| 4. Interfaces                     | Criação, edição, Hoje, Ativos e detalhe na web e no Android.                         | Fluxos completos com teclado e TalkBack, nos dois temas e com fonte ampliada.                                                |
+| 5. Integração e publicação        | Conferir indicadores, lembretes, versões mistas e restauração isolada.               | Validar em aparelho e testar reversão sem perda de lançamentos. Publicar API compatível antes dos clientes após autorização. |
 
 ## Matriz mínima de aceite
 
