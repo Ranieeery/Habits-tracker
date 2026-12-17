@@ -1,3 +1,4 @@
+import { finishHabitSave } from "@habits/core";
 import { useRouteContext } from "@tanstack/react-router";
 import { useManagementView } from "./use-management-view.ts";
 import { type ArchivedTask, type Habit } from "@habits/contracts";
@@ -183,12 +184,15 @@ function ManagementPage({ owner }: { owner: string }) {
 				...(lifecycle && { lifecycle }),
 			});
 		},
-		onSuccess: () => {
-			toast.success(
-				editing?.mode === "edit" ? "Hábito atualizado" : "Hábito criado"
-			);
-			if (editing?.mode === "create") management.update({ historyOpen: false });
-			setEditing(null);
+		onSuccess: (habit, values) => {
+			finishHabitSave(values.saveGoal, habit?.id ?? "", () => {
+				toast.success(
+					editing?.mode === "edit" ? "Hábito atualizado" : "Hábito criado"
+				);
+				if (editing?.mode === "create")
+					management.update({ historyOpen: false });
+				setEditing(null);
+			});
 		},
 		onSettled: () => {
 			saving.current = false;

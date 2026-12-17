@@ -1,5 +1,6 @@
 // Test doubles for the app's services and helpers to render the real app or
 // a single component inside a router.
+import { goalRoutes } from "./goals.ts";
 import { createApiClient } from "@habits/api-client";
 import type {
 	DayResponse,
@@ -92,6 +93,13 @@ export function defaultRoutes(
 	overrides: Record<string, Handler> = {}
 ): Record<string, Handler> {
 	return {
+		...goalRoutes(),
+		"GET /v1/sync/pull": () =>
+			json({
+				cursor: "s1",
+				has_more: false,
+				changes: { habits: [], completions: [], reschedules: [] },
+			}),
 		"GET /v1/settings": () => json({ settings: SETTINGS }),
 		"GET /v1/habits": () => json({ habits: [] }),
 		"GET /v1/history-archive": () => json({ version: 0, placements: {} }),
@@ -160,7 +168,11 @@ export function fakeServices({
 	const pendingIds = [...ids];
 	let counter = 0;
 	const services: Services = {
-		api: createApiClient({ baseUrl: "http://app.test/api", fetch: api.fetch }),
+		api: createApiClient({
+			baseUrl: "http://app.test/api",
+			fetch: api.fetch,
+			quantitativeGoals: true,
+		}),
 		auth,
 		push,
 		now: () => now,

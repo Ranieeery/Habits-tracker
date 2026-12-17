@@ -1,3 +1,4 @@
+import { GoalControls } from "../habits/goal-controls.tsx";
 import {
 	type CalendarDate,
 	type DesktopHabitClassification,
@@ -187,6 +188,9 @@ export function HabitCard({
 			<div className="ml-auto flex max-w-full flex-wrap items-center justify-end">
 				{actions}
 			</div>
+			{!overdueActions && supported && (
+				<GoalControls habit={habit} today={today} />
+			)}
 			{overdueActions}
 			{management && management.occurrences.length > 0 && (
 				<details className="w-full min-w-0 border-t border-night-border">

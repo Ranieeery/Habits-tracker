@@ -7,6 +7,7 @@ import {
 	applyGoalEdit,
 	applyGoalProgress,
 	goalProgress,
+	goalTouchedOrigins,
 	goalVersionAt,
 	completionKey,
 	materialize,
@@ -207,9 +208,10 @@ export async function localGoals(
 		id,
 		candidate
 	);
-	if (!result || (await store.getMeta("user_id")) !== user)
+	const supported = !!(await store.getGoalCursor(user));
+	if ((!result && id) || (await store.getMeta("user_id")) !== user)
 		throw new DataError("invalid", "Conta indisponível.");
-	if (candidate) {
+	if (candidate && result) {
 		// Keep the unit for review even if another device replaces this version.
 		const goal =
 			candidate.type === "goal.set"
@@ -222,5 +224,22 @@ export async function localGoals(
 			state.habits.get(id)?.name
 		);
 	}
-	return { ...result, user };
+	const touchedOrigins = [
+		...new Set([
+			...goalTouchedOrigins(
+				state.habits.get(id),
+				state.completions.values(),
+				state.reschedules.values()
+			),
+			...(result?.entries.map((e) => e.mutation.origin_date) ?? []),
+		]),
+	];
+	return {
+		touchedOrigins,
+		history: result?.history ?? [],
+		entries: result?.entries ?? [],
+		user,
+		supported,
+		pending: queue.filter((row) => row.mutation.habit_id === id),
+	};
 }

@@ -87,3 +87,7 @@ Use the shared grid, interval and summary helpers in core. Keep the [heatmap leg
 ## Habits and History
 
 Keep history filters and scroll state scoped to the signed-in account. Use sessionStorage in this tab and clear it on sign-out. Never put searches in route parameters. Render descriptions using the shared [parser](../../docs/ARCHITECTURE.md#formatação-das-descrições) and DescriptionText.
+
+## Quantitative routines
+
+Use `useHabitGoals` and `useWriteGoal` from `lib/goals.ts`. Resolve the version by original occurrence, including postponed and recovered items. Request preview facts only when editing. Keep the same mutation ID on retry and never substitute a binary write for unavailable progress. See [goal synchronization](../../docs/ARCHITECTURE.md#metas-quantitativas).

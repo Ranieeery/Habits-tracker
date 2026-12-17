@@ -1,3 +1,6 @@
+import { GoalControls } from "../habits/goal-controls.tsx";
+import { useHabitGoals } from "@/lib/goals.ts";
+import { goalAt } from "@habits/core";
 import { useScheduleOptions } from "@/lib/use-schedule-options.ts";
 import type { CalendarDate } from "@habits/contracts";
 import {
@@ -89,6 +92,15 @@ export function DayHabitItem({
 			: null;
 	const { options } = useScheduleOptions();
 	const effective = item.overdueSince ?? date;
+	const goals = useHabitGoals(habit.id);
+	const quantitative =
+		goalAt(
+			goals.history,
+			item.rescheduledFrom ??
+				options.reschedules.byHabit.get(habit.id)?.byEffective.get(effective)
+					?.original ??
+				effective
+		).type !== "binary";
 	const count = item.overdueSince
 		? (options.reschedules.byHabit.get(habit.id)?.byEffective.get(effective)
 				?.count ?? 0)
@@ -143,135 +155,160 @@ export function DayHabitItem({
 				highlighted && "bg-night-accent/15"
 			)}
 		>
-			<label
-				htmlFor={id}
-				className={cn(
-					"flex min-h-touch min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1.5 motion-safe:transition-colors motion-safe:duration-150",
-					editable
-						? "cursor-pointer hover:bg-night-surface-raised"
-						: "cursor-default"
-				)}
-			>
-				<Checkbox
-					completion
-					ref={box}
-					id={id}
-					// Explicit: a hidden text inside the label would be read with a
-					// space before the comma ("Nome , atrasado…").
-					// The description line is not part of the name: it describes it.
-					aria-label={[
-						habit.name,
-						overdue?.spoken,
-						due?.spoken,
-						moved?.spoken,
-						doneOn?.spoken,
-						archived && "arquivado",
-					]
-						.filter(Boolean)
-						.join(", ")}
-					aria-describedby={
-						[
-							firstLine && lineId,
-							(pending || failure) && statusId,
-							firstHabit && !completed && firstHintId,
+			{(goals.isPending || goals.isError) &&
+			!goals.history.length &&
+			habit.schedule.type !== "once" &&
+			habit.schedule.type !== "deadline" ? (
+				<span role="status" className="min-w-0 flex-1 text-sm text-night-muted">
+					{habit.name +
+						" · " +
+						(goals.isError
+							? "Não foi possível carregar a meta."
+							: "Carregando meta…")}
+				</span>
+			) : quantitative ? (
+				<GoalControls
+					habit={habit}
+					today={today}
+					date={date}
+					origin={item.rescheduledFrom ?? effective}
+					firstHabit={firstHabit}
+					description={firstLine}
+					day
+					editable={editable && !archived}
+					badge={overdue?.text ?? moved?.text}
+				/>
+			) : (
+				<label
+					htmlFor={id}
+					className={cn(
+						"flex min-h-touch min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1.5 motion-safe:transition-colors motion-safe:duration-150",
+						editable
+							? "cursor-pointer hover:bg-night-surface-raised"
+							: "cursor-default"
+					)}
+				>
+					<Checkbox
+						completion
+						ref={box}
+						id={id}
+						// Explicit: a hidden text inside the label would be read with a
+						// space before the comma ("Nome , atrasado…").
+						// The description line is not part of the name: it describes it.
+						aria-label={[
+							habit.name,
+							overdue?.spoken,
+							due?.spoken,
+							moved?.spoken,
+							doneOn?.spoken,
+							archived && "arquivado",
 						]
 							.filter(Boolean)
-							.join(" ") || undefined
-					}
-					aria-disabled={pending || undefined}
-					checked={completed || doneOn !== null}
-					disabled={!editable || doneOn !== null}
-					onCheckedChange={(checked) => {
-						if (pending) return;
-						const value = checked === true;
-						if (!reducedMotion) (value ? pulse : release)(box.current);
-						onToggle({
-							habitId: habit.id,
-							habitName: habit.name,
-							completed: value,
-						});
-					}}
-				/>
-				<span className="flex min-w-0 flex-1 flex-col gap-0.5">
-					<span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-						<span
-							className={cn(
-								"min-w-0 font-medium break-words motion-safe:transition-colors motion-safe:duration-150",
-								completed && "text-night-muted line-through"
-							)}
-						>
-							{habit.name}
-						</span>
-						{overdue && (
+							.join(", ")}
+						aria-describedby={
+							[
+								firstLine && lineId,
+								(pending || failure) && statusId,
+								firstHabit && !completed && firstHintId,
+							]
+								.filter(Boolean)
+								.join(" ") || undefined
+						}
+						aria-disabled={pending || undefined}
+						checked={completed || doneOn !== null}
+						disabled={!editable || doneOn !== null}
+						onCheckedChange={(checked) => {
+							if (pending) return;
+							const value = checked === true;
+							if (!reducedMotion) (value ? pulse : release)(box.current);
+							onToggle({
+								habitId: habit.id,
+								habitName: habit.name,
+								completed: value,
+							});
+						}}
+					/>
+					<span className="flex min-w-0 flex-1 flex-col gap-0.5">
+						<span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
 							<span
-								aria-hidden="true"
-								className="inline-flex items-center gap-1 rounded-md border border-night-warning/60 bg-night-warning-surface px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-night-warning"
-							>
-								<CalendarClock className="size-3.5 shrink-0" />
-								{overdue.text}
-							</span>
-						)}
-						{due && (
-							<span
-								aria-hidden="true"
 								className={cn(
-									"inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium whitespace-nowrap",
-									due.dueToday
-										? "border-night-warning/60 bg-night-warning-surface text-night-warning"
-										: "border-night-accent/40 bg-night-accent/15 text-night-accent-text"
+									"min-w-0 font-medium break-words motion-safe:transition-colors motion-safe:duration-150",
+									completed && "text-night-muted line-through"
 								)}
 							>
-								<CalendarRange className="size-3.5 shrink-0" />
-								{due.text}
+								{habit.name}
 							</span>
-						)}
-						{moved && (
+							{overdue && (
+								<span
+									aria-hidden="true"
+									className="inline-flex items-center gap-1 rounded-md border border-night-warning/60 bg-night-warning-surface px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-night-warning"
+								>
+									<CalendarClock className="size-3.5 shrink-0" />
+									{overdue.text}
+								</span>
+							)}
+							{due && (
+								<span
+									aria-hidden="true"
+									className={cn(
+										"inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium whitespace-nowrap",
+										due.dueToday
+											? "border-night-warning/60 bg-night-warning-surface text-night-warning"
+											: "border-night-accent/40 bg-night-accent/15 text-night-accent-text"
+									)}
+								>
+									<CalendarRange className="size-3.5 shrink-0" />
+									{due.text}
+								</span>
+							)}
+							{moved && (
+								<span
+									aria-hidden="true"
+									className="inline-flex items-center gap-1 rounded-md border border-night-border-strong px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-night-muted"
+								>
+									<CalendarArrowUpIcon className="size-3.5 shrink-0" />
+									{moved.text}
+								</span>
+							)}
+							{item.mergedHistory && (
+								<span className="text-xs text-night-muted">
+									Histórico unificado · desfaça a união para editar
+								</span>
+							)}
+							{archived && (
+								<span
+									aria-hidden="true"
+									className="inline-flex items-center gap-1 rounded-md border border-night-border-strong px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-night-muted"
+								>
+									<ArchiveIcon className="size-3.5 shrink-0" />
+									{ARCHIVED_BADGE}
+								</span>
+							)}
+							{doneOn && (
+								<span aria-hidden="true" className="text-xs text-night-muted">
+									{doneOn.text}
+								</span>
+							)}
+						</span>
+						{firstLine && (
 							<span
-								aria-hidden="true"
-								className="inline-flex items-center gap-1 rounded-md border border-night-border-strong px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-night-muted"
+								id={lineId}
+								className={cn(
+									"truncate text-sm text-night-muted motion-safe:transition-opacity motion-safe:duration-150",
+									completed && "opacity-70"
+								)}
 							>
-								<CalendarArrowUpIcon className="size-3.5 shrink-0" />
-								{moved.text}
+								{firstLine}
 							</span>
 						)}
-						{item.mergedHistory && (
-							<span className="text-xs text-night-muted">
-								Histórico unificado · desfaça a união para editar
-							</span>
-						)}
-						{archived && (
-							<span
-								aria-hidden="true"
-								className="inline-flex items-center gap-1 rounded-md border border-night-border-strong px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-night-muted"
-							>
-								<ArchiveIcon className="size-3.5 shrink-0" />
-								{ARCHIVED_BADGE}
-							</span>
-						)}
-						{doneOn && (
-							<span aria-hidden="true" className="text-xs text-night-muted">
-								{doneOn.text}
+						{firstHabit && !completed && (
+							<span id={firstHintId} className="text-sm text-night-muted">
+								Marque para registrar o primeiro dia.
 							</span>
 						)}
 					</span>
-					{firstLine && (
-						<span
-							id={lineId}
-							className={cn(
-								"truncate text-sm text-night-muted motion-safe:transition-opacity motion-safe:duration-150",
-								completed && "opacity-70"
-							)}
-						>
-							{firstLine}
-						</span>
-					)}
-					{firstHabit && !completed && (
-						<span id={firstHintId} className="text-sm text-night-muted">
-							Marque para registrar o primeiro dia.
-						</span>
-					)}
-				</span>
-			</label>
+				</label>
+			)}
 			{/* Its own target, outside the label: marking stays a click on the row. */}
 			{hasDescription(habit) && <DescriptionPopover habit={habit} />}
 			{onAction && (

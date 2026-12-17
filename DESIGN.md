@@ -255,3 +255,7 @@ Ao mudar a repetição de um hábito iniciado antes de hoje, deixar **A partir d
 | Um brilho fixo e sutil no fundo                             | Imagens pesadas, fontes de CDN, novas dependências de animação          |
 | Estados vazios que convidam a agir                          | Rótulos em caixa alta, "→" em botões, meta-texto com "·"                |
 | Frases em sentence case, pt-BR                              | Cores soltas (hex, `violet-500`) no código de app                       |
+
+## Metas por ocorrência
+
+Em Hoje e Ativos, manter a posição da rotina. Mostrar valor, meta e unidade junto da barra de progresso. A barra para em 100% e o texto conserva o excedente. Indicar quanto falta ou que a meta foi atingida. O incremento rápido tem alvo próprio de pelo menos 44 px e nome acessível com valor, unidade e rotina. Ao atingir a meta, retirar o atalho e manter o registro manual acessível. Distinguir a data da ocorrência e o horário de registro no histórico.

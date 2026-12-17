@@ -24,7 +24,7 @@ const apiBaseUrl = new URL(
 ).href.replace(/\/$/, "");
 
 const router = createAppRouter({
-	api: createApiClient({ baseUrl: apiBaseUrl }),
+	api: createApiClient({ baseUrl: apiBaseUrl, quantitativeGoals: true }),
 	auth: createAuthService(apiBaseUrl),
 	push: createBrowserPushService(import.meta.env.VITE_VAPID_PUBLIC_KEY),
 	now: systemClock,

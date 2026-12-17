@@ -2,13 +2,17 @@ import {
 	GOAL_QUANTITY_SCALE,
 	isSupportedSchedule,
 	type CalendarDate,
+	type Habit,
+	type Completion,
+	type HabitReschedule,
 	type Goal,
+	type QuantitativeGoal,
 	type GoalVersion,
 	type GoalSetMutation,
 	type StoredSchedule,
 } from "@habits/contracts";
 import { addDays } from "./dates.ts";
-import { moveTo } from "./reschedule-index.ts";
+import { moveTo, rescheduleIndex } from "./reschedule-index.ts";
 import {
 	nextOccurrence,
 	type SchedulableHabit,
@@ -135,4 +139,34 @@ export function applyGoalEdit(
 			? history.slice(0, -1)
 			: history;
 	return [...prior, version];
+}
+
+export function goalValue(total: number, goal: QuantitativeGoal | null) {
+	if (!goal) return "valor indisponível";
+	if (goal.type === "duration") return total + " min";
+	const fraction = String(total % GOAL_QUANTITY_SCALE)
+		.padStart(3, "0")
+		.replace(/0+$/, "");
+	return (
+		Math.floor(total / GOAL_QUANTITY_SCALE).toLocaleString("pt-BR") +
+		(fraction ? "," + fraction : "") +
+		" " +
+		goal.unit
+	);
+}
+
+/** A cleared completion still reserves the original version of its occurrence. */
+export function goalTouchedOrigins(
+	habit: Habit | undefined,
+	facts: Iterable<Completion>,
+	moves: Iterable<HabitReschedule>
+) {
+	if (!habit) return [];
+	const completions = Array.from(facts).filter(
+		(row) => row.habit_id === habit.id
+	);
+	const index = rescheduleIndex(moves, completions);
+	return [...completions, ...(habit.exceptions ?? [])].map(
+		(row) => moveTo(habit, row.date, index)?.original ?? row.date
+	);
 }

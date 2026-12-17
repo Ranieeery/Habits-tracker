@@ -1,3 +1,4 @@
+import { GoalHistory } from "./goal-history.tsx";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { hasDescription, parseDescription } from "@habits/core";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -113,6 +114,7 @@ export function HabitAboutScreen() {
 								</View>
 							</Animated.View>
 
+							<GoalHistory habit={found} />
 							<Animated.View entering={BODY_ENTER} style={{ gap: 12 }}>
 								<View className="flex-row items-center gap-2">
 									<MaterialCommunityIcons

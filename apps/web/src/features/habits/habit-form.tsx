@@ -1,3 +1,5 @@
+import { useGoalFields } from "./goal-fields.tsx";
+import type { SaveFormGoal } from "@habits/core";
 import { ChevronDownIcon } from "lucide-react";
 import {
 	DialogTitle,
@@ -84,6 +86,7 @@ const END_OPTIONS = [
 export interface HabitFormValues {
 	lifecycle?: RoutineLifecycle;
 	expected_lifecycle?: RoutineLifecycle | null;
+	saveGoal?: SaveFormGoal;
 	name: string;
 	/** Trimmed; empty = none (2.12.0). */
 	description: string;
@@ -462,12 +465,6 @@ export function HabitForm({
 	const lifecycle = period?.changes.lifecycle;
 	const endError = period?.error;
 	const endEdited = Boolean(endError || lifecycle);
-	const dirty =
-		endEdited ||
-		source !== null ||
-		isHabitFormDirty(baseline, { name, description, draft });
-	useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
-
 	const update = (changes: Partial<HabitDraft>) => {
 		setRetroactive(false);
 		setConfirming(null);
@@ -497,6 +494,37 @@ export function HabitForm({
 		initial !== undefined &&
 		built?.ok === true &&
 		!sameSchedule(initial.schedule, built.schedule);
+	const goalFields = useGoalFields(
+		draft
+			? {
+					id: initial?.id ?? "",
+					start_date: built?.ok
+						? built.start_date
+						: (initial?.start_date ?? today),
+					schedule: built?.ok
+						? built.schedule
+						: (initial?.schedule ?? {
+								type: "weekdays",
+								days: [0, 1, 2, 3, 4, 5, 6],
+							}),
+					lifecycle: effectiveLifecycle,
+					archived_at: initial?.archived_at ?? null,
+					deleted_at: null,
+				}
+			: null,
+		today,
+		scheduleOptions,
+		scheduleChanged,
+		!!draft && isTask(draft.kind),
+		() => setConfirming(null)
+	);
+	const dirty =
+		goalFields.dirty ||
+		endEdited ||
+		source !== null ||
+		isHabitFormDirty(baseline, { name, description, draft });
+	useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
+
 	const canCorrect = scheduleChanged && initial.start_date < today;
 	const correction = canCorrect && retroactive;
 	const edit = scheduleChanged
@@ -570,7 +598,11 @@ export function HabitForm({
 
 	const handleSubmit = (event: FormEvent) => {
 		event.preventDefault();
-		if (pending || choosingSource) return;
+		if (pending || choosingSource || goalFields.busy) return;
+		if (goalFields.retry) {
+			goalFields.retry();
+			return;
+		}
 		if (confirming) {
 			onSubmit(confirming);
 			return;
@@ -592,11 +624,16 @@ export function HabitForm({
 			setFocusInvalid((previous) => previous + 1);
 			return;
 		}
+		if (!goalFields.validate()) {
+			setFocusInvalid((previous) => previous + 1);
+			return;
+		}
 		const trimmed = description.trim();
 
 		const values: HabitFormValues =
 			built?.ok === true
 				? {
+						...(goalFields.saveGoal && { saveGoal: goalFields.saveGoal }),
 						name: parsedName.data,
 						description: trimmed,
 						...(!initial || edit ? { schedule: built.schedule } : {}),
@@ -674,6 +711,20 @@ export function HabitForm({
 		draft.kind !== "deadline" &&
 		(!initial || draft.kind === "interval");
 
+	if (goalFields.retry)
+		return (
+			<div className="grid gap-4 p-6">
+				{dialogTitle && <DialogTitle>Salvar meta</DialogTitle>}
+				<p role="status">
+					{goalFields.busy
+						? "Salvando meta…"
+						: "A rotina foi salva, mas a meta não. Tente novamente ou reabra a edição para conferir a vigência."}
+				</p>
+				<Button disabled={goalFields.busy} onClick={goalFields.retry}>
+					Tentar salvar meta
+				</Button>
+			</div>
+		);
 	return (
 		<form
 			ref={formRef}
@@ -1079,6 +1130,7 @@ export function HabitForm({
 									<FieldError id={ids.endError}>{endProblem}</FieldError>
 								</div>
 							)}
+							{goalFields.controls}
 							<p
 								id={ids.preview}
 								aria-live="polite"
@@ -1087,6 +1139,11 @@ export function HabitForm({
 								{preview ? (
 									<>
 										{preview.summary}
+										{goalFields.summary && (
+											<span className="block text-night-muted">
+												{goalFields.summary}
+											</span>
+										)}
 										{hasEndControl && effectiveLifecycle?.end_date && (
 											<span className="block">
 												Até {formatDayMonthYear(effectiveLifecycle.end_date)},

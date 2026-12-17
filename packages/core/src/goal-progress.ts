@@ -56,7 +56,8 @@ function sameMutation(a: Mutation, b: Mutation) {
 
 // Use exact intermediate sums: an out-of-order reversal can temporarily
 // exceed the safe integer range even when every end-of-day balance is safe.
-function balances(entries: readonly Entry[]) {
+type BalanceEntry = { mutation: { date: CalendarDate }; delta: number };
+function balances(entries: readonly BalanceEntry[]) {
 	const days = new Map<CalendarDate, bigint>();
 	for (const { mutation, delta } of entries)
 		days.set(mutation.date, (days.get(mutation.date) ?? 0n) + BigInt(delta));
@@ -66,7 +67,7 @@ function balances(entries: readonly Entry[]) {
 /** Each entry belongs to one occurrence. Reopening cancels the old crossing. */
 export function goalProgress(
 	goal: QuantitativeGoal,
-	entries: readonly Entry[]
+	entries: readonly BalanceEntry[]
 ) {
 	const days = balances(entries);
 	let total = 0;

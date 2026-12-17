@@ -88,7 +88,9 @@ export function PauseSheet({
 				<View pointerEvents={busy ? "none" : "auto"} className="gap-4">
 					<Text className="text-sm text-night-muted">
 						{vacation ? "Escolha quais rotinas pausar." : habits[0]?.name} A
-						pausa começa hoje. Os dias de pausa não contam como faltas.
+						pausa começa hoje. As pendências de hoje e os atrasos das rotinas
+						pausadas saem da lista. O progresso fica salvo. Os dias de pausa não
+						contam como faltas.
 					</Text>
 					{vacation ? (
 						<View className="gap-2">

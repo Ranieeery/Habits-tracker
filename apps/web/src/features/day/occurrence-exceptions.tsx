@@ -1,3 +1,6 @@
+import { useHabitGoals } from "@/lib/goals.ts";
+import { goalVersionAt, goalValue, goalProgress } from "@habits/core";
+import { useScheduleOptions } from "@/lib/use-schedule-options.ts";
 import {
 	EXCEPTION_REASON_MAX_LENGTH,
 	type CalendarDate,
@@ -65,6 +68,19 @@ export function ExceptionDialog({
 	onClose: () => void;
 }) {
 	const missed = kind === "missed";
+	const { entries, history } = useHabitGoals(habit.id);
+	const { options } = useScheduleOptions();
+	const origin =
+		options.reschedules.byHabit.get(habit.id)?.byEffective.get(date)
+			?.original ?? date;
+	const goal = goalVersionAt(history, origin)?.goal;
+	const partial =
+		goal && goal.type !== "binary"
+			? goalProgress(
+					goal,
+					entries.filter((e) => e.mutation.origin_date === origin)
+				)?.total
+			: 0;
 	const { mutate: undo } = useException();
 	const { mutate, isPending, error } = useException((habit, { exception }) => {
 		if (!exception) return;
@@ -103,6 +119,12 @@ export function ExceptionDialog({
 						{missed
 							? "A falta conta como uma ocorrência não concluída na taxa do dia."
 							: "Esta ocorrência sai da meta do dia sem reduzir a taxa de conclusão."}
+						{!!partial && goal && goal.type !== "binary" && (
+							<strong className="block">
+								O saldo de {goalValue(partial, goal)} ficará guardado no
+								histórico.
+							</strong>
+						)}
 					</DialogDescription>
 				</DialogHeader>
 				<form

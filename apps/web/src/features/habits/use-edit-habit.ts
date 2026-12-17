@@ -1,3 +1,4 @@
+import { finishHabitSave } from "@habits/core";
 import type { Habit } from "@habits/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -48,9 +49,11 @@ export function useEditHabit(habit: Habit, onSaved: () => void) {
 			}));
 			return snapshot;
 		},
-		onSuccess: () => {
-			toast.success("Hábito atualizado");
-			onSaved();
+		onSuccess: (_, values) => {
+			finishHabitSave(values.saveGoal, habit.id, () => {
+				toast.success("Hábito atualizado");
+				onSaved();
+			});
 		},
 		onError: (error, _values, snapshot) => {
 			if (snapshot) restoreHabitCaches(queryClient, snapshot);

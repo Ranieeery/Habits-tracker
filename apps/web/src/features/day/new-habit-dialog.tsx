@@ -1,3 +1,4 @@
+import { finishHabitSave } from "@habits/core";
 import type { CalendarDate } from "@habits/contracts";
 import { newHabitNotice, NO_RESCHEDULES } from "@habits/core";
 import { PlusIcon } from "lucide-react";
@@ -93,23 +94,25 @@ export function NewHabitDialog({
 						pending={create.isPending}
 						error={error}
 						saveError={create.error}
-						onSubmit={(values) =>
+						onSubmit={({ saveGoal, ...values }) =>
 							values.schedule &&
 							create.submit(
 								{ id: habitId, ...values, schedule: values.schedule },
 								(habit) => {
-									if (
-										compact &&
-										habit &&
-										onFirstCreated &&
-										newHabitNotice(habit, today, {
-											timeZone,
-											reschedules: NO_RESCHEDULES,
-										}) === null
-									) {
-										focusFirst.current = habit.id;
-									}
-									setHabitId(null);
+									finishHabitSave(saveGoal, habitId, () => {
+										if (
+											compact &&
+											habit &&
+											onFirstCreated &&
+											newHabitNotice(habit, today, {
+												timeZone,
+												reschedules: NO_RESCHEDULES,
+											}) === null
+										) {
+											focusFirst.current = habit.id;
+										}
+										setHabitId(null);
+									});
 								}
 							)
 						}

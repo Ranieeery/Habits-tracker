@@ -3,6 +3,7 @@ import type { GoalVersion, StoredSchedule } from "@habits/contracts";
 import {
 	applyGoalEdit,
 	goalAt,
+	goalValue,
 	goalVersionAt,
 	goalEditDate,
 	parseGoalDuration,
@@ -29,6 +30,14 @@ const pages = {
 	step: 5000,
 } as const;
 describe("exact input", () => {
+	it("formats exact thousandths, whole minutes and unknown units", () => {
+		expect(goalValue(1234567, pages)).toBe("1.234,567 páginas");
+		expect(goalValue(10, pages)).toBe("0,01 páginas");
+		expect(goalValue(45, { type: "duration", target: 90, step: 5 })).toBe(
+			"45 min"
+		);
+		expect(goalValue(0, null)).toBe("valor indisponível");
+	});
 	it("accepts pt-BR decimals and zero for corrections", () => {
 		expect(parseGoalQuantity(" 2,5 ")).toBe(2500);
 		expect(parseGoalQuantity("0,001")).toBe(1);

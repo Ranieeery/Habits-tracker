@@ -178,7 +178,7 @@ export const HabitRow = memo(function HabitRow({
 		>
 			<View className="flex-row items-center">
 				<FocusPressable
-					accessibilityRole="checkbox"
+					accessibilityRole={goalLabel ? "button" : "checkbox"}
 					accessibilityLabel={[
 						habit.name,
 						goalLabel,
@@ -199,7 +199,7 @@ export const HabitRow = memo(function HabitRow({
 						.filter(Boolean)
 						.join(", ")}
 					accessibilityState={{
-						checked: checked || doneOn !== null,
+						checked: goalLabel ? undefined : checked || doneOn !== null,
 						disabled: locked,
 						busy: writing,
 					}}
@@ -213,7 +213,15 @@ export const HabitRow = memo(function HabitRow({
 					className={`min-h-14 flex-1 flex-row items-center gap-4 py-3 pl-4 active:bg-night-surface-raised ${showNote || canShowActions ? "pr-1" : "pr-4"}`}
 				>
 					<View className={doneOn || mergedHistory ? "opacity-40" : ""}>
-						<CheckboxBox checked={checked || doneOn !== null} />
+						{goalLabel ? (
+							<MaterialCommunityIcons
+								name={checked ? "check-circle-outline" : "bullseye-arrow"}
+								size={24}
+								color={palette.accent.text}
+							/>
+						) : (
+							<CheckboxBox checked={checked || doneOn !== null} />
+						)}
 					</View>
 					<View className="flex-1 items-start gap-1.5">
 						<Text
@@ -230,9 +238,7 @@ export const HabitRow = memo(function HabitRow({
 							</Text>
 						) : null}
 						{goalLabel ? (
-							<Text className="text-sm text-night-muted">
-								{goalLabel} · Somente leitura
-							</Text>
+							<Text className="text-sm text-night-muted">{goalLabel}</Text>
 						) : null}
 						{firstHabit && !goalLabel && !checked ? (
 							<Text className="text-sm font-medium text-night-accent-text">

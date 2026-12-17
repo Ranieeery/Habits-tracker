@@ -1,20 +1,6 @@
-import type { QuantitativeGoal } from "@habits/contracts";
+import { goalValue } from "@habits/core";
+export { goalValue };
 import type { GoalReview } from "./goal-review.ts";
-
-export function goalValue(total: number, goal: QuantitativeGoal | null) {
-	if (!goal) return "valor indisponível";
-	if (goal.type === "duration") return total + " min";
-	const fraction = String(total % 1000)
-		.padStart(3, "0")
-		.replace(/0+$/, "");
-	return (
-		Math.floor(total / 1000).toLocaleString("pt-BR") +
-		(fraction ? "," + fraction : "") +
-		" " +
-		goal.unit
-	);
-}
-
 export function goalAction(view: GoalReview) {
 	const m = view.mutation;
 	switch (m.type) {

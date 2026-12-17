@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { renderHabitForm } from "@/features/habits/render-habit-form.test-support.tsx";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { TIME_ZONE, TODAY } from "@/test/harness.tsx";
@@ -8,7 +9,7 @@ import { HabitForm, type HabitFormInitial } from "./habit-form.tsx";
 function setup(initial?: HabitFormInitial) {
 	const onSubmit = vi.fn();
 	const user = userEvent.setup();
-	render(
+	renderHabitForm(
 		<HabitForm
 			initial={initial}
 			today={TODAY}
@@ -387,3 +388,27 @@ it.each([false, true])(
 		expect(onSubmit).toHaveBeenCalledTimes(1);
 	}
 );
+
+it("preserves modes and validates the first goal field before submitting a routine", async () => {
+	const { user, onSubmit } = setup();
+	await user.type(nameField(), "Correr");
+	const mode = await screen.findByLabelText("Acompanhamento");
+	await user.selectOptions(mode, "quantity");
+	await user.click(submit());
+	expect(screen.getByLabelText("Meta")).toHaveFocus();
+	expect(onSubmit).not.toHaveBeenCalled();
+	await user.type(screen.getByLabelText("Meta"), "0,5");
+	await user.click(screen.getByRole("button", { name: "km" }));
+	expect(screen.getByLabelText("Incremento por toque")).toHaveValue("0,5");
+	await user.selectOptions(mode, "duration");
+	await user.type(screen.getByLabelText("Horas"), "1");
+	await user.type(screen.getByLabelText("Minutos"), "30");
+	expect(screen.getByText(/90 min por ocorrência/)).toBeVisible();
+	await user.selectOptions(mode, "quantity");
+	expect(screen.getByLabelText("Unidade")).toHaveValue("km");
+	expect(screen.getByLabelText("Meta")).toHaveValue("0,5");
+	await user.click(submit());
+	expect(onSubmit).toHaveBeenCalledWith(
+		expect.objectContaining({ saveGoal: expect.any(Function) })
+	);
+});

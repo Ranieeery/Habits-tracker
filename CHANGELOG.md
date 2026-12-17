@@ -10,6 +10,10 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ### Added
 
+- Version 2.32.0 lets you track routines by quantity or duration on web and Android. Set a target and quick increment, add the exact amount left, correct a total, undo an entry or review its history. Earlier occurrences keep their original goals, and Android queues entries offline.
+
+### Added
+
 - Version 2.31.0 lets Android users view quantitative progress in Today and review pending changes in Settings → Sync. Offline changes survive restarts. When another device changes a total, users can compare it with their correction before confirming or discarding it. Goal creation and entry controls are still planned.
 
 ### Added

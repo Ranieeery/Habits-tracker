@@ -43,3 +43,4 @@ export * from "./schedule-history.ts";
 export * from "./schedule-impact.ts";
 
 export * from "./exception.ts";
+export * from "./goal-draft.ts";

@@ -1,3 +1,7 @@
+import {
+	GoalControls,
+	useGoalEntry,
+} from "@/features/habits/goal-controls.tsx";
 import { usePalette } from "@/ui/theme.tsx";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { CalendarDate, Habit } from "@habits/contracts";
@@ -54,6 +58,7 @@ export function useDayItemsRenderer({
 	const [described, setDescribed] = useState<Habit | null>(null);
 	const menu = useHabitActionsSheet();
 	const { reschedules } = useScheduleOptions();
+	const entry = useGoalEntry();
 	const goals = useDayGoals(
 		date,
 		items.map((item) => {
@@ -94,6 +99,14 @@ export function useDayItemsRenderer({
 			const showDueHeader =
 				item.dueDate !== null && items[index - 1]?.dueDate == null;
 			const goal = goals?.[item.habit.id];
+			const target = goal
+				? {
+						habit: item.habit,
+						date,
+						summary: goal,
+						editable: !disabled && !item.mergedHistory,
+					}
+				: null;
 			const rowState = rowStates?.[item.habit.id];
 			const syncState = syncStates?.[item.habit.id] ?? null;
 
@@ -124,8 +137,8 @@ export function useDayItemsRenderer({
 						exceptionDate={
 							disabled || rowState?.writing ? null : exceptionDate(item, date)
 						}
-						disabled={disabled || !!goal}
-						goalLabel={goal}
+						disabled={!goals || (disabled && !goal)}
+						goalLabel={goal?.label}
 						divider={index > 0 && !showDueHeader}
 						overdueSince={item.overdueSince}
 						dueDate={item.dueDate}
@@ -146,17 +159,19 @@ export function useDayItemsRenderer({
 						syncState={syncState}
 						writeError={rowState?.error ?? null}
 						retryCompleted={rowState?.retryCompleted ?? null}
-						onToggle={onToggle}
+						onToggle={target ? () => entry.open(target) : onToggle}
 						onShowDescription={handleShowDescription}
 						onShowActions={actions ? handleShowActions : undefined}
 						onRetry={onToggle}
 						onOpenSync={handleOpenSync}
 					/>
+					{target ? <GoalControls target={target} entry={entry} /> : null}
 				</View>
 			);
 		},
 		[
 			actions,
+			entry,
 			goals,
 			palette.accent.text,
 			date,
@@ -177,6 +192,7 @@ export function useDayItemsRenderer({
 
 	const sheets = (
 		<>
+			{entry.sheet}
 			<DescriptionSheet habit={described} onClose={() => setDescribed(null)} />
 			{actions ? menu.sheet : null}
 		</>

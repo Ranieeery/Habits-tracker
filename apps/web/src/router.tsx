@@ -28,6 +28,7 @@ import { HeatmapPage } from "@/features/heatmap/heatmap-page.tsx";
 import { InsightsPage } from "@/features/insights/insights-page.tsx";
 import { SettingsPage } from "@/features/settings/settings-page.tsx";
 import { queryKeys, sessionQuery, settingsQuery } from "@/lib/queries.ts";
+import { goalsQuery } from "@/lib/goals.ts";
 import { createQueryClient } from "@/lib/query-client.ts";
 import { safeRedirect } from "@/lib/redirect.ts";
 import type { Services } from "@/lib/services.ts";
@@ -73,7 +74,12 @@ const appRoute = createRoute({
 	},
 	// "Today" needs the user's saved time zone before any page renders.
 	loader: ({ context }) =>
-		context.queryClient.ensureQueryData(settingsQuery(context.services.api)),
+		Promise.all([
+			context.queryClient.ensureQueryData(settingsQuery(context.services.api)),
+			context.queryClient.prefetchQuery(
+				goalsQuery(context.services.api, context.user.id)
+			),
+		]),
 	component: AppLayout,
 	pendingComponent: PendingPage,
 	errorComponent: RouteError,

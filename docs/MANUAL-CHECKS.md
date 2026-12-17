@@ -4,6 +4,15 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.32.0 Registro de metas
+
+- [ ] Com teclado na web e TalkBack no Android, testar ambos os temas, fonte ampliada e movimento reduzido. Conferir o foco no primeiro erro, a leitura do saldo e a ordem das linhas após uma conclusão.
+- [ ] Criar rotinas de 2.000 ml com passo de 250 ml e de 1 h 30 min. Conferir vírgula decimal, precisão excedente, troca de modo e descarte do rascunho. Tarefas continuam binárias.
+- [ ] Em Hoje e Ativos, partir de 1.900 ml, somar 250 ml, desfazer em até seis segundos e adicionar só os 100 ml restantes. Corrigir para zero e estornar um lançamento pelo histórico. Conferir o efeito no dia e no mapa.
+- [ ] Editar uma meta após um registro desfeito. Confirmar a primeira data afetada e a preservação da unidade anterior. Testar recuperação, adiamento, pausa, dispensa e falta com saldo parcial.
+- [ ] Atravessar a meia-noite da conta com o registro aberto. Testar a confirmação de mudança de dia, os limites de 30 e 31 dias e o bloqueio do futuro.
+- [ ] Criar e registrar offline no Android após a primeira sincronização. Reiniciar, registrar também pela web, reconectar e verificar as duas contribuições. Simular perda da resposta e conflito de correção. Conferir que uma API antiga não aceita lançamentos.
+
 ## 2.31.0 Fila de metas no Android
 
 Usar conta de teste com rotinas quantitativas preparadas na API. Até a etapa 4, preparar as operações pendentes em uma base de teste.

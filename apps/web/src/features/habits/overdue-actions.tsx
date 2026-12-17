@@ -1,3 +1,6 @@
+import { GoalControls } from "../habits/goal-controls.tsx";
+import { useHabitGoals } from "@/lib/goals.ts";
+import { goalAt } from "@habits/core";
 import type { CalendarDate, Habit } from "@habits/contracts";
 import {
 	formatDayMonthYear,
@@ -33,6 +36,13 @@ export function OverdueActions({
 	const [dialog, setDialog] = useState<"move" | "excuse" | null>(null);
 	const completion = toggle.rows.get(habit.id);
 	const pending = toggle.dateLocked || completion?.pending;
+	const goals = useHabitGoals(habit.id);
+	const quantitative =
+		goalAt(
+			goals.history,
+			options.reschedules.byHabit.get(habit.id)?.byEffective.get(since)
+				?.original ?? since
+		).type !== "binary";
 	const occurrence = overdueReschedule(habit, since, today, options);
 	const { availability } = occurrence;
 	const canExcuse = !locked && isWithinWriteWindow(since, today);
@@ -46,25 +56,46 @@ export function OverdueActions({
 				<span className="mr-auto basis-full text-xs text-night-muted sm:basis-auto">
 					Pendente desde {formatDayMonthYear(since)}
 				</span>
-				<Button
-					size="sm"
-					variant="outline"
-					aria-label={`Concluir ${habit.name} hoje`}
-					disabled={pending}
-					onClick={() =>
-						toggle.mutate({
-							habitId: habit.id,
-							habitName: habit.name,
-							completed: true,
-						})
-					}
-				>
-					<CheckIcon
-						className="size-4 text-night-accent-text"
-						aria-hidden="true"
+				{(goals.isPending || goals.isError) &&
+				!goals.history.length &&
+				habit.schedule.type !== "once" &&
+				habit.schedule.type !== "deadline" ? (
+					<span
+						role="status"
+						className="min-w-0 flex-1 text-sm text-night-muted"
+					>
+						{goals.isError
+							? "Não foi possível carregar a meta."
+							: "Carregando meta…"}
+					</span>
+				) : quantitative ? (
+					<GoalControls
+						habit={habit}
+						today={today}
+						origin={since}
+						editable={!locked}
 					/>
-					Concluir
-				</Button>
+				) : (
+					<Button
+						size="sm"
+						variant="outline"
+						aria-label={`Concluir ${habit.name} hoje`}
+						disabled={pending}
+						onClick={() =>
+							toggle.mutate({
+								habitId: habit.id,
+								habitName: habit.name,
+								completed: true,
+							})
+						}
+					>
+						<CheckIcon
+							className="size-4 text-night-accent-text"
+							aria-hidden="true"
+						/>
+						Concluir
+					</Button>
+				)}
 				{!locked && availability.state !== "hidden" && (
 					<Button
 						size="sm"

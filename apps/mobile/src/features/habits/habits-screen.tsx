@@ -1,3 +1,6 @@
+import { GoalControls, useGoalEntry } from "./goal-controls.tsx";
+import { useDayGoals } from "@/data/hooks.ts";
+import { dayItems } from "@habits/core";
 import {
 	HistorySearch,
 	NO_FILTERS,
@@ -70,6 +73,25 @@ export function HabitsScreen() {
 		[day.data]
 	);
 	const options = useScheduleOptions();
+	const entry = useGoalEntry();
+	const occurrences = useMemo(
+		() => (day.data ? dayItems(day.data).items : []),
+		[day.data]
+	);
+	const goals = useDayGoals(
+		today,
+		occurrences.map((item) => {
+			const due = item.overdueSince ?? today;
+			return {
+				id: item.habit.id,
+				origin:
+					item.rescheduledFrom ??
+					options.reschedules.byHabit.get(item.habit.id)?.byEffective.get(due)
+						?.original ??
+					due,
+			};
+		})
+	).data;
 	const toast = useToast();
 	const reportFooter = useToastAnchor();
 	const footerRef = useRef<View>(null);
@@ -178,6 +200,7 @@ export function HabitsScreen() {
 		const { habit } = item;
 		const inArchive = isHistoryArchived(item, archive.placements);
 		const source = item.primaryId !== habit.id;
+		const goal = goals?.[habit.id];
 		const canReorder = reordering && !historyOpen;
 		const overdue =
 			!historyOpen && !canReorder && !source && item.status === "overdue"
@@ -223,6 +246,13 @@ export function HabitsScreen() {
 						) : undefined
 					}
 				/>
+				{goal && !canReorder && !historyOpen && !source ? (
+					<GoalControls
+						target={{ habit, date: today, summary: goal, editable: true }}
+						entry={entry}
+						showLabel
+					/>
+				) : null}
 				{historyOpen ? (
 					<Button
 						variant="ghost"
@@ -257,7 +287,7 @@ export function HabitsScreen() {
 						today={today}
 						options={options}
 						write={rowStates[habit.id]}
-						onComplete={() => change(habit, true)}
+						onComplete={goal || !goals ? undefined : () => change(habit, true)}
 						onAction={actions.show}
 					/>
 				) : null}
@@ -561,6 +591,7 @@ export function HabitsScreen() {
 				/>
 			</View>
 
+			{entry.sheet}
 			{actions.sheet}
 			{selected ? (
 				<OccurrencesSheet

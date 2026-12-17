@@ -293,3 +293,46 @@ describe("new habit from today's view", () => {
 		).not.toBeInTheDocument();
 	});
 });
+
+it("retries only the same goal after losing its receipt", async () => {
+	const { routes, habits } = server([water]);
+	const path = "POST /v1/sync/goals/push";
+	const accept = routes[path]!;
+	let lost = true;
+	routes[path] = async (request) => {
+		const receipt = await accept(request);
+		if (lost) {
+			lost = false;
+			throw new TypeError("offline");
+		}
+		return receipt;
+	};
+	const { user, requests } = renderApp("/today", { routes, ids: [NEW_ID] });
+	const dialog = within(await openDialog(user));
+	await user.type(dialog.getByLabelText("Nome"), "Pedalar");
+	await user.selectOptions(
+		await dialog.findByLabelText("Acompanhamento"),
+		"quantity"
+	);
+	await user.type(dialog.getByLabelText("Meta"), "2,5");
+	await user.click(dialog.getByRole("button", { name: "km" }));
+	await user.click(dialog.getByRole("button", { name: "Criar" }));
+	await user.click(
+		await screen.findByRole("button", { name: "Tentar salvar meta" })
+	);
+	await waitFor(() =>
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+	);
+	expect(habits).toHaveLength(2);
+	const sent = posts(requests);
+	expect(sent).toHaveLength(3);
+	const first = await sent[1]!.json();
+	expect(first).toMatchObject({
+		mutation: {
+			type: "goal.set",
+			habit_id: NEW_ID,
+			version: { goal: { target: 2500, unit: "km" } },
+		},
+	});
+	expect(await sent[2]!.json()).toEqual(first);
+});

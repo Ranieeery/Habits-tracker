@@ -1,3 +1,4 @@
+import { GoalControls } from "../habits/goal-controls.tsx";
 import { isSupportedSchedule } from "@habits/contracts";
 import { hasDescription, parseDescription, periodLabel } from "@habits/core";
 import { useQuery } from "@tanstack/react-query";
@@ -146,6 +147,7 @@ export function HabitPage({ habitId }: { habitId: string }) {
 						)}
 					</section>
 
+					<GoalControls habit={habit} today={today} detail />
 					<EditHabitDialog
 						habit={habit}
 						open={editing}
