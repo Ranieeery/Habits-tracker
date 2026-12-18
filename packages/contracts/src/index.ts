@@ -22,3 +22,4 @@ export * from "./summary.ts";
 export * from "./sync.ts";
 export * from "./syncable.ts";
 export * from "./weekly-goal.ts";
+export * from "./weekly-sync.ts";

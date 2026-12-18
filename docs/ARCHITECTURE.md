@@ -12,6 +12,7 @@ Como o Habits é montado e quais regras de domínio valem em todo lugar. As just
 - [API](#api)
 - [Autenticação](#autenticação)
 - [Notificações push e cron](#notificações-push-e-cron)
+- [Metas semanais](#metas-semanais)
 - [Metas quantitativas](#metas-quantitativas)
 - [Sincronização offline (mobile)](#sincronização-offline-mobile)
 - [Clientes](#clientes)
@@ -307,6 +308,15 @@ Regras:
 - A permissão só é pedida ao ligar lembrete ou resumo nos Ajustes. `reminder_time` é por conta; permissão e registro, por aparelho.
 - **Limitação conhecida:** o servidor decide com os dados que tem; uma conclusão offline ainda não sincronizada pode gerar um lembrete desnecessário.
 - O mesmo cron, na primeira execução depois das 06:00 UTC, expurga tombstones e mutations antigas (até 8 usuários por execução).
+
+## Metas semanais
+
+No protocolo 1, `GET /v1/sync/weekly/pull` anuncia `weekly_version: 1`. Confirmar o suporte antes de habilitar a escrita. O cliente pode enviar `X-Habits-Weekly-Version: 1` com a opção `weeklyGoals`. A consulta por intervalo e a escrita exigem esse cabeçalho. Rotinas semanais ficam fora das listas diárias e das mutações binárias. Uma API sem a rota semanal não confirma a operação.
+
+- `POST /v1/sync/weekly/push` recebe protocolo, versão semanal e uma mutação. A criação inclui a primeira meta. A edição dos dados da rotina exige a revisão atual e preserva os períodos passados. As [regras da meta e do progresso](P3-METAS-SEMANAIS.md#etapa-1-implementada) usam a versão e o histórico da semana.
+- No D1, `weekly_routines` guarda a rotina e as versões. `weekly_entries` guarda um recibo por conta e identificador de mutação. O lote grava a revisão da rotina e o recibo juntos, condicionado à revisão anterior e a um token exclusivo da escrita. Reenviar a mesma operação retorna `duplicate` com a revisão original. Reutilizar o identificador com outro conteúdo gera conflito. A revisão da rotina avança a cada operação aceita. Só recibos com `delta` não nulo entram no histórico de progresso, inclusive dispensas com valor zero.
+- O pull intercala rotinas e lançamentos por `server_seq`. Ler até `has_more: false` antes de calcular totais. Em caso de `reset`, reconstruir o espelho a partir do cursor devolvido. `facts_seq` identifica a sequência da conta no momento da leitura.
+- `GET /v1/weekly?from=AAAA-MM-DD&to=AAAA-MM-DD` aceita `habit_id` opcional e inclui as semanas inteiras que intersectam o intervalo, de domingo a sábado. Tanto essa consulta quanto o pull aceitam `cursor` e `limit`. O cursor de intervalo é específico para o filtro. Somente o pull global alimenta o espelho SQLite v11 do Android. A fila semanal e sua integração ao motor ficam para a etapa 3.
 
 ## Metas quantitativas
 

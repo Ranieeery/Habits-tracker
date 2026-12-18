@@ -6,6 +6,9 @@
 // (the sync cursor, set by triggers) is server bookkeeping: never written here
 // and dropped on read.
 import {
+	WeeklyRoutine,
+	WeeklyMutation,
+	WeeklyProgressEntry,
 	GoalHistory,
 	GoalSetMutation,
 	GoalProgressEntry,
@@ -19,6 +22,8 @@ import {
 } from "@habits/contracts";
 import { roundDownToQuarter } from "@habits/core";
 import type {
+	weeklyRoutines,
+	weeklyEntries,
 	goalEntries,
 	goalStates,
 	CompletionRow,
@@ -211,4 +216,69 @@ export function fromGoalMutationRow(row: typeof goalEntries.$inferSelect) {
 	return row.delta === null
 		? GoalSetMutation.parse(row.mutation)
 		: fromGoalEntryRow(row).mutation;
+}
+
+export function fromWeeklyRoutineRow(row: typeof weeklyRoutines.$inferSelect) {
+	const routine = WeeklyRoutine.parse(row.routine);
+	if (routine.id !== row.id || routine.revision !== row.revision)
+		throw new Error("Inconsistent weekly routine");
+	return routine;
+}
+export function fromWeeklyEntryRow(row: typeof weeklyEntries.$inferSelect) {
+	const entry = WeeklyProgressEntry.parse({
+		mutation: row.mutation,
+		delta: row.delta,
+	});
+	if (
+		entry.mutation.habit_id !== row.habit_id ||
+		entry.mutation.mutation_id !== row.mutation_id ||
+		entry.mutation.week_start !== row.week_start
+	)
+		throw new Error("Inconsistent weekly entry");
+	return entry;
+}
+export function fromWeeklyReceiptRow(row: typeof weeklyEntries.$inferSelect) {
+	const mutation = WeeklyMutation.parse(row.mutation);
+	if (
+		mutation.habit_id !== row.habit_id ||
+		mutation.mutation_id !== row.mutation_id
+	)
+		throw new Error("Inconsistent weekly receipt");
+	return { mutation, revision: row.revision };
+}
+export function toWeeklyRows(
+	userId: string,
+	input: {
+		routine: WeeklyRoutine;
+		mutation: WeeklyMutation;
+		entry: WeeklyProgressEntry | null;
+	}
+) {
+	const routine = WeeklyRoutine.parse(input.routine);
+	const mutation = WeeklyMutation.parse(input.mutation);
+	const entry = input.entry && WeeklyProgressEntry.parse(input.entry);
+	if (
+		mutation.habit_id !== routine.id ||
+		(mutation.type === "weekly.create") !== (routine.revision === 1) ||
+		(entry && JSON.stringify(entry.mutation) !== JSON.stringify(mutation))
+	)
+		throw new Error("Inconsistent weekly write");
+	return {
+		state: {
+			user_id: userId,
+			id: routine.id,
+			revision: routine.revision,
+			routine,
+			write_token: crypto.randomUUID(),
+		} satisfies typeof weeklyRoutines.$inferInsert,
+		receipt: {
+			user_id: userId,
+			habit_id: routine.id,
+			mutation_id: mutation.mutation_id,
+			week_start: entry?.mutation.week_start ?? null,
+			revision: routine.revision,
+			mutation,
+			delta: entry?.delta ?? null,
+		} satisfies typeof weeklyEntries.$inferInsert,
+	};
 }

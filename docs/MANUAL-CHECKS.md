@@ -4,6 +4,11 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.33.0 Persistência semanal
+
+- [ ] Em instalação isolada com dados fictícios, atualizar o SQLite v10 para v11 e conferir se as rotinas e as filas anteriores permanecem após reiniciar o Android.
+- [ ] Com a API de teste, reenviar uma operação semanal e conferir o recibo original. Validar que um cliente anterior continua sincronizando as rotinas diárias. A interface semanal ainda não está disponível.
+
 ## 2.32.1 Integração de metas
 
 Usar uma conta de teste e repetir os [fluxos de registro](#2320-registro-de-metas). Os testes locais simulam o transporte de notificações e dois dispositivos com filas independentes.

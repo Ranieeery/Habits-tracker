@@ -31,6 +31,11 @@ import {
 	type GoalMirror,
 } from "./goal-mirror.ts";
 import {
+	clearWeeklyMirror,
+	createWeeklyMirror,
+	type WeeklyMirror,
+} from "./weekly-mirror.ts";
+import {
 	createGoalOutbox,
 	commitGoals,
 	type GoalCommit,
@@ -305,7 +310,7 @@ async function writeDesktopOrganizationIn(
 }
 
 export interface LocalStore
-	extends GoalMirror, ReturnType<typeof createGoalOutbox> {
+	extends GoalMirror, WeeklyMirror, ReturnType<typeof createGoalOutbox> {
 	getHistoryArchive(): Promise<{
 		userId: string;
 		archive: HistoryArchive | null;
@@ -427,6 +432,7 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 		)?.value ?? null;
 
 	const wipeWith = async (tx: SqlExecutor) => {
+		await clearWeeklyMirror(tx);
 		await clearGoalMirror(tx);
 		for (const table of [
 			"goal_outbox",
@@ -443,6 +449,7 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 
 	return {
 		...createGoalMirror(db, currentUserIdIn),
+		...createWeeklyMirror(db, currentUserIdIn),
 		...createGoalOutbox(db, currentUserIdIn),
 		getMeta,
 		async getHistoryArchive() {
@@ -726,6 +733,7 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 						!!input.reset
 					);
 				if (input.reset) {
+					await clearWeeklyMirror(tx);
 					if (!input.goals) await clearGoalMirror(tx);
 					await tx.run("DELETE FROM habits");
 					await tx.run("DELETE FROM completions");
@@ -765,6 +773,7 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 				await tx.run("DELETE FROM completions");
 				await tx.run("DELETE FROM reschedules");
 				await clearGoalMirror(tx);
+				await clearWeeklyMirror(tx);
 				await tx.run("DELETE FROM desktop_organization");
 				await setMetaIn(tx, "cursor", null);
 				await setMetaIn(tx, "org_synced", null);

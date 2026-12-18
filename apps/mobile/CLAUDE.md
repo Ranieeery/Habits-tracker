@@ -107,3 +107,7 @@ Keep history filters and scroll state scoped to the signed-in account. Keep the 
 SQLite v9 stores goal histories, accepted entries and a separate per-account pull cursor. Use `applyGoalPullPage` with the account and cursor captured before the request. A false result discards a stale page. Wait for `has_more` to be false before treating the ledger as complete. Full mirror resets clear the goal feed too, preserving the outbox. SQLite v10 adds a per-account goal outbox. The engine commits both streams via `commitSyncPull` only after their snapshot sequences agree. Preserve the queue through resets and keep applied entries until reflected in the mirror. Use the goal hooks exported by `data/hooks.ts` for progress and conflict review. See [offline goals](../../docs/ARCHITECTURE.md#fila-de-metas-no-android).
 
 Use `useDayGoals` for occurrence summaries and `useGoalProgress` for editing and history. Send quantitative writes through `useRecordGoal` with the account captured at read time. Save the routine before its first goal and retry only the missing operation. Keep binary tasks on their existing path.
+
+## Weekly routines
+
+SQLite v11 stores the [weekly mirror](../../docs/ARCHITECTURE.md#metas-semanais). Only pass global weekly pull pages to `applyWeeklyPullPage`. Range queries have independent cursors. The weekly outbox and engine integration are planned for P3 step 3.

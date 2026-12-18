@@ -61,3 +61,7 @@ Validate overdue postponements using the account timezone and rollout on the act
 ## History placement
 
 Use the account-scoped `/v1/history-archive` resource for History placement. Keep this separate from habit lifecycle and classification. See [history rules](../../docs/ARCHITECTURE.md#geral-e-arquivados).
+
+## Weekly routines
+
+Keep [weekly sync](../../docs/ARCHITECTURE.md#metas-semanais) separate from the daily and per-occurrence streams. Use the weekly repository to atomically advance the routine revision and save the mutation receipt. Load the full week in acceptance order before validating progress.

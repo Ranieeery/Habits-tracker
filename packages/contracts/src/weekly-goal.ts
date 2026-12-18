@@ -2,7 +2,7 @@ import { z } from "zod";
 import { QuantitativeGoal } from "./goal.ts";
 import { CalendarDate, TimestampMs, Uuid } from "./primitives.ts";
 
-// Independent of daily schedules and protocol 1 until weekly storage is available.
+// Weekly operations use a separate extension of protocol 1.
 export const WeeklyGoal = z.union([
 	z.strictObject({ type: z.literal("days"), target: z.int().min(1).max(7) }),
 	z.strictObject({ type: z.literal("sessions"), target: z.int().positive() }),

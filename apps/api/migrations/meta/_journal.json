@@ -120,6 +120,13 @@
       "when": 1797514168080,
       "tag": "0016_quantitative_goals",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797593371097,
+      "tag": "0017_weekly_goals",
+      "breakpoints": true
     }
   ]
 }

@@ -13,6 +13,8 @@ import {
 	type DesktopOrganization,
 	type DesktopTaskMerge,
 	type Habit,
+	type WeeklyRoutine,
+	type WeeklyMutation,
 	type GoalHistory,
 	type GoalSetMutation,
 	type GoalProgressMutation,
@@ -24,6 +26,7 @@ import { type SQL, sql } from "drizzle-orm";
 import {
 	type AnySQLiteColumn,
 	check,
+	foreignKey,
 	index,
 	integer,
 	primaryKey,
@@ -421,5 +424,58 @@ export const goalEntries = sqliteTable(
 			t.origin_date
 		),
 		check("goal_entries_date_check", isCalendarDate(t.origin_date)),
+	]
+);
+
+// Weekly schedules never enter the daily habit feed. The composite keys keep
+// even a reused client-generated ID local to its owner.
+export const weeklyRoutines = sqliteTable(
+	"weekly_routines",
+	{
+		user_id: userId(),
+		id: text().notNull(),
+		revision: integer().notNull(),
+		routine: text({ mode: "json" }).$type<WeeklyRoutine>().notNull(),
+		write_token: text().notNull(),
+		server_seq: serverSeq(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.user_id, t.id] }),
+		index("weekly_routines_user_seq_idx").on(t.user_id, t.server_seq),
+		check("weekly_routines_revision_check", sql`${t.revision} > 0`),
+	]
+);
+
+// Every mutation has a durable receipt. Only ledger changes carry a delta,
+// including zero for an excuse. Unchanged marks are receipts only.
+export const weeklyEntries = sqliteTable(
+	"weekly_entries",
+	{
+		user_id: userId(),
+		habit_id: text().notNull(),
+		mutation_id: text().notNull(),
+		week_start: text(),
+		revision: integer().notNull(),
+		mutation: text({ mode: "json" }).$type<WeeklyMutation>().notNull(),
+		delta: integer(),
+		server_seq: serverSeq(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.user_id, t.mutation_id] }),
+		foreignKey({
+			columns: [t.user_id, t.habit_id],
+			foreignColumns: [weeklyRoutines.user_id, weeklyRoutines.id],
+		}).onDelete("cascade"),
+		index("weekly_entries_user_seq_idx").on(t.user_id, t.server_seq),
+		index("weekly_entries_week_idx").on(
+			t.user_id,
+			t.habit_id,
+			t.week_start,
+			t.server_seq
+		),
+		check(
+			"weekly_entries_week_check",
+			sql`(${t.week_start} IS NULL AND ${t.delta} IS NULL) OR (${t.week_start} IS NOT NULL AND ${t.delta} IS NOT NULL AND ${isCalendarDate(t.week_start)})`
+		),
 	]
 );

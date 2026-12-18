@@ -27,6 +27,25 @@ const ok = (body: unknown, status = 200) =>
 
 describe("createApiClient", () => {
 	it.each([true, false])(
+		"negotiates weekly goals independently of per-occurrence goals (%s)",
+		async (enabled) => {
+			const { fetch, requests } = fakeFetch(() => ok({}));
+			const api = createApiClient({
+				baseUrl: "http://api.test",
+				fetch,
+				weeklyGoals: enabled,
+				quantitativeGoals: !enabled,
+			});
+			await api.v1.sync.weekly.pull.$get({ query: {} });
+			expect(requests[0]!.headers.get("x-habits-weekly-version")).toBe(
+				enabled ? "1" : null
+			);
+			expect(requests[0]!.headers.get("x-habits-goal-version")).toBe(
+				enabled ? null : "1"
+			);
+		}
+	);
+	it.each([true, false])(
 		"advertises quantitative tracking only when enabled (%s)",
 		async (enabled) => {
 			const { fetch, requests } = fakeFetch(() => ok({}));

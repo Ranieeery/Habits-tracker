@@ -1,6 +1,6 @@
 # P3 · Metas semanais flexíveis
 
-**Etapa 1 implementada.** As [regras e os contratos](#etapa-1-implementada) estão disponíveis nos pacotes compartilhados. A API, a sincronização, as telas e as notificações continuam como planejado para as etapas seguintes do [roadmap](ROADMAP.md).
+**Etapas 1 e 2 implementadas.** As [regras](#etapa-1-implementada) e a [persistência](#etapa-2-implementada) já têm testes locais. A integração offline do Android, as telas e as notificações seguem no [roadmap](ROADMAP.md).
 
 ## O que o usuário poderá fazer
 
@@ -150,7 +150,9 @@ O domínio semanal está isolado das ocorrências diárias. Os [contratos](../pa
 
 A prévia de uma operação aceita informa quais confirmações a interface precisará pedir. Isso inclui outra sessão na mesma data, correção para zero, reabertura, alteração de resultado fechado e dispensa. O desbloqueio de uma data passada continua separado dessas confirmações.
 
-Na etapa 2, validar a conta, o vínculo da rotina com o modo semanal e a unicidade dos identificadores no servidor. Gravar com controle de concorrência, devolver o recibo original em reenvios e garantir uma leitura ordenada e completa antes de aplicar correções. A etapa 1 detecta repetições no histórico fornecido. Verificar identificadores em outras semanas e contas exige persistência.
+## Etapa 2 implementada
+
+A [API semanal](ARCHITECTURE.md#metas-semanais) salva rotinas, versões e lançamentos por conta. A validação local cobre reenvios concorrentes, conflitos de revisão, paginação na virada do ano, isolamento entre contas e compatibilidade com o fluxo diário. O espelho SQLite aceita páginas e permite consultar semanas. Na etapa 3, integrar o espelho ao motor de sincronização e à fila offline.
 
 ## Matriz mínima de aceite
 

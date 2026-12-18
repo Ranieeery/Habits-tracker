@@ -8,6 +8,10 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+### Added
+
+- Version 2.33.0 stores weekly routines, goal versions and progress separately for each account. Sending the same operation twice preserves the original receipt. Android can store a local copy. Offline recording and the weekly screens are still planned.
+
 ### Fixed
 
 - Version 2.32.1 lets web users retry the same progress entry when the server reports a temporary write conflict. Retrying keeps the original identifier so it cannot count twice.
