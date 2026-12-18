@@ -226,7 +226,7 @@ it("guards stale cursors, stale revisions, invalid snapshots and account changes
 	expect(await store.readWeeklyRange("alice", sunday, saturday)).toBeNull();
 });
 
-it("clears weekly data independently and during either full reset", async () => {
+it("clears weekly data on weekly or explicit resets but preserves it through daily resets", async () => {
 	const { store } = await setup();
 	await store.setMeta("cursor", "daily");
 	await store.applyWeeklyPullPage("alice", page, null);
@@ -248,8 +248,7 @@ it("clears weekly data independently and during either full reset", async () => 
 		reset: true,
 		cursor: "fresh",
 	});
-	expect(await store.getWeeklyCursor("alice")).toBeNull();
-	await store.applyWeeklyPullPage("alice", page, null);
+	expect(await store.getWeeklyCursor("alice")).toMatchObject({ cursor: "a" });
 	await store.resetMirror();
 	expect(await store.getWeeklyCursor("alice")).toBeNull();
 });

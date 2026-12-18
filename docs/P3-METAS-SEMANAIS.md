@@ -1,6 +1,6 @@
 # P3 · Metas semanais flexíveis
 
-**Etapas 1 e 2 implementadas.** As [regras](#etapa-1-implementada) e a [persistência](#etapa-2-implementada) já têm testes locais. A integração offline do Android, as telas e as notificações seguem no [roadmap](ROADMAP.md).
+**Etapas 1 a 3 implementadas.** As [regras](#etapa-1-implementada), a [persistência](#etapa-2-implementada) e a [sincronização offline](#etapa-3-implementada) já têm testes locais. As telas de acompanhamento e as notificações seguem no [roadmap](ROADMAP.md).
 
 ## O que o usuário poderá fazer
 
@@ -152,7 +152,13 @@ A prévia de uma operação aceita informa quais confirmações a interface prec
 
 ## Etapa 2 implementada
 
-A [API semanal](ARCHITECTURE.md#metas-semanais) salva rotinas, versões e lançamentos por conta. A validação local cobre reenvios concorrentes, conflitos de revisão, paginação na virada do ano, isolamento entre contas e compatibilidade com o fluxo diário. O espelho SQLite aceita páginas e permite consultar semanas. Na etapa 3, integrar o espelho ao motor de sincronização e à fila offline.
+A [API semanal](ARCHITECTURE.md#metas-semanais) salva rotinas, versões e lançamentos por conta. A validação local cobre reenvios concorrentes, conflitos de revisão, paginação na virada do ano, isolamento entre contas e compatibilidade com o fluxo diário. O espelho SQLite aceita páginas e permite consultar semanas. A integração ao motor ocorre na etapa seguinte.
+
+## Etapa 3 implementada
+
+No Android, a [fila semanal](ARCHITECTURE.md#fila-semanal-no-android) mantém as alterações disponíveis offline após uma sincronização compatível. **Sincronização** mostra pendências e conflitos por rotina. Antes de reaplicar uma correção, conferir o saldo daquele dia. Uma semana encerrada continua com as datas originais. Se a alteração perdeu a validade, o usuário pode descartá-la e manter o que já foi confirmado.
+
+Os testes isolados cobrem reinício, troca de conta, virada de domingo, perda da resposta, paginação interrompida, API anterior e mudança de saldo durante a revisão. A validação em aparelho continua nos [testes manuais](MANUAL-CHECKS.md#2340-fila-semanal-no-android).
 
 ## Matriz mínima de aceite
 

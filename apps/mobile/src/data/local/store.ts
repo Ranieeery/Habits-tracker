@@ -2,6 +2,7 @@
 // mutations, and small key/value metadata. No domain rules here: those live
 // in @habits/core (`materialize`, `remapIds`, ...) and in the repository and
 // sync engine that call this store.
+import { createWeeklyOutbox } from "./weekly-outbox.ts";
 import {
 	type ApiErrorBody,
 	type CalendarDate,
@@ -85,6 +86,7 @@ export interface CommitSyncPullInput {
 }
 
 type MetaKey =
+	| "weekly_version"
 	| "history_archive"
 	| "user_id"
 	| "cursor"
@@ -310,7 +312,11 @@ async function writeDesktopOrganizationIn(
 }
 
 export interface LocalStore
-	extends GoalMirror, WeeklyMirror, ReturnType<typeof createGoalOutbox> {
+	extends
+		ReturnType<typeof createWeeklyOutbox>,
+		GoalMirror,
+		WeeklyMirror,
+		ReturnType<typeof createGoalOutbox> {
 	getHistoryArchive(): Promise<{
 		userId: string;
 		archive: HistoryArchive | null;
@@ -435,6 +441,7 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 		await clearWeeklyMirror(tx);
 		await clearGoalMirror(tx);
 		for (const table of [
+			"weekly_outbox",
 			"goal_outbox",
 			"habits",
 			"completions",
@@ -450,6 +457,7 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 	return {
 		...createGoalMirror(db, currentUserIdIn),
 		...createWeeklyMirror(db, currentUserIdIn),
+		...createWeeklyOutbox(db, currentUserIdIn),
 		...createGoalOutbox(db, currentUserIdIn),
 		getMeta,
 		async getHistoryArchive() {
@@ -552,7 +560,7 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 			const rows = await (
 				await db()
 			).all<{ state: OutboxState; n: number }>(
-				"SELECT state, COUNT(*) AS n FROM (SELECT state FROM outbox UNION ALL SELECT CASE WHEN state='failed' THEN 'failed' ELSE 'pending' END FROM goal_outbox) GROUP BY state"
+				"SELECT state, COUNT(*) AS n FROM (SELECT state FROM outbox UNION ALL SELECT CASE WHEN state='failed' THEN 'failed' ELSE 'pending' END FROM goal_outbox UNION ALL SELECT CASE WHEN state='failed' THEN 'failed' ELSE 'pending' END FROM weekly_outbox) GROUP BY state"
 			);
 			const of = (state: OutboxState) =>
 				rows.find((row) => row.state === state)?.n ?? 0;
@@ -733,7 +741,7 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 						!!input.reset
 					);
 				if (input.reset) {
-					await clearWeeklyMirror(tx);
+					// Weekly sync has its own independent reset cursor.
 					if (!input.goals) await clearGoalMirror(tx);
 					await tx.run("DELETE FROM habits");
 					await tx.run("DELETE FROM completions");

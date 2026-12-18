@@ -691,3 +691,9 @@ export function useToggleCompletion(
 		},
 	});
 }
+
+export {
+	useWeeklyRange,
+	useRecordWeekly,
+	useWeeklyQueue,
+} from "./sync/weekly-hooks.ts";

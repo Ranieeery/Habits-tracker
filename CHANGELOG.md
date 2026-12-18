@@ -10,6 +10,8 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ### Added
 
+- Version 2.34.0 keeps weekly changes on Android across restarts and reconnects. Sync shows rejected changes and lets you review the confirmed balance before reapplying an eligible edit. Weekly tracking screens are still planned.
+
 - Version 2.33.0 stores weekly routines, goal versions and progress separately for each account. Sending the same operation twice preserves the original receipt. Android can store a local copy. Offline recording and the weekly screens are still planned.
 
 ### Fixed

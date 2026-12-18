@@ -167,6 +167,22 @@ export const MIGRATIONS: readonly string[] = [
 		has_more INTEGER NOT NULL
 	);
 	`,
+	// 12: acknowledgements survive restart until the corresponding snapshot arrives.
+	`
+	CREATE TABLE weekly_outbox (
+		seq INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id TEXT NOT NULL,
+		mutation_id TEXT NOT NULL,
+		habit_id TEXT NOT NULL,
+		payload TEXT NOT NULL,
+		original_goal TEXT,
+		habit_name TEXT,
+		state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','applied','failed')),
+		revision INTEGER,
+		error TEXT,
+		UNIQUE(user_id,mutation_id)
+	);
+	`,
 ];
 
 export async function migrate(db: SqlDatabase): Promise<number> {

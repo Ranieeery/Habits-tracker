@@ -33,9 +33,10 @@ export async function clearWeeklyMirror(tx: SqlExecutor) {
 	await tx.run("DELETE FROM weekly_entries");
 	await tx.run("DELETE FROM weekly_routines");
 	await tx.run("DELETE FROM weekly_sync");
+	await tx.run("DELETE FROM meta WHERE key='weekly_version'");
 }
 
-async function cursorIn(
+export async function cursorIn(
 	tx: SqlExecutor,
 	userId: string
 ): Promise<WeeklyCursor | null> {
@@ -49,6 +50,52 @@ async function cursorIn(
 	return row && { ...row, has_more: row.has_more === 1 };
 }
 
+export async function writeWeeklyPage(
+	tx: SqlExecutor,
+	userId: string,
+	input: WeeklyPullResponse,
+	expectedCursor: string | null
+) {
+	const current = await cursorIn(tx, userId);
+	if ((current?.cursor ?? null) !== expectedCursor) return false;
+	const page = WeeklyPullResponse.parse(input);
+	if (page.range) return false;
+	if (page.has_more && page.cursor === expectedCursor) return false;
+	if (page.reset) await clearWeeklyMirror(tx);
+	else if (current && current.facts_seq > page.facts_seq) return false;
+	for (const routine of page.routines) {
+		await tx.run(
+			`INSERT INTO weekly_routines(user_id,habit_id,revision,start_date,end_date,deleted_at,payload)
+ VALUES (?,?,?,?,?,?,?)
+ ON CONFLICT(user_id,habit_id) DO UPDATE SET revision=excluded.revision,start_date=excluded.start_date,end_date=excluded.end_date,deleted_at=excluded.deleted_at,payload=excluded.payload
+ WHERE excluded.revision>weekly_routines.revision`,
+			[
+				userId,
+				routine.id,
+				routine.revision,
+				routine.start_date,
+				routine.lifecycle.end_date,
+				routine.deleted_at,
+				JSON.stringify(routine),
+			]
+		);
+	}
+	// Server acceptance order is the sequence for day corrections, even if an
+	// offline write has an older timestamp. A replay must not change this order.
+	for (const entry of page.entries) {
+		const m = entry.mutation;
+		await tx.run(
+			`INSERT INTO weekly_entries(user_id,habit_id,week_start,mutation_id,payload)
+ VALUES (?,?,?,?,?) ON CONFLICT(user_id,mutation_id) DO NOTHING`,
+			[userId, m.habit_id, m.week_start, m.mutation_id, JSON.stringify(entry)]
+		);
+	}
+	await tx.run(
+		"INSERT OR REPLACE INTO weekly_sync(user_id,cursor,facts_seq,has_more) VALUES (?,?,?,?)",
+		[userId, page.cursor, page.facts_seq, page.has_more ? 1 : 0]
+	);
+	return true;
+}
 export function createWeeklyMirror(
 	db: () => Promise<SqlDatabase>,
 	currentUserIdIn: (tx: SqlExecutor) => Promise<string>
@@ -63,51 +110,7 @@ export function createWeeklyMirror(
 		async applyWeeklyPullPage(userId, input, expectedCursor) {
 			return (await db()).transaction(async (tx) => {
 				if (!userId || (await currentUserIdIn(tx)) !== userId) return false;
-				const current = await cursorIn(tx, userId);
-				if ((current?.cursor ?? null) !== expectedCursor) return false;
-				const page = WeeklyPullResponse.parse(input);
-				if (page.range) return false;
-				if (page.has_more && page.cursor === expectedCursor) return false;
-				if (page.reset) await clearWeeklyMirror(tx);
-				else if (current && current.facts_seq > page.facts_seq) return false;
-				for (const routine of page.routines) {
-					await tx.run(
-						`INSERT INTO weekly_routines(user_id,habit_id,revision,start_date,end_date,deleted_at,payload)
- VALUES (?,?,?,?,?,?,?)
- ON CONFLICT(user_id,habit_id) DO UPDATE SET revision=excluded.revision,start_date=excluded.start_date,end_date=excluded.end_date,deleted_at=excluded.deleted_at,payload=excluded.payload
- WHERE excluded.revision>weekly_routines.revision`,
-						[
-							userId,
-							routine.id,
-							routine.revision,
-							routine.start_date,
-							routine.lifecycle.end_date,
-							routine.deleted_at,
-							JSON.stringify(routine),
-						]
-					);
-				}
-				// Server acceptance order is the sequence for day corrections, even if an
-				// offline write has an older timestamp. A replay must not change this order.
-				for (const entry of page.entries) {
-					const m = entry.mutation;
-					await tx.run(
-						`INSERT INTO weekly_entries(user_id,habit_id,week_start,mutation_id,payload)
- VALUES (?,?,?,?,?) ON CONFLICT(user_id,mutation_id) DO NOTHING`,
-						[
-							userId,
-							m.habit_id,
-							m.week_start,
-							m.mutation_id,
-							JSON.stringify(entry),
-						]
-					);
-				}
-				await tx.run(
-					"INSERT OR REPLACE INTO weekly_sync(user_id,cursor,facts_seq,has_more) VALUES (?,?,?,?)",
-					[userId, page.cursor, page.facts_seq, page.has_more ? 1 : 0]
-				);
-				return true;
+				return writeWeeklyPage(tx, userId, input, expectedCursor);
 			});
 		},
 		async readWeeklyRange(userId, from, to, habitId) {

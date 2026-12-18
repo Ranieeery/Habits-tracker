@@ -4,6 +4,14 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.34.0 Fila semanal no Android
+
+Em instalação de teste com conta fictícia e operações semanais preparadas em ambiente isolado, repetir pela interface de registro quando a etapa 4 estiver disponível.
+
+- [ ] Atualizar do SQLite v11, sincronizar, ficar offline no sábado e reiniciar com alteração pendente. Reconectar no domingo e conferir um único crédito no sábado.
+- [ ] Alterar o saldo em outro aparelho. Em Sincronização, conferir o valor confirmado do dia e reaplicar a correção. Repetir com descarte e verificar que o histórico confirmado permanece.
+- [ ] Conferir a contagem no aviso de saída e a ausência de dados da primeira conta após trocar de usuário. Verificar que uma API anterior preserva pendências semanais e aceita as alterações diárias.
+
 ## 2.33.0 Persistência semanal
 
 - [ ] Em instalação isolada com dados fictícios, atualizar o SQLite v10 para v11 e conferir se as rotinas e as filas anteriores permanecem após reiniciar o Android.

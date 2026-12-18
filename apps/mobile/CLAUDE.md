@@ -110,4 +110,4 @@ Use `useDayGoals` for occurrence summaries and `useGoalProgress` for editing and
 
 ## Weekly routines
 
-SQLite v11 stores the [weekly mirror](../../docs/ARCHITECTURE.md#metas-semanais). Only pass global weekly pull pages to `applyWeeklyPullPage`. Range queries have independent cursors. The weekly outbox and engine integration are planned for P3 step 3.
+SQLite v11 stores the [weekly mirror](../../docs/ARCHITECTURE.md#metas-semanais). Only pass global weekly pull pages to `applyWeeklyPullPage`. Range queries have independent cursors. SQLite v12 adds the [weekly outbox](../../docs/ARCHITECTURE.md#fila-semanal-no-android). Use `useWeeklyRange` and `useRecordWeekly` with the captured account. Commit all pull pages through `commitWeeklyPull` and keep acknowledged writes until the mirror includes their revision. Resolve conflicts through `useWeeklyQueue`.

@@ -2,6 +2,11 @@
 // failure classified as offline, transient (retry with backoff), unauthorized
 // or a permanent rejection of the whole request.
 import {
+	WEEKLY_VERSION,
+	WEEKLY_VERSION_HEADER,
+	WeeklyPullResponse,
+	WeeklyPushResponse,
+	type WeeklyMutation,
 	GOAL_VERSION,
 	GOAL_VERSION_HEADER,
 	GoalPullResponse,
@@ -93,10 +98,18 @@ export function classifyFailure(
 	return { kind: "transient", status: 0, retryAfterMs: null };
 }
 
+const weeklyHeaders = {
+	headers: { [WEEKLY_VERSION_HEADER]: String(WEEKLY_VERSION) },
+};
+
 const goalHeaders = {
 	headers: { [GOAL_VERSION_HEADER]: String(GOAL_VERSION) },
 };
 export interface SyncTransport {
+	weekly?: {
+		pull(cursor: string | null, limit: number): Promise<WeeklyPullResponse>;
+		push(mutation: WeeklyMutation): Promise<WeeklyPushResponse>;
+	};
 	goals?: {
 		pull(cursor: string | null, limit: number): Promise<GoalPullResponse>;
 		push(mutation: GoalMutation): Promise<GoalPushResponse>;
@@ -177,6 +190,35 @@ export function createSyncTransport(
 		}
 	}
 	return {
+		weekly: {
+			pull: (cursor, limit) =>
+				call(async () =>
+					WeeklyPullResponse.parse(
+						await unwrap(
+							api.v1.sync.weekly.pull.$get({
+								query: { ...(cursor ? { cursor } : {}), limit: String(limit) },
+							})
+						)
+					)
+				),
+			push: (mutation) =>
+				call(async () =>
+					WeeklyPushResponse.parse(
+						await unwrap(
+							api.v1.sync.weekly.push.$post(
+								{
+									json: {
+										protocol: SYNC_PROTOCOL_VERSION,
+										weekly_version: WEEKLY_VERSION,
+										mutation,
+									},
+								},
+								weeklyHeaders
+							)
+						)
+					)
+				),
+		},
 		goals: {
 			pull: (cursor, limit) =>
 				call(async () =>
