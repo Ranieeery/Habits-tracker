@@ -1,6 +1,6 @@
 # P2 · Metas quantitativas por ocorrência
 
-**Etapas 1 a 4 implementadas.** A [persistência e a API](ARCHITECTURE.md#metas-quantitativas) e a [fila offline do Android](ARCHITECTURE.md#fila-de-metas-no-android) estão implementadas. A 2.32.0 acrescenta as interfaces de criação e registro. A etapa 5 do [roadmap](ROADMAP.md) inclui a integração local e a correção de repetição de lançamentos na web na 2.32.1. A validação em Android físico e a publicação estão pendentes.
+**Cinco etapas implementadas e publicadas.** A [persistência e a API](ARCHITECTURE.md#metas-quantitativas), a [fila offline do Android](ARCHITECTURE.md#fila-de-metas-no-android) e as interfaces foram publicadas com a [2.32.1](https://github.com/Ranieeery/Habits-tracker/actions/runs/50191194738). A validação em Android físico permanece no [roadmap](ROADMAP.md).
 
 ## Objetivo e limites
 
@@ -13,7 +13,7 @@ O usuário poderá registrar o que já fez, saber quanto falta e corrigir lança
 | Beber 2.000 ml de água | Quantidade     | +250 ml             | Ao chegar a 2.000 ml        |
 | Estudar 1 hora         | Duração        | +15 min             | Ao chegar a 60 min          |
 
-Cada ocorrência começa em zero e mantém seu próprio histórico. O excedente não passa para a próxima. Uma rotina de segunda e quinta tem duas metas independentes. Distribuir uma única meta entre os dias da semana pertence ao P3.
+Cada ocorrência começa em zero e mantém seu próprio histórico. O excedente não passa para a próxima. Uma rotina de segunda e quinta tem duas metas independentes. Distribuir uma única meta entre os dias da semana pertence ao [P3](P3-METAS-SEMANAIS.md).
 
 O P2 mantém os Insights atuais. Gráficos de valores e médias ficam no P4. Cronômetro, sensores, conversões automáticas de unidades, widgets e registro pela notificação ficam fora desta entrega.
 
@@ -125,13 +125,13 @@ No Android, refletir o lançamento imediatamente no [espelho e na fila local](AR
 
 ## Sequência de implementação
 
-| Etapa                                     | Entrega                                                                              | Critério de saída                                                                                                            |
-| ----------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| 1. Regras e contratos (concluída)         | Escopo, limites numéricos, compatibilidade e regras de data no core e nos contratos. | Testes de precisão, vigência, conclusão, estorno e recuperação passam com exemplos comuns às plataformas.                    |
-| 2. Persistência e API (concluída)         | Migrações aditivas D1 e SQLite, operações por conta, histórico e sincronização.      | Reenvios e concorrência produzem um único resultado dentro dos limites do D1. Dados antigos continuam legíveis.              |
-| 3. Android offline (concluída)            | Fila, espelho, indicadores de pendência e resolução de conflitos.                    | Reiniciar offline, reconectar e reconstruir o espelho preserva cada lançamento uma vez.                                      |
-| 4. Interfaces (implementada)              | Criação, edição, Hoje, Ativos e detalhe na web e no Android.                         | Fluxos completos com teclado e TalkBack, nos dois temas e com fonte ampliada.                                                |
-| 5. Integração e publicação (em validação) | Conferir indicadores, lembretes, versões mistas e restauração isolada.               | Validar em aparelho e testar reversão sem perda de lançamentos. Publicar API compatível antes dos clientes após autorização. |
+| Etapa                                  | Entrega                                                                              | Critério de saída                                                                                               |
+| -------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| 1. Regras e contratos (concluída)      | Escopo, limites numéricos, compatibilidade e regras de data no core e nos contratos. | Testes de precisão, vigência, conclusão, estorno e recuperação passam com exemplos comuns às plataformas.       |
+| 2. Persistência e API (concluída)      | Migrações aditivas D1 e SQLite, operações por conta, histórico e sincronização.      | Reenvios e concorrência produzem um único resultado dentro dos limites do D1. Dados antigos continuam legíveis. |
+| 3. Android offline (concluída)         | Fila, espelho, indicadores de pendência e resolução de conflitos.                    | Reiniciar offline, reconectar e reconstruir o espelho preserva cada lançamento uma vez.                         |
+| 4. Interfaces (implementada)           | Criação, edição, Hoje, Ativos e detalhe na web e no Android.                         | Fluxos completos com teclado e TalkBack, nos dois temas e com fonte ampliada.                                   |
+| 5. Integração e publicação (publicada) | Conferir indicadores, lembretes, versões mistas e restauração isolada.               | Reversão testada localmente e API publicada antes dos clientes. Validação em aparelho pendente.                 |
 
 ## Matriz mínima de aceite
 

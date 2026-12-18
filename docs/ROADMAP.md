@@ -15,24 +15,19 @@ As seis etapas foram implementadas e publicadas até a 2.29.0. Ver [changelog](.
 
 ## P2 · Metas quantitativas
 
-**Etapa 5 em validação.** As interfaces da 2.32.0 e a correção de concorrência da 2.32.1 estão cobertas pelos [testes de integração](P2-METAS-QUANTITATIVAS.md#matriz-mínima-de-aceite). Faltam as verificações em Android físico e a publicação autorizada.
+As cinco etapas foram implementadas e publicadas até a [2.32.1](https://github.com/Ranieeery/Habits-tracker/actions/runs/50191194738). Ver [plano funcional e validações](P2-METAS-QUANTITATIVAS.md#matriz-mínima-de-aceite).
 
-- [x] Definir e testar contratos e regras de precisão, vigência, conclusão, correção, estorno e recuperação.
-- [x] Persistir versões e lançamentos no D1 e SQLite e integrar a API com compatibilidade entre versões.
-- [x] Integrar a fila offline, o espelho de metas e a resolução de conflitos no Android.
-- [x] Oferecer acompanhamento binário, por quantidade ou por duração, com unidade, meta, incremento rápido e registro manual.
-- [x] Exibir progresso parcial e histórico de valores, com correção e Desfazer.
-- [x] Preservar metas anteriores, conclusões e incrementos concorrentes, inclusive no Android offline.
-- [x] Validar Hoje, atrasos, mapa, sequências, Insights e notificações simuladas.
-- [x] Ensaiar restauração isolada no D1 local e recuperação da fila em SQLite.
 - [ ] Concluir a [validação manual](MANUAL-CHECKS.md#2321-integração-de-metas) no Android, incluindo TalkBack e notificações reais.
-- [ ] Após autorização, seguir a [ordem de publicação](DEPLOYMENT.md) e conferir a versão ativa nos clientes.
 
 ## P3 · Metas semanais flexíveis
 
-- [ ] Permitir frequência sem dias fixos, como treinar três vezes por semana. Definir quando vários registros no mesmo dia contam como sessões distintas.
-- [ ] Permitir acumular quantidade ou duração ao longo da semana, como estudar quatro horas.
-- [ ] Definir início da semana e efeitos de pausas, dispensas, semanas incompletas e atrasos nas taxas, sequências e dias perfeitos do mapa.
+**Próxima prioridade.** [Planejamento funcional para revisão](P3-METAS-SEMANAIS.md). A proposta permite escolher entre dias diferentes, sessões, quantidade e duração, com progresso semanal independente da meta diária. Implementação ainda não iniciada.
+
+- [ ] **1. Regras e contratos.** Definir semana, vigência, contagem, semanas parciais, pausas e dispensas.
+- [ ] **2. Persistência e API.** Versionar metas e registros por conta, proteger escritas concorrentes e manter compatibilidade.
+- [ ] **3. Android offline.** Integrar espelho, fila, reconexão e revisão de conflitos.
+- [ ] **4. Interfaces.** Criar, editar e acompanhar metas na web e no Android, incluindo Hoje, Ativos, detalhe e mapa.
+- [ ] **5. Integração e publicação.** Validar indicadores, lembretes, acessibilidade, restauração e versões mistas antes da publicação autorizada.
 
 ## P4 · Insights aprofundados
 
