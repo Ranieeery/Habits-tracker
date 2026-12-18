@@ -21,9 +21,9 @@ As cinco etapas foram implementadas e publicadas até a [2.32.1](https://github.
 
 ## P3 · Metas semanais flexíveis
 
-**Próxima prioridade.** [Planejamento funcional para revisão](P3-METAS-SEMANAIS.md). A proposta permite escolher entre dias diferentes, sessões, quantidade e duração, com progresso semanal independente da meta diária. Implementação ainda não iniciada.
+**Em andamento.** A [etapa 1](P3-METAS-SEMANAIS.md#etapa-1-implementada) definiu as regras de dias distintos, sessões, quantidade e duração. A próxima etapa é persistência e API. As metas semanais ainda não estão disponíveis nos aplicativos.
 
-- [ ] **1. Regras e contratos.** Definir semana, vigência, contagem, semanas parciais, pausas e dispensas.
+- [x] **1. Regras e contratos.** Definir semana, vigência, contagem, semanas parciais, pausas e dispensas.
 - [ ] **2. Persistência e API.** Versionar metas e registros por conta, proteger escritas concorrentes e manter compatibilidade.
 - [ ] **3. Android offline.** Integrar espelho, fila, reconexão e revisão de conflitos.
 - [ ] **4. Interfaces.** Criar, editar e acompanhar metas na web e no Android, incluindo Hoje, Ativos, detalhe e mapa.

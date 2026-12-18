@@ -1,6 +1,6 @@
 # P3 · Metas semanais flexíveis
 
-**Proposta para revisão.** Nenhuma etapa implementada. O [roadmap](ROADMAP.md) acompanha o andamento. As regras abaixo são recomendações para web e Android, sujeitas à aprovação antes de alterar contratos ou código.
+**Etapa 1 implementada.** As [regras e os contratos](#etapa-1-implementada) estão disponíveis nos pacotes compartilhados. A API, a sincronização, as telas e as notificações continuam como planejado para as etapas seguintes do [roadmap](ROADMAP.md).
 
 ## O que o usuário poderá fazer
 
@@ -115,7 +115,7 @@ Exemplo com quatro de cinco obrigações diárias concluídas e treino em 2/3 di
 ## 7. Histórico, concorrência e compatibilidade
 
 - Identificar cada semana por conta, rotina e domingo local. Guardar versão da regra, data atribuída, instante de registro e identificador de cada operação. Separar o total semanal das conclusões diárias. Preservar datas históricas em mudanças de fuso. O novo fuso define hoje para as próximas ações.
-- Centralizar as regras em `packages/core` e os formatos em `packages/contracts`. Avaliar o reaproveitamento do histórico do P2 sem assumir que uma semana é uma ocorrência diária. Definir os formatos concretos na etapa 1, antes de alterar a API.
+- As regras em `packages/core` e os formatos em `packages/contracts` reutilizam a precisão de quantidade e duração do P2. As operações semanais têm histórico próprio.
 - Dois aparelhos marcando a mesma terça produzem um dia. Duas sessões deliberadas ou dois acréscimos independentes somam, qualquer que seja a ordem de chegada. Reenviar o mesmo identificador após perda da resposta mantém o resultado. Uma alteração de estado concorrente, correção ou estorno incompatível exige revisão do valor confirmado e da intenção local.
 - Funcionar offline no Android após sincronização compatível. Mostrar saldo projetado, pendência e rejeição. Preservar a fila ao reiniciar ou reconstruir o espelho. Se houver mudança de regra, pausa ou dispensa concorrente, manter a intenção para revisão, sem mover a data. Isolar contas e proteger a ordem manual.
 - Manter protocolo 1, migrações aditivas em D1 e SQLite e negociação explícita de capacidade para leitura e escrita. Clientes antigos não devem exibir checkbox, perder dados ou bloquear a sincronização das demais rotinas. API antiga deve recusar as novas operações sem dar recibo falso. Em reversão, preservar um servidor capaz de proteger as semanas já gravadas.
@@ -123,24 +123,47 @@ Exemplo com quatro de cinco obrigações diárias concluídas e treino em 2/3 di
 
 ## 8. Entregas e critérios de saída
 
-| Etapa                      | Entrega                                                                                           | Critério de saída                                                                           |
-| -------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| 1. Regras e contratos      | Calendário, modos, validação, vigência, contagem e testes de domínio.                             | Exemplos deste plano reproduzíveis no core sem alterar os resultados diários existentes.    |
-| 2. Persistência e API      | Migração aditiva, histórico por conta, operações idempotentes, leitura semanal e compatibilidade. | Concorrência, isolamento, versões mistas e limites do D1 validados.                         |
-| 3. Android offline         | Espelho, fila, projeção, sincronização e revisão de conflitos.                                    | Reinício, troca de conta, virada de domingo e reconexão sem perda ou duplicação.            |
-| 4. Interfaces              | Criação, edição, Hoje, Ativos, detalhe, histórico e filtro do mapa nos dois clientes.             | Fluxos completos nos dois temas, teclado, TalkBack e fonte ampliada.                        |
-| 5. Integração e publicação | Lembretes, contagens, migração, restauração, reversão e testes em aparelho.                       | Matriz validada, evidências registradas e publicação autorizada com API antes dos clientes. |
+| Etapa                             | Entrega                                                                                           | Critério de saída                                                                           |
+| --------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| 1. Regras e contratos (concluída) | Calendário, modos, validação, vigência, contagem e testes de domínio.                             | Exemplos deste plano reproduzíveis no core sem alterar os resultados diários existentes.    |
+| 2. Persistência e API             | Migração aditiva, histórico por conta, operações idempotentes, leitura semanal e compatibilidade. | Concorrência, isolamento, versões mistas e limites do D1 validados.                         |
+| 3. Android offline                | Espelho, fila, projeção, sincronização e revisão de conflitos.                                    | Reinício, troca de conta, virada de domingo e reconexão sem perda ou duplicação.            |
+| 4. Interfaces                     | Criação, edição, Hoje, Ativos, detalhe, histórico e filtro do mapa nos dois clientes.             | Fluxos completos nos dois temas, teclado, TalkBack e fonte ampliada.                        |
+| 5. Integração e publicação        | Lembretes, contagens, migração, restauração, reversão e testes em aparelho.                       | Matriz validada, evidências registradas e publicação autorizada com API antes dos clientes. |
+
+## Etapa 1 implementada
+
+O domínio semanal está isolado das ocorrências diárias. Os [contratos](../packages/contracts/src/weekly-goal.ts) ainda não participam das uniões de mutações do protocolo 1 ou do P2. Não há gravação no banco, criação de conclusões diárias ou mudança na agenda existente.
+
+- [Calendário e versões](../packages/core/src/weekly-period.ts). Usar a data local da conta. A primeira versão vale desde o domingo da semana de início, mas só são acionáveis as datas dentro da vigência e fora de pausas. A próxima regra pode substituir uma versão futura intacta. Informar a `applyWeeklyGoalEdit` os domingos já movimentados, inclusive após estorno, para proteger o histórico se o fuso mudar. O incremento rápido pode variar por versão sem trocar a unidade ou recalcular o histórico.
+- [Operações](../packages/core/src/weekly-progress.ts). Entregar a `weeklyProgress` e `applyWeeklyProgress` os lançamentos de uma conta, rotina e semana, em ordem de aceitação. Cada operação aceita aumenta a revisão semanal. A data atribuída determina a qual dos sete subtotais pertence o valor. A ordem de sincronização não determina o dia do cumprimento.
+- [Resumo e taxa](../packages/core/src/weekly-summary.ts). `weeklySummary` calcula o saldo, a primeira data de cumprimento, os dias disponíveis, a viabilidade e a elegibilidade para lembrete. `weeklyRate` usa um resultado por rotina e domingo, filtrado pelo sábado de fechamento. Retorna taxa nula sem amostra. Nenhuma dessas funções envia notificações.
+
+| Operação         | Regra na etapa 1                                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `weekly.set`     | Validar versão esperada, vigência e proteção dos domingos já registrados.                                                 |
+| `weekly.mark`    | Definir o estado da data. Uma repetição sem mudança não gera crédito. Alterações em outro dia não impedem marcar.         |
+| `weekly.add`     | Somar uma sessão, minutos inteiros ou milésimos da unidade. Incrementos com identificadores diferentes são independentes. |
+| `weekly.correct` | Conferir a revisão da semana e o subtotal anterior da data. Preservar os demais dias.                                     |
+| `weekly.reverse` | Inverter uma única vez a diferença original na mesma data. Recusar saldo negativo e estorno de marcação substituída.      |
+| `weekly.excuse`  | Dispensar durante a semana em dia ativo, antes de atingir a meta. Desfazer até 30 dias após o sábado. Preservar o saldo.  |
+
+A prévia de uma operação aceita informa quais confirmações a interface precisará pedir. Isso inclui outra sessão na mesma data, correção para zero, reabertura, alteração de resultado fechado e dispensa. O desbloqueio de uma data passada continua separado dessas confirmações.
+
+Na etapa 2, validar a conta, o vínculo da rotina com o modo semanal e a unicidade dos identificadores no servidor. Gravar com controle de concorrência, devolver o recibo original em reenvios e garantir uma leitura ordenada e completa antes de aplicar correções. A etapa 1 detecta repetições no histórico fornecido. Verificar identificadores em outras semanas e contas exige persistência.
 
 ## Matriz mínima de aceite
 
+Os testes de [contratos](../packages/contracts/src/weekly-goal.test.ts), [calendário](../packages/core/src/weekly-period.test.ts), [operações](../packages/core/src/weekly-progress.test.ts) e [resumo](../packages/core/src/weekly-summary.test.ts) cobrem o domínio em memória. Casos que dependem de rede, aparelho ou interface permanecem abertos.
+
 - [ ] Atualizar conta com tarefas e rotinas P2 sem alterar ordem, históricos, agenda, totais ou fila.
 - [ ] Marcar terça duas vezes em aparelhos diferentes e obter um dia. Registrar duas sessões intencionais no mesmo dia e obter duas. Repetir a entrega da segunda operação e continuar com duas.
-- [ ] Somar 2,5 + 4 + 8,5 km. Bloquear valores negativos, unidade vazia, excesso de precisão e incremento inválido.
-- [ ] Reproduzir o exemplo de 250/240 e 230/240. Desfazer a correção e verificar que o restante dos registros permanece.
+- [x] Somar 2,5 + 4 + 8,5 km. Bloquear valores negativos, unidade vazia, excesso de precisão e incremento inválido.
+- [x] Reproduzir o exemplo de 250/240 e 230/240. Desfazer a correção e verificar que o restante dos registros permanece.
 - [ ] Testar sábado e domingo em fusos distintos, mudança de horário local, virada de mês e ano, registro offline e envio tardio.
-- [ ] Iniciar na sexta com meta de três dias. Mostrar semana parcial, sem falha. Repetir com término no sábado e início no domingo para validar a semana completa.
+- [x] Iniciar na sexta com meta de três dias. Mostrar semana parcial, sem falha. Repetir com término no sábado e início no domingo para validar a semana completa.
 - [ ] Pausar, retomar, dispensar e desfazer com saldo parcial. Confirmar que não surge atraso e que uma semana encerrada não transfere saldo.
-- [ ] Agendar mudança de modo ou unidade para domingo. Preservar a regra anterior ao corrigir sábado. Testar datas de 30 e 31 dias atrás e futura.
+- [x] Agendar mudança de modo ou unidade para domingo. Preservar a regra anterior ao corrigir sábado. Testar datas de 30 e 31 dias atrás e futura.
 - [ ] Conferir o exemplo de 4/5 diários e 3/3 semanais, um dia só com registro semanal, filtro individual e relatório sem semanas elegíveis.
 - [ ] Simular perda da resposta, operação concorrente, servidor antigo, cliente antigo, troca de conta e restauração com fila pendente.
 - [ ] Verificar lembrete de último dia possível, privacidade, reabertura, ausência de duplicação e abertura pelo Android.
