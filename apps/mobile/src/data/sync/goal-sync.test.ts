@@ -10,7 +10,7 @@ import { createLocalStore } from "../local/store.ts";
 import { openNodeDatabase } from "../local/testing/node-sql.ts";
 import { createFakeServer } from "../local/testing/fake-server.ts";
 import { createLocalRepository } from "../local/local-repository.ts";
-import { localGoals } from "../local/goal-projection.ts";
+import { localGoals, readDayGoals } from "../local/goal-projection.ts";
 import { goalReviews, resolveGoalReview } from "./goal-review.ts";
 import { goalAction, goalStatus, goalValue } from "./goal-label.ts";
 import { createSyncEngine } from "./engine.ts";
@@ -177,6 +177,53 @@ async function setup() {
 }
 
 describe("offline goals", () => {
+	it("keeps task order, old completions and queued binary writes when enabling goals", async () => {
+		const { engine, server, repo, store } = await setup();
+		const goals = server.goals;
+		delete server.goals;
+		const task = newId(),
+			binary = newId();
+		for (const id of [task, binary]) {
+			server.write({
+				type: "habit.create",
+				mutation_id: newId(),
+				id,
+				created_at: now,
+				name: id === task ? "Entrega" : "Meditar",
+				schedule:
+					id === task
+						? { type: "once", date }
+						: { type: "weekdays", days: [1] },
+				start_date: date,
+			});
+		}
+		server.write({
+			type: "completion.set",
+			habit_id: task,
+			mutation_id: newId(),
+			id: newId(),
+			date,
+			completed: true,
+			created_at: now,
+		});
+		expect(await engine.sync("launch")).toBe("synced");
+		await repo.updateHabit(binary, { sort_key: "Zz" });
+		await repo.setCompletion(binary, date, true);
+		const before = (await repo.listHabits()).map((h) => h.id);
+		expect(before).toHaveLength(3);
+		expect((await repo.getDay(date)).completed_habit_ids.sort()).toEqual(
+			[task, binary].sort()
+		);
+		expect((await store.counts()).pending).toBe(2);
+		server.goals = goals;
+		expect(await engine.sync("manual")).toBe("synced");
+		expect(await store.counts()).toEqual({ pending: 0, failed: 0 });
+		expect((await repo.listHabits()).map((h) => h.id)).toEqual(before);
+		expect((await repo.getDay(date)).completed_habit_ids.sort()).toEqual(
+			[task, binary].sort()
+		);
+		expect((await store.readGoals(user, habit_id))?.history).toEqual([version]);
+	});
 	it("upgrades an old mirror with a full pull, projects partials, completion and reversal without binary toggles", async () => {
 		const { server, engine, repo, record, store } = await setup();
 		const goals = server.goals;
@@ -453,5 +500,125 @@ describe("goal queue recovery", () => {
 		expect((await store.readGoals(user, habit_id))?.history).toEqual([version]);
 		expect(await engine.sync("manual")).toBe("synced");
 		expect((await record()).entries).toHaveLength(1);
+	});
+});
+
+describe("goal integration across devices", () => {
+	const summary = async (
+		store: ReturnType<typeof createLocalStore>,
+		day = date
+	) =>
+		(
+			await readDayGoals(
+				store,
+				day,
+				[{ id: habit_id, origin: date }],
+				() => now,
+				newId
+			)
+		)[habit_id];
+
+	it.each([true, false])(
+		"merges independent Android queues after restart (phone first: %s)",
+		async (phoneFirst) => {
+			const { engine, store, start, open, record, accepted } = await setup();
+			const tabletDb = openNodeDatabase();
+			const tablet = createLocalStore(async () => tabletDb);
+			await tablet.ensureUser(user);
+			const other = start(tablet);
+			expect(await engine.sync("launch")).toBe("synced");
+			expect(await other.sync("launch")).toBe("synced");
+			const a = add(45),
+				b = add(15);
+			await record(a);
+			await localGoals(tablet, user, habit_id, now, newId, b);
+			expect((await summary(store))?.progress.total).toBe(45);
+			expect((await summary(tablet))?.progress.total).toBe(15);
+			engine.stop();
+			const phone = start(open());
+			const devices = phoneFirst ? [phone, other] : [other, phone];
+			for (const device of devices)
+				expect(await device.sync("manual")).toBe("synced");
+			expect(accepted.map((e) => e.mutation)).toEqual(
+				phoneFirst ? [a, b] : [b, a]
+			);
+			for (const device of devices)
+				expect(await device.sync("manual")).toBe("synced");
+			for (const local of [store, tablet]) {
+				expect(await local.readGoalOutbox(user)).toEqual([]);
+				expect((await summary(local))?.progress).toMatchObject({
+					total: 60,
+					revision: 2,
+					completedOn: date,
+				});
+			}
+		}
+	);
+
+	it("rebuilds the mirror after a server downgrade without losing the pending entry or goal history", async () => {
+		const { store, engine, server, record, open, start, accepted, calls } =
+			await setup();
+		accepted.push({ mutation: add(30), delta: 30 });
+		expect(await engine.sync("launch")).toBe("synced");
+		const m = add(15);
+		await record(m);
+		const api = server.goals!;
+		delete server.goals;
+		expect(await engine.sync("manual")).toBe("failed");
+		expect((await summary(store))?.progress.total).toBe(45);
+		expect(await store.readGoalOutbox(user)).toMatchObject([
+			{ mutation: m, state: "pending" },
+		]);
+		engine.stop();
+		const reopened = open();
+		await reopened.resetMirror();
+		expect(await reopened.readGoalOutbox(user)).toMatchObject([
+			{ mutation: m, state: "pending" },
+		]);
+		server.goals = api;
+		const restarted = start(reopened);
+		expect(await restarted.sync("launch")).toBe("synced");
+		expect(calls).toEqual([m]);
+		expect((await reopened.readGoals(user, habit_id))?.history).toEqual([
+			version,
+		]);
+		expect((await summary(reopened))?.progress).toMatchObject({
+			total: 45,
+			revision: 2,
+		});
+		expect(await reopened.readGoalOutbox(user)).toEqual([]);
+	});
+
+	it("keeps the earlier balance and full revision until a correction moves the recovery", async () => {
+		const { store, engine, accepted } = await setup();
+		const later = "2026-12-15",
+			then = now + 86400000;
+		accepted.push(
+			{ mutation: add(45), delta: 45 },
+			{ mutation: { ...add(15), date: later, created_at: then }, delta: 15 }
+		);
+		expect(await engine.sync("launch")).toBe("synced");
+		expect(await summary(store)).toMatchObject({
+			recoveredLater: true,
+			progress: { total: 45, remaining: 15, completedOn: null, revision: 2 },
+		});
+		expect(await summary(store, later)).toMatchObject({
+			recoveredLater: false,
+			progress: { total: 60, completedOn: later },
+		});
+		await localGoals(store, user, habit_id, then, newId, {
+			...correction,
+			created_at: then,
+			expected_revision: 2,
+			total: 60,
+		});
+		expect(await summary(store)).toMatchObject({
+			recoveredLater: false,
+			progress: { total: 60, completedOn: date, revision: 3 },
+		});
+		expect((await summary(store, later))?.progress).toMatchObject({
+			total: 75,
+			completedOn: date,
+		});
 	});
 });

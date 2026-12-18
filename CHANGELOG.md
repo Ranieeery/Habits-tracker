@@ -8,6 +8,10 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+### Fixed
+
+- Version 2.32.1 lets web users retry the same progress entry when the server reports a temporary write conflict. Retrying keeps the original identifier so it cannot count twice.
+
 ### Added
 
 - Version 2.32.0 lets you track routines by quantity or duration on web and Android. Set a target and quick increment, add the exact amount left, correct a total, undo an entry or review its history. Earlier occurrences keep their original goals, and Android queues entries offline.

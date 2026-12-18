@@ -1,6 +1,6 @@
 # P2 · Metas quantitativas por ocorrência
 
-**Etapas 1 a 4 implementadas.** A [persistência e a API](ARCHITECTURE.md#metas-quantitativas) e a [fila offline do Android](ARCHITECTURE.md#fila-de-metas-no-android) estão implementadas. A 2.32.0 acrescenta as interfaces de criação e registro. A etapa 5 do [roadmap](ROADMAP.md) começa pela validação integrada, incluindo os [testes manuais](MANUAL-CHECKS.md) das interfaces.
+**Etapas 1 a 4 implementadas.** A [persistência e a API](ARCHITECTURE.md#metas-quantitativas) e a [fila offline do Android](ARCHITECTURE.md#fila-de-metas-no-android) estão implementadas. A 2.32.0 acrescenta as interfaces de criação e registro. A etapa 5 do [roadmap](ROADMAP.md) inclui a integração local e a correção de repetição de lançamentos na web na 2.32.1. A validação em Android físico e a publicação estão pendentes.
 
 ## Objetivo e limites
 
@@ -125,24 +125,29 @@ No Android, refletir o lançamento imediatamente no [espelho e na fila local](AR
 
 ## Sequência de implementação
 
-| Etapa                             | Entrega                                                                              | Critério de saída                                                                                                            |
-| --------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| 1. Regras e contratos (concluída) | Escopo, limites numéricos, compatibilidade e regras de data no core e nos contratos. | Testes de precisão, vigência, conclusão, estorno e recuperação passam com exemplos comuns às plataformas.                    |
-| 2. Persistência e API (concluída) | Migrações aditivas D1 e SQLite, operações por conta, histórico e sincronização.      | Reenvios e concorrência produzem um único resultado dentro dos limites do D1. Dados antigos continuam legíveis.              |
-| 3. Android offline (concluída)    | Fila, espelho, indicadores de pendência e resolução de conflitos.                    | Reiniciar offline, reconectar e reconstruir o espelho preserva cada lançamento uma vez.                                      |
-| 4. Interfaces (implementada)      | Criação, edição, Hoje, Ativos e detalhe na web e no Android.                         | Fluxos completos com teclado e TalkBack, nos dois temas e com fonte ampliada.                                                |
-| 5. Integração e publicação        | Conferir indicadores, lembretes, versões mistas e restauração isolada.               | Validar em aparelho e testar reversão sem perda de lançamentos. Publicar API compatível antes dos clientes após autorização. |
+| Etapa                                     | Entrega                                                                              | Critério de saída                                                                                                            |
+| ----------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| 1. Regras e contratos (concluída)         | Escopo, limites numéricos, compatibilidade e regras de data no core e nos contratos. | Testes de precisão, vigência, conclusão, estorno e recuperação passam com exemplos comuns às plataformas.                    |
+| 2. Persistência e API (concluída)         | Migrações aditivas D1 e SQLite, operações por conta, histórico e sincronização.      | Reenvios e concorrência produzem um único resultado dentro dos limites do D1. Dados antigos continuam legíveis.              |
+| 3. Android offline (concluída)            | Fila, espelho, indicadores de pendência e resolução de conflitos.                    | Reiniciar offline, reconectar e reconstruir o espelho preserva cada lançamento uma vez.                                      |
+| 4. Interfaces (implementada)              | Criação, edição, Hoje, Ativos e detalhe na web e no Android.                         | Fluxos completos com teclado e TalkBack, nos dois temas e com fonte ampliada.                                                |
+| 5. Integração e publicação (em validação) | Conferir indicadores, lembretes, versões mistas e restauração isolada.               | Validar em aparelho e testar reversão sem perda de lançamentos. Publicar API compatível antes dos clientes após autorização. |
 
 ## Matriz mínima de aceite
 
-- [ ] Atualizar uma conta existente sem mudar conclusões, ordem manual, tarefas ou operações binárias na fila.
-- [ ] Atingir 0,3 km com 0,1 + 0,2. Recusar meta zero, incremento negativo, unidade vazia, precisão excedente e valor acima do limite.
-- [ ] Somar 45 + 15 + 10 minutos e mostrar 70/60 com uma conclusão. Corrigir para 50 e reabrir a rotina.
-- [ ] Reproduzir a passagem de 19 para 20 páginas e Desfazer, incluindo foco, sequência e dia perfeito.
-- [ ] Alterar de 20 para 30 páginas com parcial existente. Conferir a meta anterior, a próxima e a troca posterior de unidade ou modo.
-- [ ] Adiar e desfazer, dispensar e reabrir, registrar falta, pausar e encerrar sem perder parciais ou recriar cobranças.
-- [ ] Recuperar em outro dia, corrigir no dia original e verificar que existe uma única conclusão.
-- [ ] Validar meia-noite no fuso da conta, dispositivo em outro fuso e bloqueios de amanhã e de 31 dias atrás. Permitir edição confirmada há 30 dias.
-- [ ] Reenviar após falha de rede, sincronizar dois aparelhos em ordens opostas e resolver uma correção concorrente sem perda silenciosa.
-- [ ] Conferir versões antigas da API e dos clientes, isolamento entre contas, reinício offline e restauração com fila pendente.
-- [ ] Verificar leitura do progresso e dos erros com tecnologia assistiva, movimento reduzido, lembretes após conclusão e privacidade.
+Os itens marcados foram verificados em ambiente local. A [API de teste](../apps/api/test/goal-sync.test.ts) cobre operações e versões mistas. Os testes de [indicadores](../apps/api/test/goal-metrics.test.ts) e [notificações](../apps/api/test/digest.test.ts) usam dados sintéticos e transporte simulado. Os [testes de sincronização Android](../apps/mobile/src/data/sync/goal-sync.test.ts) usam filas SQLite independentes. A restauração foi ensaiada em duas instâncias locais de D1, com comparação de contagens, histórico, lançamentos, conclusões e sequências.
+
+No Chromium, o fluxo de conclusão e Desfazer foi verificado por teclado e ponteiro com dados simulados em 360 px no tema claro e 1440 px no escuro, com movimento reduzido. Com o navegador em Tóquio e a conta em São Paulo, a virada da data da conta exigiu confirmação antes de gravar no dia selecionado. Ainda é preciso executar os [testes em aparelho](MANUAL-CHECKS.md#2321-integração-de-metas).
+
+- [x] Atualizar uma conta existente sem mudar conclusões, ordem manual, tarefas ou operações binárias na fila.
+- [x] Atingir 0,3 km com 0,1 + 0,2. Recusar meta zero, incremento negativo, unidade vazia, precisão excedente e valor acima do limite.
+- [x] Somar 45 + 15 + 10 minutos e mostrar 70/60 com uma conclusão. Corrigir para 50 e reabrir a rotina.
+- [x] Reproduzir a passagem de 19 para 20 páginas e Desfazer, incluindo foco, sequência e dia perfeito.
+- [x] Alterar de 20 para 30 páginas com parcial existente. Conferir a meta anterior, a próxima e a troca posterior de unidade ou modo.
+- [x] Adiar e desfazer, dispensar e reabrir, registrar falta, pausar e encerrar sem perder parciais ou recriar cobranças.
+- [x] Recuperar em outro dia, corrigir no dia original e verificar que existe uma única conclusão.
+- [x] Validar meia-noite no fuso da conta, dispositivo em outro fuso e bloqueios de amanhã e de 31 dias atrás. Permitir edição confirmada há 30 dias.
+- [x] Reenviar após falha de rede, sincronizar duas filas de aparelhos simulados em ordens opostas e resolver uma correção concorrente sem perda silenciosa.
+- [x] Conferir versões antigas da API e dos clientes, isolamento entre contas, reinício offline e restauração com fila pendente.
+- [x] Verificar lembretes após conclusão, reabertura e privacidade com transporte simulado.
+- [ ] Verificar a leitura do progresso e dos erros com TalkBack, movimento reduzido e notificações no aparelho.

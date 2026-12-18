@@ -4,6 +4,15 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.32.1 Integração de metas
+
+Usar uma conta de teste e repetir os [fluxos de registro](#2320-registro-de-metas). Os testes locais simulam o transporte de notificações e dois dispositivos com filas independentes.
+
+- [ ] Atualizar o Android com uma marcação binária pendente. Conferir a ordem, as tarefas e o saldo após reconectar. Repetir com um lançamento quantitativo em espera, reiniciando o app sem rede.
+- [ ] Em dois clientes, partir de 19/20 páginas, concluir e desfazer. Com TalkBack e fonte ampliada, conferir o anúncio do saldo, a ordem das linhas e o acesso ao histórico. Comparar Hoje, sequência, mapa e Insights.
+- [ ] Com títulos ocultos, conferir no aparelho que uma pendência parcial recebe lembrete sem nome ou valor. Em outra janela, concluir antes do envio e verificar que não chega lembrete. Uma correção deve aguardar a próxima execução elegível.
+- [x] No Chromium, simular conflito temporário na web, usar **Tentar novamente** pelo teclado e conferir que o identificador é o mesmo, o lançamento aparece uma vez e o foco volta à rotina.
+
 ## 2.32.0 Registro de metas
 
 - [ ] Com teclado na web e TalkBack no Android, testar ambos os temas, fonte ampliada e movimento reduzido. Conferir o foco no primeiro erro, a leitura do saldo e a ordem das linhas após uma conclusão.

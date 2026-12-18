@@ -15,15 +15,18 @@ As seis etapas foram implementadas e publicadas até a 2.29.0. Ver [changelog](.
 
 ## P2 · Metas quantitativas
 
-**Em andamento.** As etapas 1 a 4 do [plano funcional](P2-METAS-QUANTITATIVAS.md) estão implementadas. A 2.32.0 inclui criação, registro e histórico na web e no Android. A etapa 5 começa pela [validação em aparelho e navegador](MANUAL-CHECKS.md), incluindo acessibilidade e sincronização entre versões.
+**Etapa 5 em validação.** As interfaces da 2.32.0 e a correção de concorrência da 2.32.1 estão cobertas pelos [testes de integração](P2-METAS-QUANTITATIVAS.md#matriz-mínima-de-aceite). Faltam as verificações em Android físico e a publicação autorizada.
 
 - [x] Definir e testar contratos e regras de precisão, vigência, conclusão, correção, estorno e recuperação.
 - [x] Persistir versões e lançamentos no D1 e SQLite e integrar a API com compatibilidade entre versões.
 - [x] Integrar a fila offline, o espelho de metas e a resolução de conflitos no Android.
 - [x] Oferecer acompanhamento binário, por quantidade ou por duração, com unidade, meta, incremento rápido e registro manual.
 - [x] Exibir progresso parcial e histórico de valores, com correção e Desfazer.
-- [ ] Preservar metas anteriores, conclusões e incrementos concorrentes, inclusive no Android offline.
-- [ ] Validar Hoje, atrasos, mapa, sequências, Insights atuais e notificações.
+- [x] Preservar metas anteriores, conclusões e incrementos concorrentes, inclusive no Android offline.
+- [x] Validar Hoje, atrasos, mapa, sequências, Insights e notificações simuladas.
+- [x] Ensaiar restauração isolada no D1 local e recuperação da fila em SQLite.
+- [ ] Concluir a [validação manual](MANUAL-CHECKS.md#2321-integração-de-metas) no Android, incluindo TalkBack e notificações reais.
+- [ ] Após autorização, seguir a [ordem de publicação](DEPLOYMENT.md) e conferir a versão ativa nos clientes.
 
 ## P3 · Metas semanais flexíveis
 

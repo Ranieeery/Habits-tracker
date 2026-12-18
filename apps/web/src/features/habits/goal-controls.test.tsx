@@ -20,7 +20,11 @@ const quantity: QuantitativeGoal = {
 	target: 500000,
 	step: 250000,
 };
-function setup(goal: QuantitativeGoal = quantity, retry = false, path = "/") {
+function setup(
+	goal: QuantitativeGoal = quantity,
+	retry: boolean | "conflict" = false,
+	path = "/"
+) {
 	const routes = goalRoutes([
 		{
 			habit_id: water.id,
@@ -46,6 +50,19 @@ function setup(goal: QuantitativeGoal = quantity, retry = false, path = "/") {
 					completed_habit_ids: [],
 				}),
 			[push]: async (req) => {
+				if (retry === "conflict") {
+					retry = false;
+					return json(
+						{
+							error: {
+								code: "conflict",
+								message: "Retry",
+								details: { reason: "retry" },
+							},
+						},
+						409
+					);
+				}
 				const response = await routes[push](req);
 				if (retry) {
 					retry = false;
@@ -91,6 +108,28 @@ describe("quantitative progress", () => {
 			expect(await screen.findByText("Meta atingida")).toBeVisible();
 		}
 	);
+	it("retries a transient write conflict with the same mutation and preserves focus on completion", async () => {
+		const { user, requests } = setup(
+			{ ...quantity, step: quantity.target },
+			"conflict"
+		);
+		const add = await screen.findByRole("button", {
+			name: "Adicionar 500 ml a Beber água",
+		});
+		await user.click(add);
+		const retry = await screen.findByRole("button", {
+			name: "Tentar novamente",
+		});
+		expect(add).toBeDisabled();
+		await user.click(retry);
+		expect(await screen.findByText("Meta atingida")).toBeVisible();
+		const writes = requests.filter((r) => r.url.endsWith("/sync/goals/push"));
+		expect(writes).toHaveLength(2);
+		expect(await writes[0]!.json()).toEqual(await writes[1]!.json());
+		expect(
+			screen.getByRole("button", { name: /Beber água.*Meta atingida/ })
+		).toHaveFocus();
+	});
 	it("replays the same entry after a lost response", async () => {
 		const { user } = setup(quantity, true);
 		await user.click(

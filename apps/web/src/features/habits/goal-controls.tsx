@@ -483,13 +483,15 @@ export function GoalControls({
 		} catch (error) {
 			const reason = goalError(error);
 			const message =
-				reason === "stale_total"
-					? "Outro aparelho alterou o saldo. Confira os valores e confirme novamente."
-					: reason === "invalid_balance"
-						? "O saldo ficaria negativo ou acima do limite. Revise as correções desta ocorrência antes de tentar novamente."
-						: reason === "already_reversed"
-							? "Este lançamento já foi estornado."
-							: errorMessage(error);
+				reason === "retry"
+					? "A rotina mudou durante o registro. Tente novamente para enviar o mesmo lançamento."
+					: reason === "stale_total"
+						? "Outro aparelho alterou o saldo. Confira os valores e confirme novamente."
+						: reason === "invalid_balance"
+							? "O saldo ficaria negativo ou acima do limite. Revise as correções desta ocorrência antes de tentar novamente."
+							: reason === "already_reversed"
+								? "Este lançamento já foi estornado."
+								: errorMessage(error);
 			setFailed({ m, message });
 			if (!open || m.type === "progress.reverse") toast.error(message);
 		} finally {
@@ -499,7 +501,8 @@ export function GoalControls({
 	const retry =
 		failed &&
 		(!(mutation.error instanceof ApiClientError) ||
-			mutation.error.status >= 500);
+			mutation.error.status >= 500 ||
+			(mutation.error.status === 409 && goalError(mutation.error) === "retry"));
 	const pending = mutation.isPending || !!retry;
 	const failure = failed && (
 		<div className="w-full text-sm text-night-danger" role="alert">

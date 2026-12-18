@@ -194,6 +194,165 @@ describe("goal synchronization", () => {
 		expect((await pull("?cursor=1.100")).reset).toBe(true);
 		expect((await pull("?cursor=g1.9999999.0")).reset).toBe(true);
 	});
+	it("keeps a partial through postponement, undo, exceptions, pause and ending", async () => {
+		const { api, habit, headers, push, set, add, pull, facts } = await setup();
+		const path = "/v1/habits/" + habit.id;
+		const post = (suffix: string, body: unknown, method = "POST") =>
+			api.request(path + suffix, json(body, { headers, method }));
+		expect((await push(set)).status).toBe(200);
+		expect((await push(add(45))).status).toBe(200);
+		const move = id();
+		expect(
+			(
+				await post("/reschedules", {
+					id: move,
+					original_date: monday,
+					from_date: monday,
+					to_date: tuesday,
+					sequence: 1,
+				})
+			).status
+		).toBe(201);
+		expect((await push(add(15))).status).toBe(409);
+		expect(
+			(
+				await api.request(path + "/reschedules/" + move, {
+					headers,
+					method: "DELETE",
+				})
+			).status
+		).toBe(200);
+		for (const kind of ["excused", "missed"]) {
+			const exception = { kind, date: monday };
+			expect(
+				(await post("/exceptions", { date: monday, exception, expected: null }))
+					.status
+			).toBe(200);
+			expect((await push(add(15))).status).toBe(409);
+			expect(
+				(
+					await post("/exceptions", {
+						date: monday,
+						exception: null,
+						expected: exception,
+					})
+				).status
+			).toBe(200);
+		}
+		const pause = {
+			end_date: null,
+			pauses: [{ start_date: monday, resume_date: tuesday }],
+		};
+		expect(
+			(await post("", { lifecycle: pause, expected_lifecycle: null }, "PATCH"))
+				.status
+		).toBe(200);
+		expect((await push(add(15))).status).toBe(409);
+		expect(
+			(
+				await post(
+					"",
+					{
+						lifecycle: { ...pause, end_date: monday },
+						expected_lifecycle: pause,
+					},
+					"PATCH"
+				)
+			).status
+		).toBe(200);
+		api.setNow(tuesday + "T15:00:00Z");
+		expect((await push(add(15, tuesday))).status).toBe(409);
+		expect((await pull()).entries.map((e) => e.delta)).toEqual([45]);
+		expect((await facts()).changes.completions).toHaveLength(0);
+	});
+	it("credits surplus once, reopens on correction and preserves previous units when reverting to binary", async () => {
+		const { api, habit, headers, push, set, add, pull, facts, fields } =
+			await setup();
+		await push(set);
+		for (const n of [45, 15, 10]) expect((await push(add(n))).status).toBe(200);
+		expect((await facts()).changes.completions).toMatchObject([
+			{ date: monday, deleted_at: null },
+		]);
+		expect(
+			(
+				await push({
+					...fields,
+					mutation_id: id(),
+					type: "progress.correct",
+					expected_revision: 3,
+					expected_total: 70,
+					total: 50,
+				})
+			).status
+		).toBe(200);
+		expect((await facts()).changes.completions[0]?.deleted_at).toEqual(
+			expect.any(Number)
+		);
+		const thursday = "2026-12-17";
+		const distance = {
+			id: id(),
+			effective_date: thursday,
+			goal: { type: "quantity", unit: "km", target: 300, step: 100 },
+		} as const;
+		expect(
+			(
+				await push({
+					...set,
+					mutation_id: id(),
+					expected_version_id: set.version.id,
+					version: distance,
+				})
+			).status
+		).toBe(200);
+		api.setNow(thursday + "T15:00:00Z");
+		for (const n of [100, 200])
+			expect(
+				(
+					await push({
+						...add(n, thursday),
+						goal_version_id: distance.id,
+						origin_date: thursday,
+					})
+				).status
+			).toBe(200);
+		const next = "2026-12-21";
+		const binary = {
+			id: id(),
+			effective_date: next,
+			goal: { type: "binary" },
+		} as const;
+		expect(
+			(
+				await push({
+					...set,
+					mutation_id: id(),
+					expected_version_id: distance.id,
+					version: binary,
+				})
+			).status
+		).toBe(200);
+		api.setNow(next + "T15:00:00Z");
+		const toggle = (date: string) =>
+			api.request(
+				"/v1/habits/" + habit.id + "/completions/" + date,
+				json({ completed: true }, { method: "PUT", headers })
+			);
+		expect((await toggle(thursday)).status).toBe(409);
+		expect((await toggle(next)).status).toBe(200);
+		expect((await pull()).states[0]?.history).toEqual([
+			set.version,
+			distance,
+			binary,
+		]);
+		expect((await pull()).entries.map((e) => e.delta)).toEqual([
+			45, 15, 10, -20, 100, 200,
+		]);
+		expect(
+			(await facts()).changes.completions
+				.filter((c) => c.deleted_at === null)
+				.map((c) => c.date)
+		).toEqual([thursday, next]);
+	});
 	it("locks the version once touched even after a reversal", async () => {
 		const { push, set, add, fields, pull } = await setup();
 		await push(set);

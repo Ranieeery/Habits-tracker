@@ -2,11 +2,13 @@ import {
 	GoalMutation,
 	type GoalProgressEntry,
 	type GoalHistory,
+	type QuantitativeGoal,
 } from "@habits/contracts";
 import {
 	applyGoalEdit,
 	applyGoalProgress,
 	goalProgress,
+	goalValue,
 	goalTouchedOrigins,
 	goalVersionAt,
 	completionKey,
@@ -242,4 +244,72 @@ export async function localGoals(
 		supported,
 		pending: queue.filter((row) => row.mutation.habit_id === id),
 	};
+}
+
+export interface DayGoal {
+	user: string;
+	origin: string;
+	version: string;
+	goal: QuantitativeGoal;
+	progress: NonNullable<ReturnType<typeof goalProgress>>;
+	label: string;
+	recoveredLater?: boolean;
+}
+
+export async function readDayGoals(
+	local: LocalStore,
+	date: string,
+	occurrences: { id: string; origin: string }[],
+	now: () => number,
+	newId: () => string
+) {
+	const user = await local.getMeta("user_id");
+	const labels: Record<string, DayGoal> = {};
+	if (!user) return labels;
+	const ids = new Set(await local.goalHabitIds(user));
+	const rows = await local.readGoalOutbox(user);
+	for (const row of rows) ids.add(row.mutation.habit_id);
+	for (const { id, origin } of occurrences) {
+		if (!ids.has(id)) continue;
+		const view = rows.some((e) => e.mutation.habit_id === id)
+			? await localGoals(local, user, id, now(), newId)
+			: await local.readGoals(user, id, origin);
+		if (!view) continue;
+		const version = goalVersionAt(view.history, origin);
+		if (!version) continue;
+		const goal = version.goal;
+		if (goal.type === "binary") continue;
+		const entries = view.entries.filter(
+			(e) => e.mutation.origin_date === origin
+		);
+		const current = goalProgress(goal, entries);
+		const balance = goalProgress(
+			goal,
+			entries.filter((e) => e.mutation.date <= date)
+		);
+		const progress = current &&
+			balance && { ...balance, revision: current.revision };
+
+		if (!progress) throw new Error("Saldo inválido.");
+		const label =
+			goalValue(progress.total, goal) +
+			" de " +
+			goalValue(goal.target, goal) +
+			" · " +
+			(progress.remaining
+				? "Faltam " + goalValue(progress.remaining, goal)
+				: "Meta atingida");
+		labels[id] = {
+			user,
+			origin,
+			version: version.id,
+			goal,
+			progress,
+			recoveredLater: !!current?.completedOn && current.completedOn > date,
+			label,
+		};
+	}
+	if ((await local.getMeta("user_id")) !== user)
+		return {} as Record<string, DayGoal>;
+	return labels;
 }
