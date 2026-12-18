@@ -9,33 +9,45 @@ As prioridades orientam o desenvolvimento ocasional do projeto, sem prazos defin
 
 ## P1 · Redesign e modo claro
 
-Seguir a [auditoria de interface](AUDITORIA-UX.md) e o [guia de design](../DESIGN.md). Preservar o tema escuro, o roxo, a tipografia e o mapa como parte central da identidade. Validar cada etapa na web e no Android.
+As seis etapas foram implementadas e publicadas até a 2.29.0. Ver [changelog](../CHANGELOG.md), [guia de design](../DESIGN.md) e [auditoria de interface](AUDITORIA-UX.md).
 
-1. **Temas e acessibilidade · implementados na 2.23.0.** Falta validar o [novo build Android](DEPLOYMENT.md) em aparelho com os [testes de tema, foco e mapa](MANUAL-CHECKS.md).
-2. **Hoje e pendências · ajustados na 2.25.1.** Ordem personalizada única e correção do Desfazer na web. Validar [conclusão e ordem no aparelho](MANUAL-CHECKS.md).
-3. **Desktop · implementado na 2.25.0.** Painel do dia ampliado, indicadores alinhados ao mapa, semana navegável e agenda de 14 dias. Ver [guia visual](../DESIGN.md#hoje-e-pendências).
-4. **Criação e edição · implementadas na 2.27.0.** Ver [formulários de rotina e tarefa](../DESIGN.md#criação-e-edição). Validar [teclado, foco, reaproveitamento e edição no aparelho](MANUAL-CHECKS.md).
-5. **Mapa · implementado na 2.28.0.** Ver [legenda e navegação](../DESIGN.md#mapa-de-atividade). Validar [gestos, rotação, TalkBack e brilho no aparelho](MANUAL-CHECKS.md).
-6. **Demais telas e acabamento · implementados na 2.29.0.** A divisão [Geral e Arquivados](ARCHITECTURE.md#geral-e-arquivados) chegou na 2.26.0. Hábitos, Histórico, Insights e Ajustes foram revisados e as [descrições](DESIGN.md#descrições) ganharam formatação. Conferir [retorno ao Histórico, TalkBack, fonte ampliada, teclado e movimento reduzido no aparelho](MANUAL-CHECKS.md).
+- [ ] Concluir as [verificações em aparelho](MANUAL-CHECKS.md) das versões 2.23.0 a 2.29.0, incluindo temas, ordem e Desfazer, Histórico, formulários, mapa, teclado, TalkBack, fonte ampliada e movimento reduzido.
 
-## P2 · Insights
+## P2 · Metas quantitativas
+
+**Etapa 5 em validação.** As interfaces da 2.32.0 e a correção de concorrência da 2.32.1 estão cobertas pelos [testes de integração](P2-METAS-QUANTITATIVAS.md#matriz-mínima-de-aceite). Faltam as verificações em Android físico e a publicação autorizada.
+
+- [x] Definir e testar contratos e regras de precisão, vigência, conclusão, correção, estorno e recuperação.
+- [x] Persistir versões e lançamentos no D1 e SQLite e integrar a API com compatibilidade entre versões.
+- [x] Integrar a fila offline, o espelho de metas e a resolução de conflitos no Android.
+- [x] Oferecer acompanhamento binário, por quantidade ou por duração, com unidade, meta, incremento rápido e registro manual.
+- [x] Exibir progresso parcial e histórico de valores, com correção e Desfazer.
+- [x] Preservar metas anteriores, conclusões e incrementos concorrentes, inclusive no Android offline.
+- [x] Validar Hoje, atrasos, mapa, sequências, Insights e notificações simuladas.
+- [x] Ensaiar restauração isolada no D1 local e recuperação da fila em SQLite.
+- [ ] Concluir a [validação manual](MANUAL-CHECKS.md#2321-integração-de-metas) no Android, incluindo TalkBack e notificações reais.
+- [ ] Após autorização, seguir a [ordem de publicação](DEPLOYMENT.md) e conferir a versão ativa nos clientes.
+
+## P3 · Metas semanais flexíveis
+
+- [ ] Permitir frequência sem dias fixos, como treinar três vezes por semana. Definir quando vários registros no mesmo dia contam como sessões distintas.
+- [ ] Permitir acumular quantidade ou duração ao longo da semana, como estudar quatro horas.
+- [ ] Definir início da semana e efeitos de pausas, dispensas, semanas incompletas e atrasos nas taxas, sequências e dias perfeitos do mapa.
+
+## P4 · Insights aprofundados
 
 - [ ] Criar uma página por hábito com gráficos de evolução e detalhes das ocorrências.
-- [ ] Oferecer uma revisão semanal que permita comparar o planejado, o concluído e as recuperações.
+- [ ] Oferecer uma revisão semanal que compare o planejado, o concluído e as recuperações.
 - [ ] Comparar períodos equivalentes de anos diferentes, respeitando o filtro do mapa.
+- [ ] Mostrar evolução dos valores, médias por unidade e frequência de cumprimento das metas por ocorrência e por semana.
 
-## P3 · Acesso rápido e portabilidade
+## P5 · Acesso rápido e portabilidade
 
 - [ ] Reordenar hábitos por arraste no Android, preservando as setas como alternativa acessível.
 - [ ] Criar widgets Android para consultar as pendências de hoje.
 - [ ] Exportar dados em CSV e JSON.
 
-## P4 · Metas flexíveis
-
-- [ ] Permitir hábitos quantitativos com unidade, meta e registro de progresso parcial.
-- [ ] Permitir metas semanais sem exigir dias fixos. Definir como pausas, dispensas e semanas incompletas afetam a taxa, as sequências e o mapa.
-
-## P5 · Notificações e uso offline
+## P6 · Notificações e experiência offline
 
 - [ ] Reduzir lembretes de ocorrências já concluídas offline e evitar que hábitos recém-criados fiquem de fora do resumo da manhã. Verificar o que o aparelho consegue reconciliar antes da sincronização com a API.
 - [ ] Permitir concluir hábitos pela notificação no Android. Decidir entre uma ação coletiva e ações por hábito. Testar com o app fechado e sem rede antes de definir se será necessária uma tarefa em segundo plano ou um novo build. Manter o toque padrão para clientes antigos.

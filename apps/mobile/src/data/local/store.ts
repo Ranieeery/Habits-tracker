@@ -1,4 +1,4 @@
-// Every SQL statement of the local database: the server mirror, the outbox of
+// SQL statements of the local database: the server mirror, the outbox of
 // mutations, and small key/value metadata. No domain rules here: those live
 // in @habits/core (`materialize`, `remapIds`, ...) and in the repository and
 // sync engine that call this store.
@@ -25,6 +25,16 @@ import {
 	isCalendarDate,
 	remapIds,
 } from "@habits/core";
+import {
+	clearGoalMirror,
+	createGoalMirror,
+	type GoalMirror,
+} from "./goal-mirror.ts";
+import {
+	createGoalOutbox,
+	commitGoals,
+	type GoalCommit,
+} from "./goal-outbox.ts";
 import { migrate } from "./migrations.ts";
 import type { SqlDatabase, SqlExecutor, SqlValue } from "./sql.ts";
 
@@ -58,6 +68,8 @@ export interface OutboxCounts {
 }
 
 export interface CommitSyncPullInput {
+	userId?: string;
+	goals?: GoalCommit;
 	changes: PulledChanges;
 	cursor: string;
 	clearAppliedOutbox?: boolean;
@@ -292,7 +304,8 @@ async function writeDesktopOrganizationIn(
 	await setMetaIn(tx, "org_synced", "1");
 }
 
-export interface LocalStore {
+export interface LocalStore
+	extends GoalMirror, ReturnType<typeof createGoalOutbox> {
 	getHistoryArchive(): Promise<{
 		userId: string;
 		archive: HistoryArchive | null;
@@ -414,7 +427,9 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 		)?.value ?? null;
 
 	const wipeWith = async (tx: SqlExecutor) => {
+		await clearGoalMirror(tx);
 		for (const table of [
+			"goal_outbox",
 			"habits",
 			"completions",
 			"reschedules",
@@ -427,6 +442,8 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 	};
 
 	return {
+		...createGoalMirror(db, currentUserIdIn),
+		...createGoalOutbox(db, currentUserIdIn),
 		getMeta,
 		async getHistoryArchive() {
 			return (await db()).transaction(async (tx) => {
@@ -528,7 +545,7 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 			const rows = await (
 				await db()
 			).all<{ state: OutboxState; n: number }>(
-				"SELECT state, COUNT(*) AS n FROM outbox GROUP BY state"
+				"SELECT state, COUNT(*) AS n FROM (SELECT state FROM outbox UNION ALL SELECT CASE WHEN state='failed' THEN 'failed' ELSE 'pending' END FROM goal_outbox) GROUP BY state"
 			);
 			const of = (state: OutboxState) =>
 				rows.find((row) => row.state === state)?.n ?? 0;
@@ -698,7 +715,18 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 				await db()
 			).transaction(async (tx) => {
 				const userId = await currentUserIdIn(tx);
+				if (input.userId !== undefined && input.userId !== userId)
+					throw new Error("Account changed");
+				if (input.goals)
+					await commitGoals(
+						tx,
+						userId,
+						input.goals,
+						input.snapshotSeq,
+						!!input.reset
+					);
 				if (input.reset) {
+					if (!input.goals) await clearGoalMirror(tx);
 					await tx.run("DELETE FROM habits");
 					await tx.run("DELETE FROM completions");
 					await tx.run("DELETE FROM reschedules");
@@ -736,6 +764,7 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 				await tx.run("DELETE FROM habits");
 				await tx.run("DELETE FROM completions");
 				await tx.run("DELETE FROM reschedules");
+				await clearGoalMirror(tx);
 				await tx.run("DELETE FROM desktop_organization");
 				await setMetaIn(tx, "cursor", null);
 				await setMetaIn(tx, "org_synced", null);

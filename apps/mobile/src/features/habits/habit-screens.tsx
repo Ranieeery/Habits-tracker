@@ -1,3 +1,5 @@
+import { GoalHistory } from "./goal-history.tsx";
+import { finishHabitSave } from "@habits/core";
 import { useHabitFooter } from "./habit-form-controls.tsx";
 import {
 	type DesktopHabitClassification,
@@ -141,6 +143,7 @@ export function NewHabitScreen() {
 					schedule,
 					start_date,
 					lifecycle,
+					saveGoal,
 					reuse: reuseInput,
 				}) => {
 					setError(undefined);
@@ -173,8 +176,10 @@ export function NewHabitScreen() {
 						{ id: habitId, name, description, schedule, start_date, lifecycle },
 						{
 							onSuccess: (habit) => {
-								toast("success", "Hábito criado", habit.name);
-								exit.leave();
+								finishHabitSave(saveGoal, habit.id, () => {
+									toast("success", "Hábito criado", habit.name);
+									exit.leave();
+								});
 							},
 							onError: (failure) => {
 								setSaveError(failure);
@@ -381,6 +386,7 @@ export function EditHabitScreen() {
 
 					return (
 						<View className="gap-10">
+							<GoalHistory habit={habit} />
 							{sheet === "pause" ? (
 								<PauseSheet
 									habits={[habit]}
@@ -410,7 +416,7 @@ export function EditHabitScreen() {
 								}
 								body={
 									confirmKind === "end"
-										? "Hoje será o último dia. O histórico fica preservado e você pode retomar depois."
+										? "Hoje será o último dia. A partir de amanhã, as pendências e os atrasos saem da lista. O progresso fica salvo e você pode retomar depois."
 										: confirmKind === "delete"
 											? `“${habit.name}” e todo o histórico dele saem do mapa e dos dias. Para manter o histórico, não apague este item.`
 											: confirmKind === "archive"
@@ -480,8 +486,10 @@ export function EditHabitScreen() {
 										},
 										{
 											onSuccess: () => {
-												toast("success", "Hábito salvo", values.name);
-												exit.leave();
+												finishHabitSave(values.saveGoal, habit.id, () => {
+													toast("success", "Hábito salvo", values.name);
+													exit.leave();
+												});
 											},
 											onError: (failure) => {
 												setSaveError(failure);

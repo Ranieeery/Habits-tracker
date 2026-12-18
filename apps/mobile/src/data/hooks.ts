@@ -66,6 +66,13 @@ export {
 	undoTaskMergeAction,
 	updateClassificationAction,
 } from "./organization-actions.ts";
+export {
+	useDayGoals,
+	useGoalProgress,
+	useGoalQueue,
+	useRecordGoal,
+} from "./sync/goal-hooks.ts";
+export type { GoalReview } from "./sync/goal-review.ts";
 export { invalidateHabitData, queryKeys } from "./query-keys.ts";
 export {
 	useDiscardFailures,
@@ -541,8 +548,22 @@ export function useDaySyncStates(date: CalendarDate) {
 	}, [pending, failed, date, queryClient]);
 	return useQuery({
 		queryKey: queryKeys.daySyncStates(date),
-		queryFn: async () =>
-			daySyncStatesFromOutbox(await local.readOutbox(), date),
+		queryFn: async () => {
+			const states = daySyncStatesFromOutbox(await local.readOutbox(), date);
+			const user = await local.getMeta("user_id");
+			if (user)
+				for (const { mutation: m, state } of await local.readGoalOutbox(user)) {
+					if (
+						m.type === "goal.set"
+							? m.version.effective_date !== date
+							: m.date !== date
+					)
+						continue;
+					if (states[m.habit_id] !== "failed")
+						states[m.habit_id] = state === "failed" ? "failed" : "pending";
+				}
+			return states;
+		},
 	});
 }
 

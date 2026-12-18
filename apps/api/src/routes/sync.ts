@@ -21,10 +21,13 @@ import {
 	syncState,
 	writeWindow,
 } from "@habits/core";
+import { blocksBinaryWrite, readsGoals } from "../http/goal-access.ts";
+import { goalAccess } from "../repos/goal-access.ts";
 import { createRoute } from "@hono/zod-openapi";
 import { router } from "../http/context.ts";
 import {
 	commonErrors,
+	conflictError,
 	errorBody,
 	jsonBody,
 	jsonResponse,
@@ -38,6 +41,7 @@ import type { HabitFieldChanges } from "../repos/habits.ts";
 import { readDesktopOrganization } from "../repos/desktop-organization.ts";
 import { uuidV7 } from "../lib/ids.ts";
 import {
+	GoalSnapshotConflict,
 	findProcessedMutations,
 	findTakenIds,
 	loadSyncRecords,
@@ -70,6 +74,7 @@ const pushRoute = createRoute({
 	responses: {
 		200: jsonResponse(SyncPushResponse, "One result per mutation"),
 		...commonErrors,
+		...conflictError,
 	},
 });
 
@@ -152,7 +157,8 @@ export const syncRoutes = router()
 				}
 			}
 		}
-		const [processed, org] = await Promise.all([
+		const [goals, processed, org] = await Promise.all([
+			goalAccess(db, userId),
 			findProcessedMutations(
 				db,
 				userId,
@@ -231,6 +237,24 @@ export const syncRoutes = router()
 				continue;
 			}
 
+			const history =
+				"habit_id" in mutation
+					? goals.histories.get(mutation.habit_id)
+					: undefined;
+			if (
+				history &&
+				(mutation.type === "completion.set"
+					? blocksBinaryWrite(history, mutation.date)
+					: !readsGoals(c) ||
+						("changes" in mutation && mutation.changes.schedule !== undefined))
+			) {
+				results[index] = rejected(mutation_id, {
+					code: "conflict",
+					message: "This operation conflicts with quantitative tracking",
+				});
+				firstResult.set(mutation_id, results[index]);
+				continue;
+			}
 			const outcome = applyMutation(state, mutation, ctx);
 			if (outcome.status === "rejected") {
 				results[index] = rejected(mutation_id, outcome.error);
@@ -289,6 +313,7 @@ export const syncRoutes = router()
 			db,
 			userId,
 			{
+				goalSeq: goals.seq,
 				newHabits: createdHabits.map((id) => state.habits.get(id)!),
 				habitUpdates: [...habitChanges].map(([id, changes]) => ({
 					habit: state.habits.get(id)!,
@@ -304,7 +329,17 @@ export const syncRoutes = router()
 				processed: processedNow,
 			},
 			now
-		);
+		).catch((error: unknown) => {
+			if (error instanceof GoalSnapshotConflict) return null;
+			throw error;
+		});
+		if (!storedIds)
+			return c.json(
+				errorBody("conflict", "Goal state changed during push", {
+					reason: "retry",
+				}),
+				409
+			);
 		// A concurrent push may have stored the same habit and date first.
 		for (const [index, key] of appliedCompletionKeys) {
 			const result = results[index];
@@ -368,6 +403,17 @@ export const syncRoutes = router()
 			const habitId =
 				item.kind === "habit" ? item.record.id : item.record.habit_id;
 			if (hidden.has(habitId)) continue;
+			// Retire an old cached checkbox when a previously binary habit switches.
+			if (!readsGoals(c) && page.quantitative.has(habitId)) {
+				if (item.kind === "habit") {
+					const { server_seq: _, ...habit } = item.record;
+					response.changes.habits.push({
+						...habit,
+						deleted_at: habit.deleted_at ?? habit.updated_at,
+					});
+				}
+				continue;
+			}
 			if (item.kind === "habit") {
 				const { server_seq: _, ...habit } = item.record;
 				response.changes.habits.push(habit);

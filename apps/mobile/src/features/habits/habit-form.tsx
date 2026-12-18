@@ -1,3 +1,5 @@
+import { useGoalFields } from "./goal-fields.tsx";
+import type { SaveFormGoal } from "@habits/core";
 import { FieldToggle } from "./habit-form-controls.tsx";
 import {
 	descriptionSummary,
@@ -94,6 +96,7 @@ const CATEGORIES = [
 const isTask = (kind: RepeatKind) => kind === "once" || kind === "deadline";
 
 export interface HabitFormValues extends LifecycleChange {
+	saveGoal?: SaveFormGoal;
 	name: string;
 	/** Trimmed; empty = none (2.12.0). */
 	description: string;
@@ -490,13 +493,6 @@ export function HabitForm({
 		? formLifecycle(end, originalLifecycle, start, today, isTask(draft.kind))
 		: { changes: {} };
 	const lifecycle = period.changes.lifecycle ?? originalLifecycle;
-	const dirty =
-		source !== null ||
-		!!period.error ||
-		!!period.changes.lifecycle ||
-		isHabitFormDirty(baseline, { name, description, draft });
-	useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
-
 	const update = (changes: Partial<HabitDraft>) => {
 		setRetroactive(false);
 		showConfirm(null);
@@ -539,6 +535,38 @@ export function HabitForm({
 		initial !== undefined &&
 		built?.ok === true &&
 		!sameSchedule(initial.schedule, built.schedule);
+	const goalFields = useGoalFields(
+		draft
+			? {
+					id: initial?.id ?? "",
+					start_date: built?.ok
+						? built.start_date
+						: (initial?.start_date ?? today),
+					schedule: built?.ok
+						? built.schedule
+						: (initial?.schedule ?? {
+								type: "weekdays",
+								days: [0, 1, 2, 3, 4, 5, 6],
+							}),
+					lifecycle: lifecycle,
+					archived_at: initial?.archived_at ?? null,
+					deleted_at: null,
+				}
+			: null,
+		today,
+		scheduleOptions,
+		scheduleChanged,
+		!!draft && isTask(draft.kind),
+		() => showConfirm(null)
+	);
+	const dirty =
+		goalFields.dirty ||
+		source !== null ||
+		!!period.error ||
+		!!period.changes.lifecycle ||
+		isHabitFormDirty(baseline, { name, description, draft });
+	useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
+
 	const canCorrect = scheduleChanged && initial.start_date < today;
 	const correction = canCorrect && retroactive;
 	const edit = scheduleChanged
@@ -603,7 +631,11 @@ export function HabitForm({
 			: null;
 
 	const submit = () => {
-		if (pending || choosingSource) return;
+		if (pending || choosingSource || goalFields.busy) return;
+		if (goalFields.retry) {
+			goalFields.retry();
+			return;
+		}
 		const parsedName = HabitName.safeParse(name);
 		const nextNameError = parsedName.success
 			? undefined
@@ -634,12 +666,17 @@ export function HabitForm({
 			}
 			return;
 		}
+		if (!goalFields.validate()) {
+			setCustomized(true);
+			return;
+		}
 		const trimmed = description.trim();
 
 		const values: HabitFormValues =
 			built?.ok === true
 				? {
 						...period.changes,
+						...(goalFields.saveGoal && { saveGoal: goalFields.saveGoal }),
 						name: parsedName.data,
 						description: trimmed,
 						...(!initial || edit ? { schedule: built.schedule } : {}),
@@ -734,6 +771,24 @@ export function HabitForm({
 
 	const showFrequency = frequencyOpen || !!kindError;
 	const showStartDate = startOpen || !!errors.start;
+	if (goalFields.retry)
+		return (
+			<View>
+				<Text
+					accessibilityLiveRegion="polite"
+					className="text-base text-night-foreground"
+				>
+					{goalFields.busy
+						? "Salvando meta…"
+						: "A rotina foi salva, mas a meta não. Tente novamente ou reabra a edição para conferir a vigência."}
+				</Text>
+				<Button
+					label="Tentar salvar meta"
+					disabled={goalFields.busy}
+					onPress={goalFields.retry}
+				/>
+			</View>
+		);
 	const showEnd = endOpen || !!(showEndError && period.error);
 	return (
 		<View className="gap-4">
@@ -1164,6 +1219,7 @@ export function HabitForm({
 							</View>
 						) : null}
 
+						{goalFields.controls}
 						<View
 							accessibilityLiveRegion="polite"
 							className="rounded-md border border-night-border bg-night-bg px-3 py-2"
@@ -1173,6 +1229,11 @@ export function HabitForm({
 									<Text className="text-sm text-night-foreground">
 										{preview.summary}
 									</Text>
+									{goalFields.summary ? (
+										<Text className="text-sm text-night-muted">
+											{goalFields.summary}
+										</Text>
+									) : null}
 									{lifecycle?.end_date ? (
 										<Text className="text-sm text-night-muted">
 											Último dia: {formatDayMonthYear(lifecycle.end_date)}

@@ -1,3 +1,4 @@
+import { finishHabitSave } from "@habits/core";
 import { useHabitFooter } from "@/features/habits/habit-form-controls.tsx";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { EXCEPTION_REASON_MAX_LENGTH } from "@habits/contracts";
@@ -35,6 +36,7 @@ import {
 	useNewId,
 	useRescheduleHabit,
 	useScheduleOptions,
+	useDayGoals,
 	useSetException,
 	useSyncStatus,
 	useUndoReschedule,
@@ -396,10 +398,12 @@ export function HabitActionsSheet({
 			},
 			{
 				onSuccess: () => {
-					setFormConfirm(null);
-					setMode("actions");
-					onClose();
-					toast("success", "Hábito salvo", values.name);
+					finishHabitSave(values.saveGoal, target.id, () => {
+						setFormConfirm(null);
+						setMode("actions");
+						onClose();
+						toast("success", "Hábito salvo", values.name);
+					});
 				},
 				onError: (failure) => {
 					setFormConfirm(null);
@@ -442,6 +446,24 @@ export function HabitActionsSheet({
 
 	const target = habit;
 	const selectedDate = context?.exceptionDate;
+	const exceptionGoals = useDayGoals(
+		selectedDate ?? today,
+		open &&
+			selectedDate &&
+			context &&
+			target &&
+			(mode === "excused" || mode === "missed")
+			? [
+					{
+						id: target.id,
+						origin:
+							reschedules.byHabit.get(target.id)?.byEffective.get(selectedDate)
+								?.original ?? context.occurrence.original,
+					},
+				]
+			: []
+	);
+	const exceptionGoal = target ? exceptionGoals.data?.[target.id] : undefined;
 	const organization = orgQuery.data;
 	const offline = syncStatus.state === "offline";
 	const classification =
@@ -549,6 +571,18 @@ export function HabitActionsSheet({
 								? "A ocorrência fica fora da taxa de conclusão."
 								: "A falta continua contando na taxa de conclusão."}
 						</Text>
+						{exceptionGoals.isError ? (
+							<Text className="text-sm text-night-danger">
+								Não foi possível conferir o saldo. Tente novamente.
+							</Text>
+						) : exceptionGoal?.progress.total ? (
+							<Text className="text-base text-night-warning">
+								{exceptionGoal.label}.{" "}
+								{exceptionGoal.progress.completedOn
+									? "Corrija o saldo para abaixo da meta antes de continuar."
+									: "O valor registrado ficará guardado."}
+							</Text>
+						) : null}
 						{mode === "missed" ? (
 							<TextField
 								label="Justificativa (opcional)"
@@ -564,7 +598,10 @@ export function HabitActionsSheet({
 						) : null}
 						<FieldError>{error}</FieldError>
 						<Button
-							pending={exception.isPending}
+							pending={exception.isPending || exceptionGoals.isPending}
+							disabled={
+								!exceptionGoals.data || !!exceptionGoal?.progress.completedOn
+							}
 							label={
 								mode === "excused" ? "Dispensar ocorrência" : "Registrar falta"
 							}

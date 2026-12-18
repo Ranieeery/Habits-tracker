@@ -35,12 +35,13 @@ const titles = {
 	vacation: "Modo férias",
 };
 const descriptions = {
-	pause: "A pausa começa hoje. Não há faltas nem lembretes durante a pausa.",
-	end: "Hoje será o último dia. Os registros anteriores ficam preservados.",
+	pause:
+		"A pausa começa hoje. As pendências de hoje e os atrasos saem da lista. O progresso fica salvo. Durante a pausa não há faltas nem lembretes.",
+	end: "Hoje será o último dia. A partir de amanhã, as pendências e os atrasos saem da lista. O progresso fica salvo.",
 	resume:
 		"A rotina volta hoje. Os dias sem atividade continuam fora da contagem.",
 	vacation:
-		"Escolha as rotinas que quer pausar a partir de hoje. A pausa não gera faltas nem lembretes.",
+		"Escolha as rotinas que quer pausar a partir de hoje. As pendências de hoje e os atrasos das selecionadas saem da lista. O progresso fica salvo. A pausa não gera faltas nem lembretes.",
 };
 
 export function RoutineDialog({

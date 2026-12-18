@@ -11,6 +11,8 @@ export * from "./description.ts";
 export * from "./digest.ts";
 export * from "./grid.ts";
 export * from "./heatmap.ts";
+export * from "./goal.ts";
+export * from "./goal-progress.ts";
 export * from "./habit-actions.ts";
 export * from "./habit-draft.ts";
 export * from "./habit-form-dirty.ts";
@@ -41,3 +43,4 @@ export * from "./schedule-history.ts";
 export * from "./schedule-impact.ts";
 
 export * from "./exception.ts";
+export * from "./goal-draft.ts";

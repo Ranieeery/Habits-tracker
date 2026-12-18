@@ -14,6 +14,7 @@ import {
 	scheduleEditConflict,
 } from "@habits/core";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { goalSnapshotMatches } from "./goal-access.ts";
 import type { Db } from "../db/client.ts";
 import { fromHabitRow, toHabitPatchRow, toHabitRow } from "../db/records.ts";
 import { habits } from "../db/schema.ts";
@@ -88,6 +89,7 @@ export async function updateHabit(
 	changes: UpdateHabitRequest,
 	now: number,
 	today: CalendarDate | undefined,
+	goalSeq: number,
 	check?: (current: Habit) => ApiErrorBody | null
 ): Promise<Habit | { error: ApiErrorBody } | null> {
 	const snapshot = await getLiveRow(db, userId, habitId);
@@ -118,6 +120,7 @@ export async function updateHabit(
 			and(
 				ownedBy(userId),
 				eq(habits.id, habitId),
+				goalSnapshotMatches(userId, goalSeq, habitId),
 				guarded ? eq(habits.server_seq, snapshot.server_seq) : undefined
 			)
 		)

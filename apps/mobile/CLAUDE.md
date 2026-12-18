@@ -101,3 +101,9 @@ Use the shared grid, interval and summary helpers in core. Keep the [heatmap leg
 ## Habits and History
 
 Keep history filters and scroll state scoped to the signed-in account. Keep the view in memory within the authenticated stack. Never put searches in route parameters. Render descriptions using the shared [parser](../../docs/ARCHITECTURE.md#formatação-das-descrições) and DescriptionText.
+
+## Quantitative goal mirror
+
+SQLite v9 stores goal histories, accepted entries and a separate per-account pull cursor. Use `applyGoalPullPage` with the account and cursor captured before the request. A false result discards a stale page. Wait for `has_more` to be false before treating the ledger as complete. Full mirror resets clear the goal feed too, preserving the outbox. SQLite v10 adds a per-account goal outbox. The engine commits both streams via `commitSyncPull` only after their snapshot sequences agree. Preserve the queue through resets and keep applied entries until reflected in the mirror. Use the goal hooks exported by `data/hooks.ts` for progress and conflict review. See [offline goals](../../docs/ARCHITECTURE.md#fila-de-metas-no-android).
+
+Use `useDayGoals` for occurrence summaries and `useGoalProgress` for editing and history. Send quantitative writes through `useRecordGoal` with the account captured at read time. Save the routine before its first goal and retry only the missing operation. Keep binary tasks on their existing path.

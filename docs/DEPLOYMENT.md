@@ -363,7 +363,7 @@ Depois de conferir as contagens, troque o `database_id` (e o `database_name`) em
 
 As sessões também vêm no backup. Alterações feitas depois do backup se perdem no servidor, mas os aparelhos com pendências no outbox as reenviam, e um cursor de sync maior que o do banco restaurado faz o app refazer o sync completo.
 
-`scripts/row-counts.sql` lista a contagem por tabela, `d1_migrations`, os triggers (8 até a migração 0014, sendo 6 de sincronização e 2 de organização) e o maior `seq`. Rode-o no banco de origem e no restaurado e compare. Em um ensaio com dados fictícios, confira também os valores de `server_seq` por registro, as versões de repetição, as exceções e os vínculos. Faça uma escrita no banco restaurado e verifique se a sequência avança.
+`scripts/row-counts.sql` lista a contagem por tabela, `d1_migrations`, os triggers (12 na migração 0016, incluindo os quatro de metas) e o maior `seq`. Rode-o no banco de origem e no restaurado e compare. Em um ensaio com dados fictícios, confira também os valores de `server_seq` por registro, as versões de repetição, as exceções e os vínculos. Faça uma escrita no banco restaurado e verifique se a sequência avança.
 
 #### Ensaio local do ciclo de vida
 
@@ -460,6 +460,12 @@ Alertas gratuitos:
 Fica de fora: alerta em tempo real de erros 5xx, CPU ou cron, e monitoramento de uptime frequente. Para isso, olhe os Workers Logs (3 dias de retenção) uma vez por semana ou depois de cada deploy.
 
 ### Checklist pós-deploy
+
+**Metas a partir da 2.30.0.** Aplicar `0016_quantitative_goals.sql` antes da API pelo workflow normal. Conferir as duas tabelas de metas na contagem de restauração. Antes de habilitar clientes, validar a [negociação de suporte](ARCHITECTURE.md#metas-quantitativas). Depois da primeira gravação quantitativa, manter uma API com proteção contra escritas binárias durante qualquer reversão de cliente. Uma API anterior desconhece essa proteção.
+
+No ensaio de reversão, exportar somente dados sintéticos e restaurar em uma instância vazia. Comparar `goal_states` (histórico e revisão), `goal_entries` (identificadores, deltas e ordem), conclusões e `sync_state` por conta antes de retomar escritas. Conferir chaves estrangeiras e o avanço de `server_seq` com um lançamento novo. No Wrangler 4.173.1, `d1 export` não aceita `--persist-to`. Para exportar uma origem de ensaio local, usar `--local --cwd` com uma configuração exclusiva de teste e o estado sintético em `.wrangler/state` desse diretório. Conferir o diretório antes do comando.
+
+Na reversão de cliente, verificar que o cliente antigo deixa de oferecer o checkbox para rotinas quantitativas e que uma gravação binária obsoleta é recusada. Ao voltar ao cliente compatível, conferir a versão vigente e o saldo. No Android, manter a fila local até receber a confirmação e reler os dois fluxos. Não limpar os dados do aplicativo durante o teste.
 
 **Histórico na 2.26.0.** Aplicar a migração D1 `0015_history_archive.sql` e publicar a API antes dos clientes. O workflow normal já segue essa ordem.
 

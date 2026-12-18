@@ -25,7 +25,7 @@ export function OverdueActions({
 	today: CalendarDate;
 	options: ScheduleOptions;
 	write?: RowWriteState;
-	onComplete: () => void;
+	onComplete?: () => void;
 	onAction: (
 		habit: Habit,
 		origin: View | null,
@@ -44,14 +44,16 @@ export function OverdueActions({
 	return (
 		<View className="gap-1 px-1 pt-1">
 			<View className="flex-row flex-wrap items-center gap-1">
-				<Button
-					variant="outline"
-					label="Concluir"
-					className="px-3"
-					accessibilityHint={hint + " · Registra a conclusão hoje"}
-					pending={write?.writing}
-					onPress={onComplete}
-				/>
+				{onComplete ? (
+					<Button
+						variant="outline"
+						label="Concluir"
+						className="px-3"
+						accessibilityHint={hint + " · Registra a conclusão hoje"}
+						pending={write?.writing}
+						onPress={onComplete}
+					/>
+				) : null}
 				{availability.state !== "hidden" ? (
 					<Button
 						ref={postpone}

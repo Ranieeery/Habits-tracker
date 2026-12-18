@@ -363,6 +363,7 @@ export function invalidateHabitData(queryClient: QueryClient) {
 		queryClient.invalidateQueries({ queryKey: queryKeys.habits }),
 		queryClient.invalidateQueries({ queryKey: queryKeys.organization }),
 		queryClient.invalidateQueries({ queryKey: queryKeys.days }),
+		queryClient.invalidateQueries({ queryKey: ["goal-preview"] }),
 		queryClient.invalidateQueries({ queryKey: queryKeys.summaries }),
 		queryClient.invalidateQueries({ queryKey: queryKeys.reschedules }),
 	]);

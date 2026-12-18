@@ -3,8 +3,8 @@
 // another user's record id) and `listSyncUsers` (the cron's purge loop).
 //
 // Statement budget (D1 Free: 50 queries per invocation; each statement of a
-// batch is counted): a push reads at most ~8 times and writes in one batch of
-// chunked multi-row statements; a pull is one batch of 9 reads.
+// batch is counted): a push reads at most ~9 times and writes in one batch of
+// chunked multi-row statements; a pull is one batch of 10 reads.
 import type {
 	CalendarDate,
 	Completion,
@@ -26,6 +26,7 @@ import {
 	sql,
 } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
+import { goalAccess, goalSnapshotMatches } from "./goal-access.ts";
 import { chunk, columnCount } from "../db/chunk.ts";
 import type { Db } from "../db/client.ts";
 import {
@@ -39,6 +40,7 @@ import {
 import {
 	completions,
 	desktopOrganization,
+	goalStates,
 	habitReschedules,
 	habits,
 	processedMutations,
@@ -170,7 +172,10 @@ export async function findTakenIds(
 	return taken;
 }
 
+export class GoalSnapshotConflict extends Error {}
+
 export interface SyncWrites {
+	goalSeq?: number;
 	newHabits: Habit[];
 	habitUpdates: { habit: Habit; changes: HabitFieldChanges; version: number }[];
 	/** Final state of every completion written (new or changed). */
@@ -194,6 +199,20 @@ export async function writeSyncChanges(
 	now: number
 ): Promise<Map<string, string>> {
 	const statements: BatchItem<"sqlite">[] = [];
+	// Abort the batch via seq's NOT NULL constraint only if goal state changed
+	// after validation. No processed ids can be committed in that case.
+	if (writes.goalSeq !== undefined && writes.processed.length)
+		statements.push(
+			db
+				.update(syncState)
+				.set({ seq: sql`NULL` })
+				.where(
+					and(
+						eq(syncState.user_id, userId),
+						sql`NOT (${goalSnapshotMatches(userId, writes.goalSeq)})`
+					)
+				)
+		);
 	for (const rows of chunk(writes.newHabits, columnCount(habits))) {
 		statements.push(
 			db.insert(habits).values(rows.map((habit) => toHabitRow(userId, habit)))
@@ -273,7 +292,17 @@ export async function writeSyncChanges(
 	}
 	const [first, ...rest] = statements;
 	if (!first) return new Map();
-	const results = await db.batch([first, ...rest]);
+	const results = await db
+		.batch([first, ...rest])
+		.catch(async (error: unknown) => {
+			// Distinguish a stale snapshot from unrelated SQL errors after rollback.
+			if (
+				writes.goalSeq !== undefined &&
+				(await goalAccess(db, userId)).seq !== writes.goalSeq
+			)
+				throw new GoalSnapshotConflict();
+			throw error;
+		});
 
 	const stored = new Map<string, string>();
 	for (const result of results.slice(
@@ -307,6 +336,7 @@ export interface ChangesPage {
 	total: number;
 	/** Every habit of the user (deleted included) with its schedule. */
 	schedules: Pick<Habit, "id" | "schedule">[];
+	quantitative: Set<string>;
 	/** Desktop organization version at this pull snapshot (0 when absent). */
 	organizationVersion: number;
 }
@@ -332,6 +362,7 @@ export async function readChanges(
 		rescheduleRows,
 		rescheduleCount,
 		organizationRows,
+		goalRows,
 	] = await db.batch([
 		db
 			.select({ seq: syncState.seq, purgedSeq: syncState.purged_seq })
@@ -397,6 +428,15 @@ export async function readChanges(
 			.select({ version: desktopOrganization.version })
 			.from(desktopOrganization)
 			.where(eq(desktopOrganization.user_id, userId)),
+		db
+			.select({ id: goalStates.habit_id })
+			.from(goalStates)
+			.where(
+				and(
+					eq(goalStates.user_id, userId),
+					sql`EXISTS (SELECT 1 FROM json_each(${goalStates.history}) WHERE json_extract(value,'$.goal.type') <> 'binary')`
+				)
+			),
 	]);
 	return {
 		position: state[0] ?? { seq: 0, purgedSeq: 0 },
@@ -417,6 +457,7 @@ export async function readChanges(
 			(completionCount[0]?.n ?? 0) +
 			(rescheduleCount[0]?.n ?? 0),
 		schedules: scheduleRows,
+		quantitative: new Set(goalRows.map((g) => g.id)),
 		organizationVersion: organizationRows[0]?.version ?? 0,
 	};
 }

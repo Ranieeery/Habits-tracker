@@ -4,6 +4,38 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.32.1 Integração de metas
+
+Usar uma conta de teste e repetir os [fluxos de registro](#2320-registro-de-metas). Os testes locais simulam o transporte de notificações e dois dispositivos com filas independentes.
+
+- [ ] Atualizar o Android com uma marcação binária pendente. Conferir a ordem, as tarefas e o saldo após reconectar. Repetir com um lançamento quantitativo em espera, reiniciando o app sem rede.
+- [ ] Em dois clientes, partir de 19/20 páginas, concluir e desfazer. Com TalkBack e fonte ampliada, conferir o anúncio do saldo, a ordem das linhas e o acesso ao histórico. Comparar Hoje, sequência, mapa e Insights.
+- [ ] Com títulos ocultos, conferir no aparelho que uma pendência parcial recebe lembrete sem nome ou valor. Em outra janela, concluir antes do envio e verificar que não chega lembrete. Uma correção deve aguardar a próxima execução elegível.
+- [x] No Chromium, simular conflito temporário na web, usar **Tentar novamente** pelo teclado e conferir que o identificador é o mesmo, o lançamento aparece uma vez e o foco volta à rotina.
+
+## 2.32.0 Registro de metas
+
+- [ ] Com teclado na web e TalkBack no Android, testar ambos os temas, fonte ampliada e movimento reduzido. Conferir o foco no primeiro erro, a leitura do saldo e a ordem das linhas após uma conclusão.
+- [ ] Criar rotinas de 2.000 ml com passo de 250 ml e de 1 h 30 min. Conferir vírgula decimal, precisão excedente, troca de modo e descarte do rascunho. Tarefas continuam binárias.
+- [ ] Em Hoje e Ativos, partir de 1.900 ml, somar 250 ml, desfazer em até seis segundos e adicionar só os 100 ml restantes. Corrigir para zero e estornar um lançamento pelo histórico. Conferir o efeito no dia e no mapa.
+- [ ] Editar uma meta após um registro desfeito. Confirmar a primeira data afetada e a preservação da unidade anterior. Testar recuperação, adiamento, pausa, dispensa e falta com saldo parcial.
+- [ ] Atravessar a meia-noite da conta com o registro aberto. Testar a confirmação de mudança de dia, os limites de 30 e 31 dias e o bloqueio do futuro.
+- [ ] Criar e registrar offline no Android após a primeira sincronização. Reiniciar, registrar também pela web, reconectar e verificar as duas contribuições. Simular perda da resposta e conflito de correção. Conferir que uma API antiga não aceita lançamentos.
+
+## 2.31.0 Fila de metas no Android
+
+Usar conta de teste com rotinas quantitativas preparadas na API. Até a etapa 4, preparar as operações pendentes em uma base de teste.
+
+- [ ] Atualizar da 2.30.0 com uma marcação binária pendente. Conectar e conferir a recuperação das rotinas antes ocultas. Em Hoje, verificar a unidade e o saldo em modo de leitura.
+- [ ] Reiniciar sem rede com um lançamento pendente, conferir o indicador e o aviso de saída. Reconectar com uma resposta perdida e verificar que o lançamento aparece uma vez.
+- [ ] Conferir uma correção concorrente em Ajustes → Sincronização com TalkBack, fonte ampliada e ambos os temas. Testar cancelar, confirmar e descartar. Alterar o saldo em outro aparelho durante a revisão e conferir a nova solicitação de confirmação.
+- [ ] Trocar de conta e conferir que a fila, as metas e os saldos da conta anterior não aparecem.
+
+## 2.30.0 Persistência de metas
+
+- [ ] Em aparelho de teste, atualizar uma instalação 2.29.0 com dados locais e uma marcação binária na fila. Abrir sem rede, conferir o histórico e reiniciar. Reconectar e confirmar que a marcação sincroniza uma única vez.
+- [ ] Conferir a troca de conta e a reconstrução do espelho após a migração SQLite v9. As telas de metas seguem previstas para a etapa 4.
+
 ## 2.29.0 Hábitos, Histórico, Insights e Ajustes
 
 - [ ] Nos dois temas, usar fonte ampliada e movimento reduzido. Em Hábitos, conferir “Novo hábito”, abrir as ações coletivas e reordenar com teclado ou TalkBack. Validar “Todos os dias” e uma rotina de dias alternados.

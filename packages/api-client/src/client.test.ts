@@ -26,6 +26,21 @@ const ok = (body: unknown, status = 200) =>
 	});
 
 describe("createApiClient", () => {
+	it.each([true, false])(
+		"advertises quantitative tracking only when enabled (%s)",
+		async (enabled) => {
+			const { fetch, requests } = fakeFetch(() => ok({}));
+			const api = createApiClient({
+				baseUrl: "http://api.test",
+				fetch,
+				quantitativeGoals: enabled,
+			});
+			await api.v1.sync.goals.pull.$get({ query: {} });
+			expect(requests[0]!.headers.get("x-habits-goal-version")).toBe(
+				enabled ? "1" : null
+			);
+		}
+	);
 	it("calls the /v1 routes with the bearer token", async () => {
 		const { fetch, requests } = fakeFetch(() => ok({ habits: [] }));
 		const api = createApiClient({

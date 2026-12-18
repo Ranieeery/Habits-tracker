@@ -6,6 +6,9 @@
 // (the sync cursor, set by triggers) is server bookkeeping: never written here
 // and dropped on read.
 import {
+	GoalHistory,
+	GoalSetMutation,
+	GoalProgressEntry,
 	Completion,
 	Habit,
 	HabitReschedule,
@@ -16,6 +19,8 @@ import {
 } from "@habits/contracts";
 import { roundDownToQuarter } from "@habits/core";
 import type {
+	goalEntries,
+	goalStates,
 	CompletionRow,
 	completions,
 	HabitRescheduleRow,
@@ -157,4 +162,53 @@ export function fromPushSubscriptionRow(
 			? { ...common, endpoint, p256dh, auth }
 			: { ...common, token }
 	);
+}
+
+export function toGoalStateRow(
+	userId: string,
+	habitId: string,
+	history: GoalHistory,
+	revision: number
+) {
+	return {
+		user_id: userId,
+		habit_id: habitId,
+		history: GoalHistory.parse(history),
+		revision,
+	} satisfies typeof goalStates.$inferInsert;
+}
+export function fromGoalStateRow(row: typeof goalStates.$inferSelect) {
+	return {
+		habit_id: row.habit_id,
+		history: GoalHistory.parse(row.history),
+		revision: row.revision,
+		server_seq: row.server_seq,
+	};
+}
+export function toGoalEntryRow(
+	userId: string,
+	change: GoalSetMutation | GoalProgressEntry
+) {
+	const entry = "mutation" in change ? GoalProgressEntry.parse(change) : null;
+	const mutation = entry?.mutation ?? GoalSetMutation.parse(change);
+	return {
+		user_id: userId,
+		habit_id: mutation.habit_id,
+		mutation_id: mutation.mutation_id,
+		origin_date:
+			mutation.type === "goal.set"
+				? mutation.version.effective_date
+				: mutation.origin_date,
+		mutation,
+		delta: entry?.delta ?? null,
+		write_token: crypto.randomUUID(),
+	} satisfies typeof goalEntries.$inferInsert;
+}
+export function fromGoalEntryRow(row: typeof goalEntries.$inferSelect) {
+	return GoalProgressEntry.parse({ mutation: row.mutation, delta: row.delta });
+}
+export function fromGoalMutationRow(row: typeof goalEntries.$inferSelect) {
+	return row.delta === null
+		? GoalSetMutation.parse(row.mutation)
+		: fromGoalEntryRow(row).mutation;
 }

@@ -1,3 +1,4 @@
+import { finishHabitSave } from "@habits/core";
 import { useHabitFooter } from "@/features/habits/habit-form-controls.tsx";
 import type { CalendarDate } from "@habits/contracts";
 import { DISCARD_CHANGES, NO_RESCHEDULES, newHabitNotice } from "@habits/core";
@@ -109,6 +110,7 @@ export function NewHabitSheet({
 		schedule,
 		start_date,
 		lifecycle,
+		saveGoal,
 		reuse: reuseInput,
 	}: HabitFormValues) => {
 		if (habitId === null || sending.current) return;
@@ -170,14 +172,16 @@ export function NewHabitSheet({
 			{
 				onSuccess: (habit) => {
 					sending.current = false;
-					setFormConfirm(null);
-					setHabitId(null);
-					const notice = newHabitNotice(habit, today, {
-						timeZone,
-						reschedules: NO_RESCHEDULES,
+					finishHabitSave(saveGoal, habit.id, () => {
+						setFormConfirm(null);
+						setHabitId(null);
+						const notice = newHabitNotice(habit, today, {
+							timeZone,
+							reschedules: NO_RESCHEDULES,
+						});
+						if (notice) toast("success", notice);
+						else setHighlightedNewHabitId(habit.id);
 					});
-					if (notice) toast("success", notice);
-					else setHighlightedNewHabitId(habit.id);
 				},
 				onError: (failure) => {
 					sending.current = false;

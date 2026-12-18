@@ -1,3 +1,7 @@
+import {
+	GoalControls,
+	useGoalEntry,
+} from "@/features/habits/goal-controls.tsx";
 import { usePalette } from "@/ui/theme.tsx";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { CalendarDate, Habit } from "@habits/contracts";
@@ -5,7 +9,11 @@ import { type DayItem, exceptionDate } from "@habits/core";
 import { useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { FlatList, Text, View } from "react-native";
-import { useScheduleOptions, type DayHabitSyncState } from "@/data/hooks.ts";
+import {
+	useDayGoals,
+	useScheduleOptions,
+	type DayHabitSyncState,
+} from "@/data/hooks.ts";
 import { DescriptionSheet } from "@/features/habits/description-sheet.tsx";
 import {
 	type RescheduleContext,
@@ -45,10 +53,24 @@ export function useDayItemsRenderer({
 	onToggle,
 }: DayListSharedProps) {
 	const palette = usePalette();
+
 	const router = useRouter();
 	const [described, setDescribed] = useState<Habit | null>(null);
 	const menu = useHabitActionsSheet();
 	const { reschedules } = useScheduleOptions();
+	const entry = useGoalEntry();
+	const goals = useDayGoals(
+		date,
+		items.map((item) => {
+			const due = item.overdueSince ?? date;
+			const origin =
+				item.rescheduledFrom ??
+				reschedules.byHabit.get(item.habit.id)?.byEffective.get(due)
+					?.original ??
+				due;
+			return { id: item.habit.id, origin };
+		})
+	).data;
 
 	const highlightedSet = useMemo(
 		() => (highlightedIds?.length ? new Set(highlightedIds) : null),
@@ -76,6 +98,15 @@ export function useDayItemsRenderer({
 			const isLast = index === items.length - 1;
 			const showDueHeader =
 				item.dueDate !== null && items[index - 1]?.dueDate == null;
+			const goal = goals?.[item.habit.id];
+			const target = goal
+				? {
+						habit: item.habit,
+						date,
+						summary: goal,
+						editable: !disabled && !item.mergedHistory,
+					}
+				: null;
 			const rowState = rowStates?.[item.habit.id];
 			const syncState = syncStates?.[item.habit.id] ?? null;
 
@@ -106,7 +137,8 @@ export function useDayItemsRenderer({
 						exceptionDate={
 							disabled || rowState?.writing ? null : exceptionDate(item, date)
 						}
-						disabled={disabled}
+						disabled={!goals || (disabled && !goal)}
+						goalLabel={goal?.label}
 						divider={index > 0 && !showDueHeader}
 						overdueSince={item.overdueSince}
 						dueDate={item.dueDate}
@@ -127,17 +159,20 @@ export function useDayItemsRenderer({
 						syncState={syncState}
 						writeError={rowState?.error ?? null}
 						retryCompleted={rowState?.retryCompleted ?? null}
-						onToggle={onToggle}
+						onToggle={target ? () => entry.open(target) : onToggle}
 						onShowDescription={handleShowDescription}
 						onShowActions={actions ? handleShowActions : undefined}
 						onRetry={onToggle}
 						onOpenSync={handleOpenSync}
 					/>
+					{target ? <GoalControls target={target} entry={entry} /> : null}
 				</View>
 			);
 		},
 		[
 			actions,
+			entry,
+			goals,
 			palette.accent.text,
 			date,
 			disabled,
@@ -157,6 +192,7 @@ export function useDayItemsRenderer({
 
 	const sheets = (
 		<>
+			{entry.sheet}
 			<DescriptionSheet habit={described} onClose={() => setDescribed(null)} />
 			{actions ? menu.sheet : null}
 		</>

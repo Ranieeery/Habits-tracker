@@ -8,6 +8,22 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+### Fixed
+
+- Version 2.32.1 lets web users retry the same progress entry when the server reports a temporary write conflict. Retrying keeps the original identifier so it cannot count twice.
+
+### Added
+
+- Version 2.32.0 lets you track routines by quantity or duration on web and Android. Set a target and quick increment, add the exact amount left, correct a total, undo an entry or review its history. Earlier occurrences keep their original goals, and Android queues entries offline.
+
+### Added
+
+- Version 2.31.0 lets Android users view quantitative progress in Today and review pending changes in Settings → Sync. Offline changes survive restarts. When another device changes a total, users can compare it with their correction before confirming or discarding it. Goal creation and entry controls are still planned.
+
+### Added
+
+- Version 2.30.0 adds storage and API support for quantitative goals. The Android database upgrade preserves existing habits and pending changes. Goal entry screens are still planned.
+
 ### Added
 
 - Version 2.29.0 adds numbered and nested lists, headings, quotes, inline and fenced code, and underscore italics to habit descriptions on web and Android.

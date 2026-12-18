@@ -1,6 +1,10 @@
 // Morning digest (2.2.0): fixed 09:00 in the user's zone, independent of the
 // reminder, at most once a day, titles only when the user allows them.
-import { SCHEDULE_VERSION_HEADER } from "@habits/contracts";
+import {
+	SCHEDULE_VERSION_HEADER,
+	GOAL_VERSION_HEADER,
+	type GoalMutation,
+} from "@habits/contracts";
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -54,7 +58,7 @@ async function patchSettings(api: TestApi, user: TestUser, body: unknown) {
 	expect(response.status).toBe(200);
 }
 
-async function setup() {
+async function accountWithDevice() {
 	const vapid = await newVapidKeys();
 	overrides = {
 		VAPID_PUBLIC_KEY: vapid.publicKey,
@@ -63,7 +67,10 @@ async function setup() {
 		ALLOW_SIGNUP: "true",
 	};
 	// Habits are created the day before, so single dates "tomorrow" are valid.
-	const api = makeApi(at("2026-11-18", "12:00"), overrides);
+	const fake = fakePushFetch();
+	const api = makeApi(at("2026-11-18", "12:00"), overrides, {
+		fetch: fake.fetch,
+	});
 	const user = await createUser(api, "owner@example.com");
 	const device = await api.request(
 		"/v1/push/subscriptions",
@@ -73,6 +80,10 @@ async function setup() {
 		)
 	);
 	expect(device.status).toBe(200);
+	return { api, user, fake };
+}
+async function setup() {
+	const { api, user, fake } = await accountWithDevice();
 	const filter = await createHabit(api, user, {
 		name: "Trocar filtro",
 		schedule: { type: "interval", every: 8, anchor_date: TODAY },
@@ -89,7 +100,7 @@ async function setup() {
 		start_date: "2026-11-18",
 	});
 	api.setNow(AT_0900);
-	return { api, user, filter, fake: fakePushFetch() };
+	return { api, user, filter, fake };
 }
 
 const digestsOf = (fake: ReturnType<typeof fakePushFetch>) =>
@@ -226,5 +237,132 @@ describe("morning digest cron", () => {
 		});
 		const report = await runCron(AT_0900, fake);
 		expect(report).toMatchObject({ digests: 1, sent: 2, removed: 1 });
+	});
+});
+
+describe("quantitative notifications", () => {
+	async function setupGoal(showTitles: boolean) {
+		const { api, user, fake } = await accountWithDevice();
+		const habit_id = await createHabit(api, user, {
+			name: "Hidratação",
+			schedule: { type: "interval", every: 8, anchor_date: TODAY },
+			start_date: TODAY,
+		});
+		await patchSettings(api, user, {
+			show_titles_in_notifications: showTitles,
+			reminder_time: "09:00",
+		});
+		api.setNow(at(TODAY, "08:30"));
+		const push = async (mutation: GoalMutation) => {
+			const response = await api.request(
+				"/v1/sync/goals/push",
+				json(
+					{ protocol: 1, goal_version: 1, mutation },
+					{
+						method: "POST",
+						headers: { ...user.auth(), [GOAL_VERSION_HEADER]: "1" },
+					}
+				)
+			);
+			expect(response.status).toBe(200);
+		};
+		const goal_version_id = crypto.randomUUID();
+		const base = { habit_id, created_at: Date.parse(at(TODAY, "08:30")) };
+		await push({
+			...base,
+			type: "goal.set",
+			mutation_id: crypto.randomUUID(),
+			expected_version_id: null,
+			version: {
+				id: goal_version_id,
+				effective_date: TODAY,
+				goal: { type: "quantity", unit: "copos", target: 8000, step: 1000 },
+			},
+		});
+		const fields = {
+			...base,
+			goal_version_id,
+			date: TODAY,
+			origin_date: TODAY,
+		};
+		const add = (amount: number) =>
+			push({
+				...fields,
+				type: "progress.add",
+				mutation_id: crypto.randomUUID(),
+				amount,
+			});
+		await add(7000);
+		return {
+			add,
+			api,
+			correct: () =>
+				push({
+					...fields,
+					type: "progress.correct",
+					mutation_id: crypto.randomUUID(),
+					expected_total: 9000,
+					expected_revision: 2,
+					total: 4000,
+				}),
+			fake,
+		};
+	}
+	it.each([true, false])(
+		"counts a partial as one pending habit and respects privacy (titles=%s)",
+		async (showTitles) => {
+			const { fake } = await setupGoal(showTitles);
+			expect(await runCron(AT_0900, fake)).toMatchObject({
+				digests: 1,
+				reminders: 1,
+				sent: 2,
+			});
+			const messages = fake.expoSends().flat();
+			expect(messages.map((m) => m.body)).toEqual(
+				expect.arrayContaining([
+					showTitles
+						? "Hoje: Hidratação. 1 hábito hoje."
+						: "Você tem compromissos hoje.",
+					"Você tem 1 hábito pendente hoje.",
+				])
+			);
+			expect(JSON.stringify(messages)).not.toMatch(/copos|8000|7000/);
+			if (!showTitles)
+				expect(JSON.stringify(messages)).not.toContain("Hidratação");
+			expect(await runCron(at(TODAY, "09:15"), fake)).toMatchObject({
+				digests: 0,
+				reminders: 0,
+			});
+		}
+	);
+	it("suppresses both notifications above target and only reopens through the scheduled job after correction", async () => {
+		const { fake, add, api, correct } = await setupGoal(true);
+		await add(2000);
+		expect(await runCron(AT_0900, fake)).toMatchObject({
+			digests: 0,
+			reminders: 0,
+			sent: 0,
+		});
+		api.setNow(at(TODAY, "09:05"));
+		await correct();
+		expect(fake.expoSends()).toHaveLength(0);
+		expect(await runCron(at(TODAY, "09:15"), fake)).toMatchObject({
+			digests: 1,
+			reminders: 1,
+			sent: 2,
+		});
+	});
+
+	it("does not send a late notification after both delivery windows close", async () => {
+		const { fake, add, api, correct } = await setupGoal(false);
+		await add(2000);
+		api.setNow(at(TODAY, "12:00"));
+		await correct();
+		expect(await runCron(at(TODAY, "12:15"), fake)).toMatchObject({
+			digests: 0,
+			reminders: 0,
+			sent: 0,
+		});
+		expect(fake.expoSends()).toHaveLength(0);
 	});
 });

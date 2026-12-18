@@ -12,6 +12,7 @@ Como o Habits é montado e quais regras de domínio valem em todo lugar. As just
 - [API](#api)
 - [Autenticação](#autenticação)
 - [Notificações push e cron](#notificações-push-e-cron)
+- [Metas quantitativas](#metas-quantitativas)
 - [Sincronização offline (mobile)](#sincronização-offline-mobile)
 - [Clientes](#clientes)
 - [Compatibilidade entre versões](#compatibilidade-entre-versões)
@@ -70,17 +71,17 @@ pnpm workspaces + Turborepo. Os pacotes internos exportam TypeScript direto (sem
 
 Schema em `apps/api/src/db/schema.ts` (Drizzle). Toda tabela tem `user_id` (FK para `user.id` com `ON DELETE CASCADE`: apagar o usuário apaga tudo), `created_at` e `updated_at`; as sincronizáveis têm `deleted_at` (tombstone). IDs são UUID v7 em texto, geráveis pelo cliente (registros criados offline).
 
-| Tabela               | Conteúdo                                                                                                                                                                                                                                                          |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `habits`             | `name`, `description` (`''` = nenhuma, até 5000 caracteres), `schedule` (JSON, união discriminada validada pelo `contracts`), `start_date`, `lifecycle`, `archived_at`, `sort_key` (ordem do usuário).                                                            |
-| `completions`        | `habit_id`, `date`, `completed_at`. Única por `(habit_id, date)`. Uma linha viva = feito; desmarcar grava `deleted_at`.                                                                                                                                           |
-| `habit_reschedules`  | Adiamentos: `habit_id`, `original_date` (data nominal), `from_date`, `to_date`, `sequence` (1 ou 2). Só acrescenta; desfazer = tombstone. Índice único parcial `(habit_id, original_date, sequence) WHERE deleted_at IS NULL`. Linhas vivas nunca são expurgadas. |
-| `user_settings`      | PK `user_id`: `timezone`, `reminder_time` (`HH:MM` em passos de 15 min, null = desligado), `morning_digest_enabled`, `show_titles_in_notifications`.                                                                                                              |
-| `push_subscriptions` | `kind` (`webpush` \| `expo`), `endpoint`/`p256dh`/`auth` ou `token` (um CHECK exige os campos de cada tipo), `device_label`, `last_seen_at`. Não sincroniza: exclusão física.                                                                                     |
-| `reminder_state`     | Só servidor: `last_reminder_date`, `last_digest_date` (cada um reivindicado antes do envio), `last_test_push_at`.                                                                                                                                                 |
-| `push_tickets`       | Só servidor: tickets do Expo esperando o recibo.                                                                                                                                                                                                                  |
-| Sync (só servidor)   | `server_seq` em `habits`, `completions` e `habit_reschedules` (posição no feed de mudanças do usuário, gravada **só por triggers** do SQLite); `sync_state` (`seq`, `purged_seq`); `processed_mutations` (`mutation_id` aplicados, `canonical_id`).               |
-| Auth                 | `user`, `session`, `account`, `verification`, `rate_limit`: do Better Auth, geradas pela CLI em `apps/api/src/db/auth-schema.ts`.                                                                                                                                 |
+| Tabela               | Conteúdo                                                                                                                                                                                                                                                                           |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `habits`             | `name`, `description` (`''` = nenhuma, até 5000 caracteres), `schedule` (JSON, união discriminada validada pelo `contracts`), `start_date`, `lifecycle`, `archived_at`, `sort_key` (ordem do usuário).                                                                             |
+| `completions`        | `habit_id`, `date`, `completed_at`. Única por `(habit_id, date)`. Uma linha viva = feito; desmarcar grava `deleted_at`.                                                                                                                                                            |
+| `habit_reschedules`  | Adiamentos: `habit_id`, `original_date` (data nominal), `from_date`, `to_date`, `sequence` (1 ou 2). Só acrescenta; desfazer = tombstone. Índice único parcial `(habit_id, original_date, sequence) WHERE deleted_at IS NULL`. Linhas vivas nunca são expurgadas.                  |
+| `user_settings`      | PK `user_id`: `timezone`, `reminder_time` (`HH:MM` em passos de 15 min, null = desligado), `morning_digest_enabled`, `show_titles_in_notifications`.                                                                                                                               |
+| `push_subscriptions` | `kind` (`webpush` \| `expo`), `endpoint`/`p256dh`/`auth` ou `token` (um CHECK exige os campos de cada tipo), `device_label`, `last_seen_at`. Não sincroniza: exclusão física.                                                                                                      |
+| `reminder_state`     | Só servidor: `last_reminder_date`, `last_digest_date` (cada um reivindicado antes do envio), `last_test_push_at`.                                                                                                                                                                  |
+| `push_tickets`       | Só servidor: tickets do Expo esperando o recibo.                                                                                                                                                                                                                                   |
+| Sync (só servidor)   | `server_seq` em `habits`, `completions`, `habit_reschedules`, `goal_states` e `goal_entries` (posição no feed de mudanças do usuário, gravada **só por triggers** do SQLite); `sync_state` (`seq`, `purged_seq`); `processed_mutations` (`mutation_id` aplicados, `canonical_id`). |
+| Auth                 | `user`, `session`, `account`, `verification`, `rate_limit`: do Better Auth, geradas pela CLI em `apps/api/src/db/auth-schema.ts`.                                                                                                                                                  |
 
 Regras de persistência:
 
@@ -306,6 +307,29 @@ Regras:
 - A permissão só é pedida ao ligar lembrete ou resumo nos Ajustes. `reminder_time` é por conta; permissão e registro, por aparelho.
 - **Limitação conhecida:** o servidor decide com os dados que tem; uma conclusão offline ainda não sincronizada pode gerar um lembrete desnecessário.
 - O mesmo cron, na primeira execução depois das 06:00 UTC, expurga tombstones e mutations antigas (até 8 usuários por execução).
+
+## Metas quantitativas
+
+Desde a 2.30.0 a API oferece uma extensão opcional do protocolo 1. As [regras por ocorrência](P2-METAS-QUANTITATIVAS.md#etapa-1-implementada) ficam no core. Desde a 2.31.0 o Android negocia a extensão na sincronização. Na 2.32.0, web e Android compartilham a validação do rascunho e a prévia de vigência em [goal-draft.ts](../packages/core/src/goal-draft.ts). O formulário salva a rotina antes de gravar a versão da meta. Se a segunda operação falhar, repetir somente a meta com o mesmo identificador. A criação da rotina e a configuração da meta são operações separadas.
+
+Na web, [goals.ts](../apps/web/src/lib/goals.ts) guarda o histórico por conta em memória. A consulta percorre as páginas antes de substituir o resultado anterior. Para editar, o fluxo geral fornece também as conclusões desfeitas, que continuam protegendo a vigência original. Uma alteração aceita ou um conflito atualiza os dados da meta, do dia e dos indicadores.
+
+- `GET /v1/sync/goals/pull` autenticado anuncia `protocol: 1` e `goal_version: 1`. A web anuncia que entende metas nas leituras e valida ambos antes de habilitar gravações. O Android negocia o suporte antes de atualizar o espelho. Em API antiga, manter a intenção na fila. Nunca converter uma meta em marcação binária.
+- `POST /v1/sync/goals/push` exige `X-Habits-Goal-Version: 1` e recebe uma operação por requisição no [envelope de metas](../packages/contracts/src/goal-sync.ts). Os tipos são `goal.set`, `progress.add`, `progress.correct` e `progress.reverse`. O lote geral continua aceitando apenas as operações anteriores. A resposta confirma o identificador e indica aplicação ou repetição. Conflitos retornam 409 com o motivo em `error.details.reason`. Se o motivo for `retry`, repetir com o mesmo identificador. Uma correção desatualizada exige revisão.
+- D1 guarda as versões ordenadas e a revisão por conta e hábito em `goal_states`. A tabela `goal_entries` conserva a operação por conta e identificador, inclusive após um estorno. Em `goal.set` a diferença é nula. Os demais registros guardam a diferença aceita por ocorrência. A revisão do hábito inclui edições de meta. A revisão usada em correções conta apenas lançamentos da ocorrência.
+- A gravação compara a sequência da conta e a revisão lida. Um único lote condiciona o histórico e as conclusões ao recibo da tentativa vencedora. Mover a conclusão de uma recuperação para a data devida gera a baixa da antiga e a nova conclusão no mesmo lote. A API recalcula uma vez após concorrência. O D1 atribui as sequências por gatilhos.
+- O pull de metas tem cursor opaco próprio, `limit`, `has_more` e `facts_seq`. Uma página pode trazer lançamentos antes da versão correspondente. Consumir todas as páginas e reconciliar com a sequência do pull geral antes de exibir resultados. Se houver `reset`, reconstruir o espelho afetado. SQLite v9 persiste cada página e o cursor em uma transação e descarta respostas de outra conta ou de um cursor anterior.
+- Sem o cabeçalho, rotinas com histórico quantitativo ficam ocultas mesmo se voltarem ao modo binário. O pull geral envia uma exclusão apenas para o espelho antigo. Ao ativar suporte, refazer o pull geral completo preservando a fila. A API protege datas quantitativas contra marcações binárias inclusive de clientes novos. Mudanças de agenda dessas rotinas ficam bloqueadas até haver análise do impacto nos lançamentos.
+
+### Fila de metas no Android
+
+A migração SQLite v10 cria `goal_outbox`, separada da fila de marcações binárias. A conta ativa é verificada antes de gravar. Reiniciar o app ou reconstruir o espelho mantém a fila. A troca de conta e a limpeza explícita dos dados a apagam junto com o espelho. Os contadores de pendências e o aviso de saída incluem metas.
+
+1. O [motor de sincronização](../apps/mobile/src/data/sync/engine.ts) consulta a extensão antes de anunciar suporte. A primeira sincronização compatível refaz a leitura geral completa para recuperar rotinas ocultadas de clientes antigos. Uma API antiga sem a rota de metas continua atendendo contas binárias. Se já houver metas no espelho e a rota desaparecer, o motor mantém os dados locais e tenta novamente depois.
+2. A [projeção local](../apps/mobile/src/data/local/goal-projection.ts) aplica as operações ainda não reconciliadas em ordem por rotina, usando a data da conta e as regras do core. Atualiza em memória o progresso e a conclusão. Em caso de conflito, preserva o estado confirmado e interrompe a projeção das operações seguintes daquela rotina.
+3. A fila geral é enviada antes das metas para que as rotinas novas já existam. Uma criação recusada bloqueia o envio das metas dependentes. Sem resposta, o identificador permanece o mesmo. Uma resposta com outro identificador não serve como confirmação.
+4. Um recibo válido mantém a operação em `applied` até o pull. O motor compara `facts_seq` dos dois fluxos e tenta reconciliá-los até três vezes. A mesma transação grava as páginas, os cursores e as conclusões e remove apenas operações confirmadas no espelho. Em falha, o estado anterior continua disponível.
+5. **Ajustes → Sincronização** mostra as intenções em espera ou recusadas. Uma correção desatualizada permite comparar o saldo confirmado até a data escolhida com a intenção original. Confirmar substitui a correção na mesma posição com novo identificador e revisão atual. Se o cursor mudar durante a revisão, é preciso conferir novamente. Descartar remove apenas a intenção recusada.
 
 ## Sincronização offline (mobile)
 
