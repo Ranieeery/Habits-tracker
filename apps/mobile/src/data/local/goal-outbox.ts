@@ -86,30 +86,8 @@ export function createGoalOutbox(
 		});
 	}
 	return {
-		async readGoalOutbox(user: string): Promise<GoalOutboxEntry[]> {
-			const rows = await (
-				await db()
-			).all<{
-				seq: number;
-				payload: string;
-				original_goal: string | null;
-				habit_name: string | null;
-				state: GoalOutboxEntry["state"];
-				error: string | null;
-			}>(
-				"SELECT seq,payload,state,error,original_goal,habit_name FROM goal_outbox WHERE user_id=? ORDER BY seq",
-				[user]
-			);
-			return rows.map((row) => ({
-				seq: row.seq,
-				originalGoal: row.original_goal
-					? QuantitativeGoal.parse(JSON.parse(row.original_goal))
-					: null,
-				originalName: row.habit_name,
-				mutation: GoalMutation.parse(JSON.parse(row.payload)),
-				state: row.state,
-				error: row.error ? ApiErrorBody.parse(JSON.parse(row.error)) : null,
-			}));
+		async readGoalOutbox(user: string) {
+			return readGoalOutboxIn(await db(), user);
 		},
 		enqueueGoal(
 			user: string,
@@ -184,4 +162,31 @@ export function createGoalOutbox(
 			});
 		},
 	};
+}
+
+export async function readGoalOutboxIn(
+	tx: SqlExecutor,
+	user: string
+): Promise<GoalOutboxEntry[]> {
+	const rows = await tx.all<{
+		seq: number;
+		payload: string;
+		original_goal: string | null;
+		habit_name: string | null;
+		state: GoalOutboxEntry["state"];
+		error: string | null;
+	}>(
+		"SELECT seq,payload,state,error,original_goal,habit_name FROM goal_outbox WHERE user_id=? ORDER BY seq",
+		[user]
+	);
+	return rows.map((row) => ({
+		seq: row.seq,
+		originalGoal: row.original_goal
+			? QuantitativeGoal.parse(JSON.parse(row.original_goal))
+			: null,
+		originalName: row.habit_name,
+		mutation: GoalMutation.parse(JSON.parse(row.payload)),
+		state: row.state,
+		error: row.error ? ApiErrorBody.parse(JSON.parse(row.error)) : null,
+	}));
 }

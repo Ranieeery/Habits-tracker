@@ -115,3 +115,5 @@ SQLite v11 stores the [weekly mirror](../../docs/ARCHITECTURE.md#metas-semanais)
 Use `features/weekly` for [weekly UI](../../docs/P3-METAS-SEMANAIS.md#etapa-4-implementada). Keep active ordering independent of completion. Apply `weeklyMapGrid` only to the display grid and keep weekly IDs out of daily summary queries.
 
 Resolve push taps with `notificationDestination`. Reset the selected day with the account's current date before navigating to Hoje. Preserve legacy history links.
+
+For [range insights](../../docs/ARCHITECTURE.md#insights-por-intervalo), pass both windows to `store.readInsightRange` together. Read only ready snapshots and refresh after sync, even if the weekly ledger did not change.

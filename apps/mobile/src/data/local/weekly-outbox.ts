@@ -78,32 +78,8 @@ SELECT 1 FROM weekly_routines r WHERE r.user_id=weekly_outbox.user_id AND r.habi
 				);
 			});
 		},
-		async readWeeklyOutbox(user: string): Promise<WeeklyOutboxEntry[]> {
-			const rows = await (
-				await db()
-			).all<{
-				seq: number;
-				revision: number | null;
-				payload: string;
-				original_goal: string | null;
-				habit_name: string | null;
-				state: WeeklyOutboxEntry["state"];
-				error: string | null;
-			}>(
-				"SELECT seq,revision,payload,state,error,original_goal,habit_name FROM weekly_outbox WHERE user_id=? ORDER BY seq",
-				[user]
-			);
-			return rows.map((row) => ({
-				seq: row.seq,
-				revision: row.revision,
-				originalGoal: row.original_goal
-					? WeeklyGoal.parse(JSON.parse(row.original_goal))
-					: null,
-				originalName: row.habit_name,
-				mutation: WeeklyMutation.parse(JSON.parse(row.payload)),
-				state: row.state,
-				error: row.error ? ApiErrorBody.parse(JSON.parse(row.error)) : null,
-			}));
+		async readWeeklyOutbox(user: string) {
+			return readWeeklyOutboxIn(await db(), user);
 		},
 		enqueueWeekly(
 			user: string,
@@ -221,4 +197,33 @@ function sameIntent(a: WeeklyMutation, b: WeeklyMutation) {
 		default:
 			return false;
 	}
+}
+
+export async function readWeeklyOutboxIn(
+	tx: SqlExecutor,
+	user: string
+): Promise<WeeklyOutboxEntry[]> {
+	const rows = await tx.all<{
+		seq: number;
+		revision: number | null;
+		payload: string;
+		original_goal: string | null;
+		habit_name: string | null;
+		state: WeeklyOutboxEntry["state"];
+		error: string | null;
+	}>(
+		"SELECT seq,revision,payload,state,error,original_goal,habit_name FROM weekly_outbox WHERE user_id=? ORDER BY seq",
+		[user]
+	);
+	return rows.map((row) => ({
+		seq: row.seq,
+		revision: row.revision,
+		originalGoal: row.original_goal
+			? WeeklyGoal.parse(JSON.parse(row.original_goal))
+			: null,
+		originalName: row.habit_name,
+		mutation: WeeklyMutation.parse(JSON.parse(row.payload)),
+		state: row.state,
+		error: row.error ? ApiErrorBody.parse(JSON.parse(row.error)) : null,
+	}));
 }

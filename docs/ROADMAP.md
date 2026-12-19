@@ -27,9 +27,9 @@ As cinco etapas foram implementadas e publicadas até a [2.36.0](https://github.
 
 ## P4 · Insights aprofundados
 
-**Próxima prioridade, em planejamento.** O [plano funcional](P4-INSIGHTS-APROFUNDADOS.md) detalha os fluxos e a [matriz de aceite](P4-INSIGHTS-APROFUNDADOS.md#matriz-mínima-de-aceite). Preservar a comparação atual de 4 e 12 semanas até ontem.
+**Em andamento.** A [etapa 1](P4-INSIGHTS-APROFUNDADOS.md#etapa-1-implementada) da 2.37.0 prepara os dados dos relatórios. A interface atual mantém a comparação de 4 e 12 semanas até ontem. A próxima entrega é o detalhe por hábito. Ver [matriz de aceite](P4-INSIGHTS-APROFUNDADOS.md#matriz-mínima-de-aceite).
 
-- [ ] **1. Regras e dados.** Definir métricas compartilhadas e leituras por intervalo, com cobertura de datas, histórico e versões mistas.
+- [x] **1. Regras e dados.** Métricas compartilhadas, consulta paginada na API, leitura na web e projeção offline no Android.
 - [ ] **2. Detalhe por hábito.** Explicar os resultados por ocorrência e permitir voltar ao dia, semana ou mapa.
 - [ ] **3. Revisão semanal.** Separar planejado, concluído, recuperações e metas semanais.
 - [ ] **4. Evolução e valores.** Mostrar gráficos acessíveis, médias por unidade, cobertura e frequência de cumprimento por ocorrência e por semana.

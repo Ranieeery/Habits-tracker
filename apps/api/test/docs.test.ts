@@ -29,6 +29,7 @@ describe("OpenAPI docs", () => {
 			"/v1/habits/{habit_id}/restore",
 			"/v1/history-archive",
 			"/v1/insights",
+			"/v1/insights/range",
 			"/v1/push/subscriptions",
 			"/v1/push/subscriptions/{subscription_id}",
 			"/v1/push/test",

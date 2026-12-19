@@ -67,3 +67,5 @@ Use the account-scoped `/v1/history-archive` resource for History placement. Kee
 Keep [weekly sync](../../docs/ARCHITECTURE.md#metas-semanais) separate from the daily and per-occurrence streams. Use the weekly repository to atomically advance the routine revision and save the mutation receipt. Load the full week in acceptance order before validating progress.
 
 History placements accept daily and weekly IDs. Keep both branches of the ownership check scoped by account and exclude deleted records.
+
+Keep [interval reads](../../docs/ARCHITECTURE.md#insights-por-intervalo) separate from the legacy Insights window. Never reuse a report cursor as a sync checkpoint.

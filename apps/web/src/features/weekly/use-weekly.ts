@@ -151,7 +151,12 @@ export function useRecordWeekly() {
 		},
 		onSettled: async () => {
 			if (sessionId(client) === user)
-				await client.invalidateQueries({ queryKey, refetchType: "all" });
+				await Promise.all([
+					client.invalidateQueries({ queryKey, refetchType: "all" }),
+					client.invalidateQueries({
+						queryKey: [...queryKeys.summaries, "insight-range"],
+					}),
+				]);
 		},
 	});
 }

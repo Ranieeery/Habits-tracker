@@ -1,3 +1,5 @@
+import { InsightFacts } from "@habits/contracts";
+import { insightMetrics } from "@habits/core";
 import { describe, it, expect } from "vitest";
 import type {
 	GoalMutation,
@@ -745,4 +747,170 @@ describe("goal integration across devices", () => {
 			completedOn: date,
 		});
 	});
+});
+
+it("reads only coherent snapshots, including empty ledgers, and recovers on the next pull", async () => {
+	const { db, store, engine, server, accepted } = await setup();
+	const read = () =>
+		store.readInsightRange(user, { from: date, to: date }, now, newId);
+	expect(await read()).toEqual({ status: "incomplete" });
+	expect(await engine.sync("launch")).toBe("synced");
+	expect(await read()).toEqual({ status: "unsupported" });
+
+	server.weekly = {
+		pull: async () => ({
+			protocol: 1,
+			weekly_version: 1,
+			facts_seq: 2,
+			has_more: false,
+			cursor: "w1",
+			routines: [],
+			entries: [],
+		}),
+		push: async () => {
+			throw new Error("Unexpected write");
+		},
+	};
+	expect(await engine.sync("manual")).toBe("synced");
+	expect(await read()).toEqual({ status: "incomplete" });
+	accepted.push({ mutation: add(15), delta: 15 });
+	expect(await engine.sync("manual")).toBe("synced");
+	expect(await read()).toMatchObject({
+		status: "ready",
+		facts: { weeklyRoutines: [], weeklyEntries: [] },
+		pending: false,
+	});
+	await expect(
+		store.readInsightRange(user, { from: date, to: "2026-12-15" }, now, newId)
+	).rejects.toThrow(RangeError);
+	await store.resetMirror();
+	expect(await read()).toEqual({ status: "incomplete" });
+	await engine.stop();
+	await store.ensureUser("bob");
+	await expect(read()).rejects.toThrow("Account changed");
+	await db.close();
+});
+
+it("projects offline daily, goal and weekly queues in one account snapshot and reconciles the same report", async () => {
+	const { db, store, engine, repo, server, record, accepted, open } =
+		await setup();
+	const rule = {
+		id: newId(),
+		effective_date: "2026-12-13",
+		goal: { type: "sessions", target: 1 },
+	} as const;
+	const weekly = createWeeklyRoutine(
+		{
+			type: "weekly.create",
+			habit_id: newId(),
+			mutation_id: newId(),
+			created_at: now,
+			start_date: rule.effective_date,
+			name: "Treino",
+			version: rule,
+		},
+		date,
+		now
+	)!;
+	const task = newId();
+	server.write({
+		type: "habit.create",
+		mutation_id: newId(),
+		id: task,
+		created_at: now,
+		name: "Prazo",
+		schedule: { type: "once", date },
+		start_date: date,
+	});
+	const entries: WeeklyProgressEntry[] = [];
+	const flags = { protocol: 1, weekly_version: 1 } as const;
+	server.weekly = {
+		pull: async () => ({
+			...flags,
+			facts_seq: 1 + accepted.length,
+			has_more: false,
+			cursor: "w" + entries.length,
+			routines: [{ ...weekly, revision: 1 + entries.length }],
+			entries,
+		}),
+		push: async (mutation) => {
+			if (mutation.type !== "weekly.add") throw new Error("Unexpected write");
+			entries.push({ mutation, delta: mutation.amount });
+			return {
+				...flags,
+				mutation_id: mutation.mutation_id,
+				status: "applied",
+				revision: 2,
+			};
+		},
+	};
+	expect(await engine.sync("launch")).toBe("synced");
+	await repo.setCompletion(task, date, true);
+	await record(add(60));
+	await localWeekly(store, user, date, date, now, weekly.id, {
+		type: "weekly.add",
+		habit_id: weekly.id,
+		goal_version_id: rule.id,
+		mutation_id: newId(),
+		week_start: rule.effective_date,
+		date,
+		created_at: now,
+		amount: 1,
+	});
+	const range = {
+		from: date,
+		to: date,
+		previous: { from: "2025-12-14", to: "2025-12-14" },
+	};
+	async function report(pending: boolean) {
+		const snapshot = await open().readInsightRange(
+			user,
+			range,
+			now + 86400000,
+			newId
+		);
+		expect(snapshot).toMatchObject({
+			status: "ready",
+			pending,
+			conflicts: false,
+		});
+		if (snapshot.status !== "ready") throw Error("Incomplete snapshot");
+		const previous = InsightFacts.parse(snapshot.previousFacts);
+		expect(previous.weeklyEntries).toHaveLength(0);
+		expect(
+			insightMetrics(previous, {
+				...range.previous,
+				today: "2026-12-15",
+				timeZone: snapshot.timeZone,
+			}).planned.possible
+		).toBe(0);
+		const facts = InsightFacts.parse(snapshot.facts);
+		expect(facts.goalEntries).toHaveLength(1);
+		expect(facts.weeklyEntries).toHaveLength(1);
+		expect(facts.completions).toHaveLength(2);
+		return insightMetrics(facts, {
+			...range,
+			today: "2026-12-15",
+			timeZone: snapshot.timeZone,
+		});
+	}
+	const offline = await report(true);
+	expect(offline).toMatchObject({
+		planned: { completed: 2, possible: 2 },
+		weeklyDaysWithProgress: 1,
+	});
+	// Mirror the atomic completion written by the real P2 endpoint.
+	server.write({
+		type: "completion.set",
+		id: newId(),
+		habit_id,
+		date,
+		completed: true,
+		created_at: now,
+		mutation_id: newId(),
+	});
+	expect(await engine.sync("manual")).toBe("synced");
+	expect(await report(false)).toEqual(offline);
+	await engine.stop();
+	await db.close();
 });

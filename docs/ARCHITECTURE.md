@@ -12,6 +12,7 @@ Como o Habits é montado e quais regras de domínio valem em todo lugar. As just
 - [API](#api)
 - [Autenticação](#autenticação)
 - [Notificações push e cron](#notificações-push-e-cron)
+- [Insights por intervalo](#insights-por-intervalo)
 - [Metas semanais](#metas-semanais)
 - [Metas quantitativas](#metas-quantitativas)
 - [Sincronização offline (mobile)](#sincronização-offline-mobile)
@@ -309,6 +310,16 @@ Regras:
 - A permissão só é pedida ao ligar lembrete ou resumo nos Ajustes. `reminder_time` é por conta; permissão e registro, por aparelho.
 - **Limitação conhecida:** o servidor decide com os dados que tem; uma conclusão offline ainda não sincronizada pode gerar um lembrete desnecessário.
 - O mesmo cron, na primeira execução depois das 06:00 UTC, expurga tombstones e mutations antigas (até 8 usuários por execução).
+
+## Insights por intervalo
+
+A 2.37.0 conserva `GET /v1/insights` com a janela de 168 dias até ontem e as exceções de prazo e adiamento. Acrescenta [`GET /v1/insights/range`](../apps/api/src/routes/stats.ts) autenticado, com as versões de agenda, metas quantitativas e semanais. O [contrato](../packages/contracts/src/insight-range.ts) aceita `from` e `to` inclusivos entre 01/01/1970 e hoje no fuso da conta, até 366 dias. `limit` vai de 1 a 100. Os cursores de relatório são independentes dos de sincronização.
+
+- [D1](../apps/api/src/repos/insight-range.ts). Cada página reúne sequência, organização e sete fontes em um lote de nove consultas, sem uma consulta para cada hábito. Os fatos seguem a ordem de aceitação. As uniões vêm na primeira página. O servidor vincula o cursor à conta, às datas, ao fuso, à política de atrasos e às versões dos dados e da organização. Um conflito retorna 409. Descartar as páginas acumuladas e reiniciar a leitura.
+- [Limites](../packages/core/src/insight-periods.ts). A leitura traz contexto antes e depois do período para identificar recuperações. A margem padrão é de 15 dias e chega a 366 com a política ampliada de recorrências. Tarefas e hábitos com adiamentos podem exigir o histórico inteiro de conclusões e lançamentos. Para metas semanais, ler as semanas que intersectam o período e calcular a taxa pelo sábado de fechamento.
+- [Web](../apps/web/src/lib/insight-range.ts). Conferir usuário, data local e fuso em cada resposta. Consumir todas as páginas e deduplicar antes de entregar os fatos. Em caso de conflito ou mudança de sequência, repetir a leitura das duas janelas uma vez. Resposta 404 da API anterior indica indisponibilidade. A chave da consulta inclui conta, fuso, dia e intervalos. A seleção de IDs é aplicada aos fatos em memória.
+- [Android](../apps/mobile/src/data/local/insight-range.ts). `readInsightRange` lê a janela e a referência opcional na mesma transação SQLite, confere a conta e projeta as filas diária, quantitativa e semanal. `ready` informa pendências e conflitos. `unsupported` ou `incomplete` não devolvem fatos. Uma gravação semanal pode adiantar a sequência até o próximo ciclo de sincronização. Reler após o ciclo mesmo se não houver novos lançamentos.
+- [Cálculo compartilhado](../packages/core/src/insight-metrics.ts). Passar os fatos completos, o intervalo, hoje, fuso e IDs selecionados. Usar [comparações](../packages/core/src/insight-comparison.ts) somente entre leituras coerentes. As [regras de interpretação](P4-INSIGHTS-APROFUNDADOS.md#2-como-interpretar-as-contagens) separam atividade, planejado, recuperações e resultado semanal.
 
 ## Metas semanais
 

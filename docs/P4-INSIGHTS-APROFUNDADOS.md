@@ -1,6 +1,6 @@
 # P4 · Insights aprofundados
 
-**Proposta funcional para revisão.** O [roadmap](ROADMAP.md) acompanha a execução. As escolhas novas abaixo são propostas para web e Android. Este documento não altera os cálculos publicados.
+**Etapa 1 implementada na 2.37.0.** O [roadmap](ROADMAP.md) acompanha a execução. Os fluxos de interface abaixo continuam planejados. A [base dos relatórios](#etapa-1-implementada) já pode ser testada sem mudar as telas atuais.
 
 ## Objetivo
 
@@ -113,10 +113,10 @@ No detalhe quantitativo, alternar **Cumprimento** e **Valores**. Exibir a meta v
 - **Android offline**. Usar o espelho e a fila projetada da conta. Sinalizar “Alterações pendentes” e oferecer a revisão existente em caso de conflito. Recalcular ao sincronizar, sem duplicar um lançamento confirmado. Se faltar parte do intervalo, mostrar “Histórico incompleto” e suspender a comparação. Na web, preservar apenas dados válidos da mesma consulta e conta.
 - **Leitura acessível**. Resumo textual e lista acessível para cada gráfico. Anunciar intervalo, fração, unidade, estado e seleção. Garantir teclado e TalkBack, foco visível e restaurado, alvos de 44 px, contraste AA, fonte ampliada, movimento reduzido e temas claro e escuro. Diferenciar zero, ausência e seleção por texto ou forma. Nenhuma informação depende apenas de cor, toque preciso ou passagem do mouse.
 
-### Limites técnicos para a implementação futura
+### Diretrizes de implementação
 
 - Centralizar períodos, elegibilidade, agregações e explicações em `packages/core`, com relógio e fuso injetados. Consumir as regras publicadas de agenda, metas e recuperação. Não inferir uma recuperação por proximidade se os fatos disponíveis não identificarem sua origem.
-- A [consulta atual](../apps/api/src/routes/stats.ts) de `GET /v1/insights` lê 168 dias de conclusões até ontem. Preservar esse comportamento para clientes antigos. Inventariar as leituras de resumo, organização, metas por ocorrência e semanais. Usar consultas por intervalo para lacunas, com contrato aditivo em `packages/contracts` se necessário. Documentar campos ausentes antes de propor migração.
+- Manter a [leitura por intervalo](ARCHITECTURE.md#insights-por-intervalo) separada da consulta usada nas telas atuais. Documentar campos ausentes antes de propor migração.
 - Buscar somente os dados necessários ao relatório. Incluir semanas de borda, versões anteriores aplicáveis, primeira conclusão válida de tarefas e vínculos de recuperação que cruzem limites. Evitar consultas por dia ou hábito. Paginar, deduplicar e verificar coerência dos dados entre páginas. Ao mudar a sequência durante a leitura, reconciliar antes de exibir o resultado final.
 - Isolar conta, fuso, limites, seleção e versão dos dados no cache. Descartar respostas atrasadas, invalidar resultados afetados por edição e esvaziar ao trocar de conta. Com servidor antigo, manter a visão compatível e identificar recursos indisponíveis. Manter o protocolo de sincronização 1.
 - Medir consultas, parâmetros, tamanho da resposta e tempo de cálculo com históricos sintéticos longos. Respeitar os limites D1 e Workers do projeto. Começar sem tabelas de estatísticas ou dependência nova de gráficos. Não transmitir dados a serviços externos.
@@ -134,9 +134,27 @@ No detalhe quantitativo, alternar **Cumprimento** e **Valores**. Exibir a meta v
 
 Antes da implementação de cada etapa, delimitar pacotes e alterações de contrato. O plano funcional não autoriza publicação, migrações ou alterações de produção.
 
+## Etapa 1 implementada
+
+A 2.37.0 prepara os relatórios sem alterar a aba Insights. O [contrato e as garantias de leitura](ARCHITECTURE.md#insights-por-intervalo) são comuns aos clientes. Não foi necessário criar tabelas nem migrar registros.
+
+| Fonte                                                        | Uso no relatório                                    | Limite ou tratamento                                                                                                                                                                       |
+| ------------------------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Resumo diário e Insights anteriores                          | Referência para conferir atividade e janelas móveis | Os totais não identificam por si só uma recuperação nem explicam a meta vigente.                                                                                                           |
+| Hábitos, versões, decisões por data, conclusões e adiamentos | Ocorrências e estado diário                         | Resolver a primeira conclusão por período de prazo, o dia efetivo e a união de tarefas antes de agregar.                                                                                   |
+| Histórico de metas P2 e lançamentos por origem               | Saldo, média, cobertura e vínculo de recuperação    | O vínculo quantitativo explícito tem precedência. Para registros binários, aplicar a regra de atraso disponível. Sem evidência suficiente, não associar uma conclusão à data mais próxima. |
+| Rotinas e lançamentos P3                                     | Dias com registro, subtotais e taxa semanal         | A seleção pelo sábado exige ler dias de borda fora do intervalo.                                                                                                                           |
+| Organização, fila e sequência da conta                       | Escopo, projeções locais e coerência entre períodos | Se faltar uma página ou as versões divergirem, suspender a comparação.                                                                                                                     |
+
+### Evidências para as próximas etapas
+
+- [Períodos](../packages/core/src/insight-periods.test.ts) e [comparações](../packages/core/src/insight-comparison.test.ts) cobrem janelas adjacentes, virada de domingo em fusos distintos, corte de ano bissexto, seleção por ID e unidades incompatíveis.
+- [Métricas](../packages/core/src/insight-metrics.test.ts) conferem 4/5 no planejado, 5/6 no mapa e treino 3/3, além de pausas, faltas, dispensa, prazo antecipado, união, recuperação e estorno. O resumo fechado vai até ontem. A linha de hoje fica disponível separadamente.
+- [API](../apps/api/test/insight-range.test.ts), [web](../apps/web/src/lib/insight-range.test.ts) e [Android](../apps/mobile/src/data/sync/goal-sync.test.ts) verificam leitura paginada, isolamento, projeção e reconciliação. A etapa 6 ainda precisa conferir a experiência nas duas telas, o custo com volume alto e o uso em aparelho.
+
 ## Matriz mínima de aceite
 
-- [ ] Validar 28 e 84 dias até ontem, períodos anteriores adjacentes, virada de ano, mudança de fuso e horário de verão. Confirmar 0/5, 0/0 e +20 p.p.
+- [x] Validar 28 e 84 dias até ontem, períodos anteriores adjacentes, virada de ano, mudança de fuso e horário de verão. Confirmar 0/5, 0/0 e +20 p.p.
 - [ ] Conferir o exemplo de 4/5, uma recuperação e treino 3/3. Abrir os registros que explicam 5/6 no mapa e 4/5 no planejado.
 - [ ] Testar prazo antecipado, adiamento para outra semana, recuperação que atravessa o ano, pausa, dispensa, falta e alteração retroativa. Desfazer e conferir a recomposição.
 - [ ] Consultar tarefa unida, desfazer união, reaproveitar com outro ID e mover entre Geral e Arquivados. Conferir ausência de dupla contagem.

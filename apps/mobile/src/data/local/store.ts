@@ -1,3 +1,8 @@
+import {
+	fullHistoryIds,
+	readInsightSnapshot,
+	type InsightSnapshot,
+} from "./insight-range.ts";
 // SQL statements of the local database: the server mirror, the outbox of
 // mutations, and small key/value metadata. No domain rules here: those live
 // in @habits/core (`materialize`, `remapIds`, ...) and in the repository and
@@ -317,6 +322,12 @@ export interface LocalStore
 		GoalMirror,
 		WeeklyMirror,
 		ReturnType<typeof createGoalOutbox> {
+	readInsightRange(
+		user: string,
+		range: DateRange & { previous?: DateRange },
+		now: number,
+		newId: () => string
+	): Promise<InsightSnapshot>;
 	getHistoryArchive(): Promise<{
 		userId: string;
 		archive: HistoryArchive | null;
@@ -514,44 +525,38 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 		},
 
 		async readMirror(range, options) {
+			return readMirrorIn(await db(), range, options);
+		},
+		async readInsightRange(user, range, now, newId) {
 			const database = await db();
-			const habits = (
-				await database.all<HabitRow>(
-					`SELECT ${HABIT_COLUMNS} FROM habits ORDER BY created_at, id`
-				)
-			).map(toHabit);
-			const reschedules = await database.all<HabitReschedule>(
-				`SELECT ${RESCHEDULE_COLUMNS} FROM reschedules ORDER BY habit_id, original_date, sequence`
-			);
-			if (range === "habits") return { habits, completions: [], reschedules };
-			const params: SqlValue[] = [];
-			let where = "";
-			if (range === "tasks") {
-				where =
-					" WHERE habit_id IN (SELECT id FROM habits WHERE json_extract(schedule, '$.type') IN ('once','deadline'))";
-			} else if (range) {
-				params.push(range.from, range.to);
-				// Deadline tasks (2.13.0) count through their first completion,
-				// whatever the range, and a postponed occurrence (2.16.0) is
-				// fulfilled by one from its nominal date on: all of theirs come along.
-				where =
-					" WHERE (date BETWEEN ? AND ? OR habit_id IN (SELECT id FROM habits WHERE json_extract(schedule, '$.type') = 'deadline' OR EXISTS (SELECT 1 FROM json_each(schedule_history) WHERE json_extract(value, '$.schedule.type') = 'deadline')) OR habit_id IN (SELECT habit_id FROM reschedules WHERE deleted_at IS NULL)";
-				if (options?.recurringOverdueFrom) {
-					const recurringFrom = options.recurringOverdueFrom;
-					const monthlyMin = maxDate(recurringFrom, addDays(range.to, -32));
-					const yearlyMin = maxDate(recurringFrom, addDays(range.to, -367));
-					where +=
-						" OR (deleted_at IS NULL AND date >= ? AND date <= ? AND habit_id IN (SELECT id FROM habits WHERE deleted_at IS NULL AND archived_at IS NULL AND json_extract(schedule, '$.type') = 'monthly_days'))" +
-						" OR (deleted_at IS NULL AND date >= ? AND date <= ? AND habit_id IN (SELECT id FROM habits WHERE deleted_at IS NULL AND archived_at IS NULL AND json_extract(schedule, '$.type') = 'yearly'))";
-					params.push(monthlyMin, range.from, yearlyMin, range.from);
-				}
-				where += ")";
-			}
-			const completions = await database.all<Completion>(
-				`SELECT ${COMPLETION_COLUMNS} FROM completions${where} ORDER BY date`,
-				params
-			);
-			return { habits, completions, reschedules };
+			const result = await database.transaction(async (tx) => {
+				if (!user || (await currentUserIdIn(tx)) !== user)
+					throw new Error("Account changed");
+				// Keep both periods on the same SQLite snapshot, including local
+				// writes that do not yet have a server sequence.
+				const read = (window: DateRange) =>
+					readInsightSnapshot(
+						tx,
+						user,
+						window,
+						now,
+						newId,
+						readMirrorIn,
+						readOutboxWith
+					);
+				const current = await read(range);
+				if (!range.previous || current.status !== "ready") return current;
+				const previous = await read(range.previous);
+				if (previous.status !== "ready") return previous;
+				return {
+					...current,
+					previousFacts: previous.facts,
+					conflicts: current.conflicts || previous.conflicts,
+				};
+			});
+			if ((await currentUserIdIn(database)) !== user)
+				throw new Error("Account changed");
+			return result;
 		},
 		async readOutbox() {
 			return readOutboxWith(await db());
@@ -866,4 +871,52 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 			});
 		},
 	};
+}
+
+async function readMirrorIn(
+	database: SqlExecutor,
+	range?: DateRange | "habits" | "tasks",
+	options?: { recurringOverdueFrom?: CalendarDate; insightsUser?: string }
+): Promise<Mirror> {
+	const habits = (
+		await database.all<HabitRow>(
+			`SELECT ${HABIT_COLUMNS} FROM habits ORDER BY created_at, id`
+		)
+	).map(toHabit);
+	const reschedules = await database.all<HabitReschedule>(
+		`SELECT ${RESCHEDULE_COLUMNS} FROM reschedules ORDER BY habit_id, original_date, sequence`
+	);
+	if (range === "habits") return { habits, completions: [], reschedules };
+	const params: SqlValue[] = [];
+	let where = "";
+	if (range === "tasks") {
+		where =
+			" WHERE habit_id IN (SELECT id FROM habits WHERE json_extract(schedule, '$.type') IN ('once','deadline'))";
+	} else if (range) {
+		params.push(range.from, range.to);
+		// Deadline tasks (2.13.0) count through their first completion,
+		// whatever the range, and a postponed occurrence (2.16.0) is
+		// fulfilled by one from its nominal date on: all of theirs come along.
+		where =
+			" WHERE (date BETWEEN ? AND ? OR habit_id IN (SELECT id FROM habits WHERE json_extract(schedule, '$.type') = 'deadline' OR EXISTS (SELECT 1 FROM json_each(schedule_history) WHERE json_extract(value, '$.schedule.type') = 'deadline')) OR habit_id IN (SELECT habit_id FROM reschedules WHERE deleted_at IS NULL)";
+		if (options?.insightsUser) {
+			where = ` WHERE (date BETWEEN ? AND ? OR habit_id IN (${fullHistoryIds})`;
+			params.push(options.insightsUser);
+		}
+		if (options?.recurringOverdueFrom) {
+			const recurringFrom = options.recurringOverdueFrom;
+			const monthlyMin = maxDate(recurringFrom, addDays(range.to, -32));
+			const yearlyMin = maxDate(recurringFrom, addDays(range.to, -367));
+			where +=
+				" OR (deleted_at IS NULL AND date >= ? AND date <= ? AND habit_id IN (SELECT id FROM habits WHERE deleted_at IS NULL AND archived_at IS NULL AND json_extract(schedule, '$.type') = 'monthly_days'))" +
+				" OR (deleted_at IS NULL AND date >= ? AND date <= ? AND habit_id IN (SELECT id FROM habits WHERE deleted_at IS NULL AND archived_at IS NULL AND json_extract(schedule, '$.type') = 'yearly'))";
+			params.push(monthlyMin, range.from, yearlyMin, range.from);
+		}
+		where += ")";
+	}
+	const completions = await database.all<Completion>(
+		`SELECT ${COMPLETION_COLUMNS} FROM completions${where} ORDER BY date`,
+		params
+	);
+	return { habits, completions, reschedules };
 }
