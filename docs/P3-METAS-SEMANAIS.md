@@ -1,6 +1,6 @@
 # P3 · Metas semanais flexíveis
 
-**Etapas 1 a 4 implementadas.** As [regras](#etapa-1-implementada), a [persistência](#etapa-2-implementada), a [sincronização offline](#etapa-3-implementada) e as [interfaces](#etapa-4-implementada) têm testes locais. A integração dos lembretes e a publicação seguem no [roadmap](ROADMAP.md).
+**Etapas 1 a 4 implementadas.** As [regras](#etapa-1-implementada), a [persistência](#etapa-2-implementada), a [sincronização offline](#etapa-3-implementada) e as [interfaces](#etapa-4-implementada) têm testes locais. A [integração local da etapa 5](#etapa-5-integração-local) está pronta. A validação manual e a publicação seguem no [roadmap](ROADMAP.md).
 
 ## O que o usuário poderá fazer
 
@@ -95,8 +95,8 @@ Faltam 1 h 15 min                   [+15 min]
 - **Pausar ou encerrar** mostra quais semanas serão parciais e o saldo preservado. Impedir acréscimos em dias pausados ou fora da vigência. Retomar na mesma semana recupera os registros anteriores. Retomar depois começa na semana correspondente, sem recriar metas vencidas.
 - **Dispensar esta semana** exige confirmação com o intervalo, conserva parciais e suspende lançamentos até desfazer. Oferecer a ação enquanto a semana estiver aberta e abaixo da meta. Permitir desfazer pelo histórico enquanto o sábado estiver na janela de edição, com confirmação para semana encerrada. Restaurar a situação derivada das pausas e registros atuais.
 - **Sem adiar nem registrar falta diária.** A pessoa escolhe os dias livremente. Uma semana completa abaixo da meta já conta como não cumprida ao fechar. Não há recuperação automática para a semana seguinte.
-- **Notificações propostas.** Aproveitar as preferências e horários existentes. No resumo da manhã, separar “2 metas semanais em andamento” das obrigações diárias. No lembrete habitual, incluir a pendência semanal apenas no sábado ou quando os dias distintos restantes forem exatamente os necessários. Omitir metas cumpridas, pausadas, dispensadas ou encerradas dos dois avisos. Pular o lembrete semanal se já marcou hoje no modo por dias ou se a meta for inviável. Não enviar aviso adicional por reabertura.
-- Respeitar a privacidade, omitindo nome, valor e unidade quando os títulos estiverem ocultos. Usar apenas dados sincronizados no servidor. Verificar que o texto e a navegação funcionam no cliente que receberá o aviso.
+- **Notificações.** Aproveitar as preferências e horários existentes. No resumo da manhã, separar “2 metas semanais em andamento” das obrigações diárias. No lembrete habitual, incluir a pendência semanal apenas no sábado ou quando os dias distintos restantes forem exatamente os necessários. Omitir metas cumpridas, pausadas, dispensadas ou encerradas dos dois avisos. Pular o lembrete semanal se já marcou hoje no modo por dias ou se a meta for inviável. Não enviar aviso adicional por reabertura.
+- Exibir apenas a contagem semanal, mesmo com os títulos habilitados. Uma meta inviável ainda entra no resumo se aceitar registros hoje, mas fica fora do lembrete. Usar apenas dados sincronizados no servidor. Verificar que o texto e a navegação funcionam no cliente que receberá o aviso.
 
 ## 6. Contagens e mapa
 
@@ -168,19 +168,29 @@ Em **Hoje** e **Hábitos → Ativos**, use a ação rápida para registrar ou to
 
 No mapa, selecione uma rotina semanal para ver **Dias com registro**. A [apresentação](../DESIGN.md#metas-semanais) distingue o subtotal por dia da intensidade diária. As [verificações em aparelho](MANUAL-CHECKS.md#2350-metas-semanais) continuam pendentes.
 
+## Etapa 5 · Integração local
+
+A 2.36.0 usa os [avisos existentes](ARCHITECTURE.md) com a contagem semanal separada. O Android volta à data atual ao abrir o aviso, inclusive com outra data selecionada no mapa.
+
+- [Cron com transporte simulado](../apps/api/test/digest.test.ts) cobre isolamento entre contas, envio simultâneo, privacidade, dispensa, reabertura e avisos sem hábitos diários.
+- [API](../apps/api/test/weekly-sync.test.ts) e [core](../packages/core/src/weekly-integration.test.ts) cobrem concorrência, fusos, contagens independentes e pausas. A [fila Android](../apps/mobile/src/data/sync/goal-sync.test.ts) preservou lançamentos diários e semanais após resposta perdida, reinício e reconstrução do espelho.
+- [Ensaio automatizado](../apps/api/test/weekly-restore.test.ts) cobre a migração 0017 sobre dados P2, recibos, cursores e reenvio. Em dois D1 temporários, o Wrangler aplicou as 18 migrações e restaurou a exportação sintética preparada por `restore-prepare.ts`. A sequência e os registros semanais foram preservados. `quick_check` retornou `ok` e `foreign_key_check` não encontrou violações.
+- A reversão foi simulada com cliente antigo e indisponibilidade da API semanal. Em caso de recuo, manter a migração aditiva e a fila pendente até a API compatível retornar. Não houve implantação de uma versão antiga.
+
 ## Matriz mínima de aceite
 
-Os testes de [contratos](../packages/contracts/src/weekly-goal.test.ts), [calendário](../packages/core/src/weekly-period.test.ts), [operações](../packages/core/src/weekly-progress.test.ts) e [resumo](../packages/core/src/weekly-summary.test.ts) cobrem o domínio em memória. Casos que dependem de rede, aparelho ou interface permanecem abertos.
+Os testes de [contratos](../packages/contracts/src/weekly-goal.test.ts), [calendário](../packages/core/src/weekly-period.test.ts), [operações](../packages/core/src/weekly-progress.test.ts) e [resumo](../packages/core/src/weekly-summary.test.ts) cobrem o domínio em memória. Os itens marcados têm cobertura automatizada ou ensaio isolado. O [roteiro manual](MANUAL-CHECKS.md#2360-avisos-semanais) continua aberto.
 
-- [ ] Atualizar conta com tarefas e rotinas P2 sem alterar ordem, históricos, agenda, totais ou fila.
-- [ ] Marcar terça duas vezes em aparelhos diferentes e obter um dia. Registrar duas sessões intencionais no mesmo dia e obter duas. Repetir a entrega da segunda operação e continuar com duas.
+- [x] Atualizar conta com tarefas e rotinas P2 sem alterar ordem, históricos, agenda, totais ou fila.
+- [x] Marcar terça duas vezes em aparelhos diferentes e obter um dia. Registrar duas sessões intencionais no mesmo dia e obter duas. Repetir a entrega da segunda operação e continuar com duas.
 - [x] Somar 2,5 + 4 + 8,5 km. Bloquear valores negativos, unidade vazia, excesso de precisão e incremento inválido.
 - [x] Reproduzir o exemplo de 250/240 e 230/240. Desfazer a correção e verificar que o restante dos registros permanece.
-- [ ] Testar sábado e domingo em fusos distintos, mudança de horário local, virada de mês e ano, registro offline e envio tardio.
+- [x] Testar sábado e domingo em fusos distintos, mudança de horário local, virada de mês e ano, registro offline e envio tardio.
 - [x] Iniciar na sexta com meta de três dias. Mostrar semana parcial, sem falha. Repetir com término no sábado e início no domingo para validar a semana completa.
-- [ ] Pausar, retomar, dispensar e desfazer com saldo parcial. Confirmar que não surge atraso e que uma semana encerrada não transfere saldo.
+- [x] Pausar, retomar, dispensar e desfazer com saldo parcial. Confirmar que não surge atraso e que uma semana encerrada não transfere saldo.
 - [x] Agendar mudança de modo ou unidade para domingo. Preservar a regra anterior ao corrigir sábado. Testar datas de 30 e 31 dias atrás e futura.
-- [ ] Conferir o exemplo de 4/5 diários e 3/3 semanais, um dia só com registro semanal, filtro individual e relatório sem semanas elegíveis.
-- [ ] Simular perda da resposta, operação concorrente, servidor antigo, cliente antigo, troca de conta e restauração com fila pendente.
-- [ ] Verificar lembrete de último dia possível, privacidade, reabertura, ausência de duplicação e abertura pelo Android.
+- [x] Conferir o exemplo de 4/5 diários e 3/3 semanais, um dia só com registro semanal, filtro individual e relatório sem semanas elegíveis.
+- [x] Simular perda da resposta, operação concorrente, servidor antigo, cliente antigo, troca de conta e restauração com fila pendente.
+- [x] Verificar lembrete de último dia possível, privacidade, reabertura e ausência de duplicação com envio simulado.
+- [ ] Confirmar a entrega real e a abertura pelo Android e pela web.
 - [ ] Validar tela estreita, teclado, TalkBack, ambos os temas, fonte ampliada, movimento reduzido e foco após Desfazer.

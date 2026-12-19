@@ -130,7 +130,7 @@ export function RemindersSection() {
 				id={ids.digest}
 				icon={SunriseIcon}
 				title={`Resumo da manhã (${MORNING_DIGEST_TIME})`}
-				description="Horário fixo: o que acontece hoje e as datas únicas de amanhã."
+				description="Compromissos de hoje e amanhã, atrasados e metas semanais em andamento."
 				describedBy={status ? ids.status : undefined}
 				checked={digestOn}
 				disabled={
@@ -143,7 +143,7 @@ export function RemindersSection() {
 				id={ids.toggle}
 				icon={BellIcon}
 				title="Lembrete diário"
-				description="Avisa quando ainda há hábitos pendentes no dia."
+				description="Inclui metas semanais no sábado ou quando cada dia restante é necessário."
 				checked={enabled}
 				disabled={
 					busy || settings.isPending || (support === "denied" && !enabled)
@@ -185,8 +185,8 @@ export function RemindersSection() {
 					</Select>
 				</div>
 				<p id={ids.hint} className="text-sm text-night-muted">
-					No seu fuso horário, em passos de 15 minutos. Sem hábitos pendentes,
-					nenhum lembrete é enviado.
+					No seu fuso horário, em passos de 15 minutos. Sem pendências, nenhum
+					lembrete é enviado.
 				</p>
 				<FieldError id={ids.error}>{timeError}</FieldError>
 			</fieldset>
@@ -195,7 +195,7 @@ export function RemindersSection() {
 				id={ids.titles}
 				icon={EyeOffIcon}
 				title="Mostrar nomes nas notificações"
-				description="Desligado, o resumo diz só “Você tem compromissos hoje”, também na tela bloqueada."
+				description="Desligado, o resumo oculta nomes. Metas semanais aparecem só em contagem."
 				checked={titlesOn}
 				disabled={flags.isPending || settings.isPending}
 				onCheckedChange={(on) =>

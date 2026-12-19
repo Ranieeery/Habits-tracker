@@ -4,6 +4,15 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.36.0 Avisos semanais
+
+Usar conta de teste e completar também os [cenários de interface](#2350-metas-semanais).
+
+- [ ] No Android e na web, ativar o resumo e o lembrete. Na quinta, com uma meta de três dias ainda sem registros, conferir o aviso. Marcar o dia antes do horário e verificar que a meta deixa de aparecer no lembrete.
+- [ ] No sábado, manter apenas uma meta de duração incompleta. Com títulos ligados e desligados, verificar na tela bloqueada que não aparecem nome, valor ou unidade. Conferir que o aviso abre Hoje após navegar para outra data e com o app fechado.
+- [ ] Dispensar, sincronizar e conferir a ausência do aviso. Reabrir após um envio e confirmar que ele não se repete no mesmo dia. Repetir com pendências diárias e verificar as contagens separadas.
+- [ ] No Android, registrar offline, reconectar e conferir o saldo na web. Verificar que o próximo aviso reflete o saldo sincronizado e que a virada de domingo segue o fuso da conta.
+
 ## 2.35.0 Metas semanais
 
 Em uma conta de teste, verificar na web e no Android com os temas claro e escuro.

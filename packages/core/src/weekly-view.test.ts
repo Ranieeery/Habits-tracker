@@ -1,6 +1,11 @@
 import { expect, it } from "vitest";
 import type { WeeklyGoal, WeeklyProgressEntry } from "@habits/contracts";
-import { weeklyAction, weeklyHistory, weeklyView } from "./weekly-view.ts";
+import {
+	weeklyNotificationCounts,
+	weeklyAction,
+	weeklyHistory,
+	weeklyView,
+} from "./weekly-view.ts";
 import { createWeeklyRoutine } from "./weekly-routine.ts";
 
 let n = 0;
@@ -149,4 +154,29 @@ it("uses historical units and steps and disallows future and locked registration
 		weeklyAction(r, [], start, "2027-01-26", "quick", id(), 1)
 	).not.toBeNull();
 	expect(weeklyAction(r, [], start, "2027-01-27", "quick", id(), 1)).toBeNull();
+});
+
+it("excludes finished, paused, ended and archived routines and distinguishes urgency from progress", () => {
+	const active = create(),
+		done = create(),
+		paused = create(),
+		ended = create(),
+		archived = create(),
+		impossible = create({ type: "days", target: 2 });
+	paused.lifecycle = {
+		end_date: null,
+		pauses: [{ start_date: tue, resume_date: sun }],
+	};
+	ended.lifecycle = { end_date: tue, pauses: [] };
+	archived.archived_at = 1;
+	const routines = [active, done, paused, ended, archived, impossible];
+	const entries = [add(active, tue, 20), add(done, tue, 60)];
+	expect(weeklyNotificationCounts(routines, entries, sat)).toEqual({
+		inProgress: 2,
+		urgent: 1,
+	});
+	expect(weeklyNotificationCounts([active, done], entries, sun)).toEqual({
+		inProgress: 2,
+		urgent: 0,
+	});
 });

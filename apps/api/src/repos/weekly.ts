@@ -1,4 +1,4 @@
-import { and, eq, gt, gte, lte, isNotNull, sql } from "drizzle-orm";
+import { and, eq, gt, gte, lte, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import {
 	fromWeeklyEntryRow,
@@ -40,6 +40,44 @@ function forWeek(userId: string, id: string, start: string) {
 		eq(entries.habit_id, id),
 		eq(entries.week_start, start)
 	);
+}
+
+function overlaps(range: { from: string; end: string }) {
+	return sql`json_extract(${routines.routine}, '$.deleted_at') IS NULL AND json_extract(${routines.routine}, '$.start_date') <= ${range.end} AND coalesce(json_extract(${routines.routine}, '$.lifecycle.end_date'),'9999-12-31') >= ${range.from}`;
+}
+
+/** One snapshot shared by both notifications. Never fetch one ledger per goal. */
+export async function weeklyNotificationData(
+	db: Db,
+	userId: string,
+	start: string,
+	today: string
+) {
+	const active = and(
+		eq(routines.user_id, userId),
+		overlaps({ from: today, end: today }),
+		sql`json_extract(${routines.routine}, '$.archived_at') IS NULL`
+	);
+	// Supply habit_id to weekly_entries_week_idx without expanding IDs into D1 parameters.
+	const ids = db.select({ id: routines.id }).from(routines).where(active);
+	const [states, ledger] = await db.batch([
+		db.select().from(routines).where(active),
+		db
+			.select()
+			.from(entries)
+			.where(
+				and(
+					eq(entries.user_id, userId),
+					inArray(entries.habit_id, ids),
+					eq(entries.week_start, start)
+				)
+			)
+			.orderBy(entries.habit_id, entries.server_seq),
+	]);
+	return {
+		routines: states.map(fromWeeklyRoutineRow),
+		entries: ledger.map(fromWeeklyEntryRow),
+	};
 }
 
 export async function weeklyTouched(
@@ -123,9 +161,7 @@ export async function readWeeklyChanges(
 					eq(routines.user_id, userId),
 					gt(routines.server_seq, after),
 					range?.habit_id ? eq(routines.id, range.habit_id) : undefined,
-					range
-						? sql`json_extract(${routines.routine}, '$.deleted_at') IS NULL AND json_extract(${routines.routine}, '$.start_date') <= ${range.end} AND coalesce(json_extract(${routines.routine}, '$.lifecycle.end_date'),'9999-12-31') >= ${range.from}`
-						: undefined
+					range ? overlaps(range) : undefined
 				)
 			)
 			.orderBy(routines.server_seq)

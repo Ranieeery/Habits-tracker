@@ -1,6 +1,9 @@
 // Morning digest (2.2.0): fixed 09:00 in the user's zone, independent of the
 // reminder, at most once a day, titles only when the user allows them.
 import {
+	WEEKLY_VERSION_HEADER,
+	type WeeklyMutation,
+	type WeeklyGoal,
 	SCHEDULE_VERSION_HEADER,
 	GOAL_VERSION_HEADER,
 	type GoalMutation,
@@ -364,5 +367,113 @@ describe("quantitative notifications", () => {
 			sent: 0,
 		});
 		expect(fake.expoSends()).toHaveLength(0);
+	});
+});
+
+async function weeklyGoal(api: TestApi, user: TestUser, goal: WeeklyGoal) {
+	const id = () => crypto.randomUUID();
+	const base = { habit_id: id(), created_at: 1 };
+	const sunday = "2026-11-15";
+	const version = { id: id(), effective_date: sunday, goal };
+	async function push(mutation: WeeklyMutation) {
+		const res = await api.request(
+			"/v1/sync/weekly/push",
+			json(
+				{ protocol: 1, weekly_version: 1, mutation },
+				{
+					method: "POST",
+					headers: { ...user.auth(), [WEEKLY_VERSION_HEADER]: "1" },
+				}
+			)
+		);
+		expect(res.status).toBe(200);
+		expect(await res.json()).toMatchObject({ status: "applied" });
+	}
+	await push({
+		...base,
+		type: "weekly.create",
+		mutation_id: id(),
+		name: "Meta confidencial",
+		start_date: sunday,
+		version,
+	});
+	return (excused: boolean, expected_revision: number) =>
+		push({
+			...base,
+			type: "weekly.excuse",
+			mutation_id: id(),
+			week_start: sunday,
+			goal_version_id: version.id,
+			excused,
+			expected_revision,
+		});
+}
+
+describe("weekly notification integration", () => {
+	it("shares existing claims across concurrent runs and a reopened week, even without daily habits", async () => {
+		const { api, user, fake } = await accountWithDevice();
+		api.setNow(AT_0900);
+		await patchSettings(api, user, {
+			reminder_time: "09:00",
+			show_titles_in_notifications: false,
+		});
+		const excuse = await weeklyGoal(api, user, { type: "days", target: 3 });
+		await weeklyGoal(api, await createUser(api, "other@example.com"), {
+			type: "days",
+			target: 3,
+		});
+		await Promise.all([runCron(AT_0900, fake), runCron(AT_0900, fake)]);
+		const messages = fake.expoSends().flat();
+		expect(messages).toHaveLength(2);
+		expect(messages).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					body: "1 meta semanal em andamento.",
+					data: { kind: "digest", url: "/day/hoje" },
+				}),
+				expect.objectContaining({
+					body: "1 meta semanal precisa de atenção hoje.",
+					data: { kind: "reminder", url: "/day/hoje" },
+				}),
+			])
+		);
+		await excuse(true, 0);
+		await excuse(false, 1);
+		expect(await runCron(at(TODAY, "09:15"), fake)).toMatchObject({ sent: 0 });
+	});
+
+	it("keeps daily counts separate and only adds duration to the Saturday reminder", async () => {
+		const { api, user, fake } = await setup();
+		await patchSettings(api, user, {
+			reminder_time: "09:00",
+			show_titles_in_notifications: true,
+		});
+		await weeklyGoal(api, user, { type: "duration", target: 135, step: 15 });
+		const excuse = await weeklyGoal(api, user, { type: "days", target: 3 });
+		await excuse(true, 0);
+		await runCron(AT_0900, fake);
+		expect(digestsOf(fake)[0]?.body).toBe(
+			"Hoje: Trocar filtro. 2 hábitos hoje. Amanhã: Consulta dermatologista. 1 meta semanal em andamento."
+		);
+		expect(
+			fake
+				.expoSends()
+				.flat()
+				.map((m) => m.body)
+		).toContain("Você tem 2 hábitos pendentes hoje.");
+		await runCron(at("2026-11-21", "09:00"), fake);
+		expect(
+			fake
+				.expoSends()
+				.flat()
+				.some((m) =>
+					String(m.body).endsWith(
+						"hoje. 1 meta semanal precisa de atenção hoje."
+					)
+				)
+		).toBe(true);
+		expect(JSON.stringify(fake.expoSends())).not.toMatch(
+			/confidencial|135 min/
+		);
 	});
 });

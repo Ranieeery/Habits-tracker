@@ -10,6 +10,7 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ### Added
 
+- Version 2.36.0 shows a separate weekly goal count in the morning digest. The daily reminder includes weekly goals on Saturday or when every remaining available day is needed. Weekly names, units and amounts stay private. On Android, tapping either notification now returns to today even after browsing another date.
 - Version 2.35.0 lets you create flexible weekly routines on web and Android. Count distinct days, sessions, quantities or time. Record progress from Today or Active habits, review each day's subtotal and undo or correct entries. The weekly map filter highlights days with progress without affecting daily scores or streaks.
 
 - Version 2.34.0 keeps weekly changes on Android across restarts and reconnects. Sync shows rejected changes and lets you review the confirmed balance before reapplying an eligible edit. Weekly tracking screens are still planned.

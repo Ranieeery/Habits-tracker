@@ -20,6 +20,37 @@ function weeklyStatus(summary: WeeklySummary) {
 	return partial + "Em andamento";
 }
 
+/** Count each routine once, using only the accepted ledger for this local week. */
+export function weeklyNotificationCounts(
+	routines: readonly WeeklyRoutine[],
+	entries: readonly WeeklyProgressEntry[],
+	today: string
+) {
+	const start = startOfWeek(today);
+	const byHabit = new Map<string, WeeklyProgressEntry[]>();
+	for (const entry of entries) {
+		const { habit_id, week_start } = entry.mutation;
+		if (week_start !== start) continue;
+		const group = byHabit.get(habit_id) ?? [];
+		group.push(entry);
+		byHabit.set(habit_id, group);
+	}
+	let inProgress = 0,
+		urgent = 0;
+	for (const habit of routines) {
+		if (habit.archived_at !== null || habit.deleted_at !== null) continue;
+		const summary = weeklyProgress(
+			{ habit, history: habit.history, today },
+			today,
+			byHabit.get(habit.id) ?? []
+		)?.summary;
+		if (!summary?.canRegisterToday || !summary.remaining) continue;
+		inProgress++;
+		if (summary.reminderEligible) urgent++;
+	}
+	return { inProgress, urgent };
+}
+
 export function weeklyView(
 	routine: WeeklyRoutine,
 	all: readonly WeeklyProgressEntry[],

@@ -1,3 +1,4 @@
+import { weeklyView, weeklyHistory } from "@habits/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
 	WEEKLY_VERSION_HEADER,
@@ -436,4 +437,106 @@ it("preserves the partial when paused and blocks rewriting prior closed periods"
 		).status
 	).toBe(422);
 	expect((await read()).entries.map((e) => e.delta)).toEqual([15, 20]);
+});
+
+it("preserves four of five daily completions while independent devices finish a three-day week", async () => {
+	const { api, owner, create, week, apply, push, read } = await setup({
+		type: "days",
+		target: 3,
+	});
+	const headers = owner.auth();
+	const tuesday = "2026-12-29";
+	api.setNow(at(tuesday));
+	for (let i = 0; i < 5; i++) {
+		const res = await api.request(
+			"/v1/habits",
+			json(
+				{
+					name: "Ler " + i,
+					start_date: tuesday,
+					schedule: { type: "weekdays", days: [2] },
+				},
+				{ method: "POST", headers }
+			)
+		);
+		expect(res.status).toBe(201);
+		const { habit } = (await res.json()) as { habit: { id: string } };
+		if (i < 4)
+			expect(
+				(
+					await api.request(
+						"/v1/habits/" + habit.id + "/completions/" + tuesday,
+						json({ completed: true }, { method: "PUT", headers })
+					)
+				).status
+			).toBe(200);
+	}
+	const summary = async () =>
+		(await api.request("/v1/summary?year=2026", { headers })).json();
+	const before = await summary();
+	expect(before).toMatchObject({
+		days: expect.arrayContaining([
+			expect.objectContaining({ date: tuesday, completed: 4, possible: 5 }),
+		]),
+	});
+	await apply(create);
+	const mark = (date: string, expected_revision: number) =>
+		({
+			...week,
+			type: "weekly.mark",
+			date,
+			expected_revision,
+			marked: true,
+			mutation_id: id(),
+		}) as const;
+	await apply(mark(sunday, 0));
+	await apply(mark("2026-12-28", 1));
+	const concurrent = await Promise.all([
+		push(mark(tuesday, 2)),
+		push(mark(tuesday, 2)),
+	]);
+	expect(concurrent.map((res) => res.status)).toEqual([200, 200]);
+	const { routines, entries } = await read();
+	expect(entries).toHaveLength(3);
+	expect(
+		weeklyView(routines[0]!, entries, tuesday, tuesday)?.summary
+	).toMatchObject({ total: 3, completedOn: tuesday });
+	expect(await summary()).toEqual(before);
+});
+
+it("sums independent session IDs on Saturday and replays one after a time zone change without rolling the credit forward", async () => {
+	const { api, owner, create, apply, add, push, read } = await setup({
+		type: "sessions",
+		target: 2,
+	});
+	await apply(create);
+	api.setNow("2027-01-03T02:59:59Z");
+	const a = add(1, saturday),
+		b = add(1, saturday);
+	const results = await Promise.all([push(a), push(b)]);
+	expect(results.map((r) => r.status)).toEqual([200, 200]);
+	const future = { ...add(1, next), week_start: next };
+	expect((await push(future)).status).toBe(422);
+	expect(
+		(
+			await api.request(
+				"/v1/settings",
+				json(
+					{ timezone: "Europe/Lisbon" },
+					{ method: "PATCH", headers: owner.auth() }
+				)
+			)
+		).status
+	).toBe(200);
+	expect(await (await push(b)).json()).toMatchObject({ status: "duplicate" });
+	await apply(future);
+	const { routines, entries } = await read();
+	expect(entries).toHaveLength(3);
+	const r = routines[0]!;
+	expect(weeklyHistory(r, entries, next).rate).toMatchObject({
+		completed: 1,
+		possible: 1,
+	});
+	expect(weeklyView(r, entries, next, next)?.summary.total).toBe(1);
+	expect(weeklyView(r, entries, saturday, next)?.summary.total).toBe(2);
 });

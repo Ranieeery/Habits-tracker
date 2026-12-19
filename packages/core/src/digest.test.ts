@@ -407,3 +407,25 @@ describe("overdue habits in the digest (2.8.0)", () => {
 		});
 	});
 });
+
+it("reserves room for weekly goals even when every daily list is full", () => {
+	const names = Array(12).fill(
+		"Compromisso muito longo ".repeat(4)
+	) as string[];
+	const content = {
+		todayTotal: 24,
+		todayPending: 24,
+		highlights: names,
+		overdue: names,
+		tomorrow: names,
+		dueToday: names,
+		dueTomorrow: names,
+		weeklyPending: 2,
+	};
+	for (const show of [true, false]) {
+		const { body } = digestMessage(content, show);
+		expect(body.length).toBeLessThanOrEqual(240);
+		expect(body).toMatch(/2 metas semanais em andamento\.$/);
+		if (!show) expect(body).not.toContain("longo");
+	}
+});

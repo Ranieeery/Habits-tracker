@@ -5,6 +5,8 @@
 // own time zone.
 import type { CalendarDate } from "@habits/contracts";
 import {
+	startOfWeek,
+	weeklyNotificationCounts,
 	digestMessage,
 	isDigestDue,
 	isReminderDue,
@@ -34,6 +36,7 @@ import { errorName, log } from "../lib/log.ts";
 import { listLiveCompletions } from "../repos/completions.ts";
 import { readDesktopOrganization } from "../repos/desktop-organization.ts";
 import { listLiveReschedules } from "../repos/reschedules.ts";
+import { weeklyNotificationData } from "../repos/weekly.ts";
 import { listHabits } from "../repos/habits.ts";
 import { deletePushSubscriptions, listPushTargets } from "../repos/push.ts";
 import {
@@ -141,18 +144,30 @@ export async function runReminderJob(
 			config.recurringOverdueFrom && config.recurringOverdueFrom <= today
 				? config.recurringOverdueFrom
 				: undefined;
-		const [habits, completions, reschedules, organization] = await Promise.all([
-			listHabits(db, candidate.user_id),
-			listLiveCompletions(
-				db,
-				candidate.user_id,
-				range.from,
-				range.to,
-				effectiveRecurringFrom
-			),
-			listLiveReschedules(db, candidate.user_id),
-			readDesktopOrganization(db, candidate.user_id),
-		]);
+		const [habits, completions, reschedules, organization, weekly] =
+			await Promise.all([
+				listHabits(db, candidate.user_id),
+				listLiveCompletions(
+					db,
+					candidate.user_id,
+					range.from,
+					range.to,
+					effectiveRecurringFrom
+				),
+				listLiveReschedules(db, candidate.user_id),
+				readDesktopOrganization(db, candidate.user_id),
+				weeklyNotificationData(
+					db,
+					candidate.user_id,
+					startOfWeek(today),
+					today
+				),
+			]);
+		const { inProgress, urgent } = weeklyNotificationCounts(
+			weekly.routines,
+			weekly.entries,
+			today
+		);
 		const options = {
 			timeZone,
 			reschedules: rescheduleIndex(reschedules, completions),
@@ -164,6 +179,7 @@ export async function runReminderJob(
 		const outgoing: Outgoing[] = [];
 		if (digestDue.due) {
 			const content = selectDigestContent(habits, completions, today, options);
+			content.weeklyPending = inProgress;
 			const wanted = shouldSendMorningDigest({
 				nowMs: now,
 				timeZone,
@@ -196,6 +212,7 @@ export async function runReminderJob(
 				timeZone,
 				reminderTime: candidate.reminder_time,
 				lastReminderDate: candidate.last_reminder_date,
+				weeklyPending: urgent,
 				pendingCount,
 			});
 			if (wanted) {
@@ -203,7 +220,7 @@ export async function runReminderJob(
 					claim: claimReminderDay,
 					message: {
 						kind: "reminder",
-						...reminderMessage(pendingCount),
+						...reminderMessage(pendingCount, urgent),
 						tag: `reminder-${today}`,
 						ttl: REMINDER_TTL_SECONDS,
 					},

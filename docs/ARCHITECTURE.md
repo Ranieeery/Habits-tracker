@@ -300,6 +300,7 @@ Regras:
 - **Cron** a cada 15 min (`*/15 * * * *`, UTC), com o instante agendado como "agora". Duas notificações por dia, independentes, decididas por funções puras do core:
   - **Resumo da manhã** às 09:00 locais (janela até 11:59; `isDigestDue`, `selectDigestContent`): pendências de hoje que não são de dia da semana, o total de hoje, as datas únicas de amanhã, os atrasados, "Vence hoje"/"Vence amanhã" das tarefas com prazo. Só sai se há algo. Título "Resumo do dia", até 240 caracteres.
   - **Lembrete** no `reminder_time` (janela de 60 min; `shouldSendReminder`): "Você tem N hábito(s) pendente(s) hoje.", contando os atrasados.
+  - Para os dois avisos, `weeklyNotificationData` lê em um lote de duas consultas por conta as rotinas vigentes e os lançamentos sincronizados da semana local, em ordem de aceitação por rotina. O índice inclui conta, rotina, domingo e sequência. [Regras semanais](P3-METAS-SEMANAIS.md#5-pausas-dispensas-e-lembretes) em `weeklyNotificationCounts` e `weeklySummary`. A contagem semanal ocupa uma frase separada e respeita o limite do corpo. Não há novo tipo de aviso nem outra reserva de envio.
   - Com `show_titles_in_notifications` desligado, nunca cita nomes.
   - Cada tipo é reivindicado em `reminder_state` (upsert condicional) **antes** de enviar: execuções repetidas enviam no máximo uma vez.
   - Seguem as datas efetivas dos adiamentos.

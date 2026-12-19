@@ -21,13 +21,14 @@ As cinco etapas foram implementadas e publicadas até a [2.32.1](https://github.
 
 ## P3 · Metas semanais flexíveis
 
-**Em andamento.** A [etapa 1](P3-METAS-SEMANAIS.md#etapa-1-implementada) definiu as regras de dias distintos, sessões, quantidade e duração. A [etapa 2](P3-METAS-SEMANAIS.md#etapa-2-implementada) acrescentou persistência, API e espelho SQLite. A [etapa 3](P3-METAS-SEMANAIS.md#etapa-3-implementada) integrou a fila offline e a revisão de conflitos no Android. A [etapa 4](P3-METAS-SEMANAIS.md#etapa-4-implementada) acrescentou as telas nas duas plataformas. Faltam a integração dos lembretes, as verificações finais em aparelho, os ensaios de restauração e a publicação autorizada.
+**Em andamento.** A [etapa 1](P3-METAS-SEMANAIS.md#etapa-1-implementada) definiu as regras de dias distintos, sessões, quantidade e duração. A [etapa 2](P3-METAS-SEMANAIS.md#etapa-2-implementada) acrescentou persistência, API e espelho SQLite. A [etapa 3](P3-METAS-SEMANAIS.md#etapa-3-implementada) integrou a fila offline e a revisão de conflitos no Android. A [etapa 4](P3-METAS-SEMANAIS.md#etapa-4-implementada) acrescentou as telas nas duas plataformas. A [etapa 5](P3-METAS-SEMANAIS.md#etapa-5-integração-local) integrou os avisos e passou pelos ensaios locais. Faltam as verificações manuais e a publicação autorizada.
 
 - [x] **1. Regras e contratos.** Definir semana, vigência, contagem, semanas parciais, pausas e dispensas.
 - [x] **2. Persistência e API.** Versionar metas e registros por conta, proteger escritas concorrentes e manter compatibilidade.
 - [x] **3. Android offline.** Integrar espelho, fila, reconexão e revisão de conflitos.
 - [x] **4. Interfaces.** Criar, editar e acompanhar metas na web e no Android, incluindo Hoje, Ativos, detalhe e mapa.
-- [ ] **5. Integração e publicação.** Validar indicadores, lembretes, acessibilidade, restauração e versões mistas antes da publicação autorizada.
+- [x] **5. Integração local.** Validar indicadores, lembretes, restauração, reenvio e versões mistas com dados sintéticos.
+- [ ] **Fechamento da etapa 5.** Concluir [validação em aparelho e navegador](MANUAL-CHECKS.md#2360-avisos-semanais), incluindo acessibilidade e entrega real dos avisos. Publicar após autorização, com a API antes dos clientes.
 
 ## P4 · Insights aprofundados
 

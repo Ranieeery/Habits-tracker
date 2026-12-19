@@ -113,3 +113,5 @@ Use `useDayGoals` for occurrence summaries and `useGoalProgress` for editing and
 SQLite v11 stores the [weekly mirror](../../docs/ARCHITECTURE.md#metas-semanais). Only pass global weekly pull pages to `applyWeeklyPullPage`. Range queries have independent cursors. SQLite v12 adds the [weekly outbox](../../docs/ARCHITECTURE.md#fila-semanal-no-android). Use `useWeeklyRange` and `useRecordWeekly` with the captured account. Commit all pull pages through `commitWeeklyPull` and keep acknowledged writes until the mirror includes their revision. Resolve conflicts through `useWeeklyQueue`.
 
 Use `features/weekly` for [weekly UI](../../docs/P3-METAS-SEMANAIS.md#etapa-4-implementada). Keep active ordering independent of completion. Apply `weeklyMapGrid` only to the display grid and keep weekly IDs out of daily summary queries.
+
+Resolve push taps with `notificationDestination`. Reset the selected day with the account's current date before navigating to Hoje. Preserve legacy history links.

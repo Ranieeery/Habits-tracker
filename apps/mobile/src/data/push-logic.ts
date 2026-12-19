@@ -34,3 +34,18 @@ export function notificationPath(data: unknown): string {
 	if (typeof url !== "string" || !/^\/(?![/\\])/.test(url)) return TODAY_PATH;
 	return url === LEGACY_TODAY_PATH ? TODAY_PATH : url;
 }
+
+/** The Hoje tab remembers the selected day across navigations. A reminder
+ * must also release a past selection, even when Hoje is already mounted. */
+export function notificationDestination(
+	data: unknown,
+	actions: { today: () => void; history: () => void }
+) {
+	const path = notificationPath(data);
+	if (path === "/history" || path.startsWith("/history?")) {
+		actions.history();
+		return TODAY_PATH;
+	}
+	if (path === TODAY_PATH) actions.today();
+	return path;
+}

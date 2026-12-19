@@ -205,7 +205,7 @@ export function RemindersSection() {
 			<SwitchRow
 				icon="weather-sunset-up"
 				title={`Resumo da manhã (${MORNING_DIGEST_TIME})`}
-				description="Horário fixo: o que acontece hoje e as datas únicas de amanhã."
+				description="Compromissos de hoje e amanhã, atrasados e metas semanais em andamento."
 				value={settings.morning_digest_enabled}
 				disabled={flags.isPending || enableDigest.isPending}
 				onChange={toggleDigest}
@@ -217,7 +217,7 @@ export function RemindersSection() {
 				description={
 					state === "denied" && !enabled
 						? "Libere as notificações no Android para ativar o lembrete diário."
-						: "Avisa quando ainda há hábitos pendentes no dia."
+						: "Inclui metas semanais no sábado ou quando cada dia restante é necessário."
 				}
 				value={enabled}
 				disabled={busy || (state === "denied" && !enabled)}
@@ -232,8 +232,8 @@ export function RemindersSection() {
 					onChange={saveTime}
 				/>
 				<Text className="text-sm text-night-muted">
-					No seu fuso horário, em passos de 15 minutos. Sem hábitos pendentes,
-					nenhum lembrete é enviado.
+					No seu fuso horário, em passos de 15 minutos. Sem pendências, nenhum
+					lembrete é enviado.
 				</Text>
 				{timeError ? (
 					<Text className="text-sm text-night-danger">{timeError}</Text>
@@ -243,7 +243,7 @@ export function RemindersSection() {
 			<SwitchRow
 				icon="eye-off-outline"
 				title="Mostrar nomes nas notificações"
-				description="Desligado, o resumo diz só “Você tem compromissos hoje”, também na tela bloqueada."
+				description="Desligado, o resumo oculta nomes. Metas semanais aparecem só em contagem."
 				value={settings.show_titles_in_notifications}
 				disabled={flags.isPending}
 				onChange={(on) =>
