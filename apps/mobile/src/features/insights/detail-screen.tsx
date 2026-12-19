@@ -29,7 +29,7 @@ import { detailPeriod } from "./detail-model.ts";
 
 const PAGE = 20;
 
-function WeeklyOccurrence({
+export function WeeklyOccurrence({
 	id,
 	date,
 	today,

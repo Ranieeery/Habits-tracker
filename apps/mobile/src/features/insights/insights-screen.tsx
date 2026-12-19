@@ -12,7 +12,7 @@ import {
 	parseCalendarDate,
 	trendNeedsPreviousYear,
 } from "@habits/core";
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import { memo, useCallback, useMemo, useState } from "react";
 import { FlatList, Text, View } from "react-native";
 import {
@@ -198,6 +198,12 @@ export function InsightsScreen() {
 				>
 					{formatInsightsPeriodRange(period)}
 				</Text>
+				<Button
+					label="Revisão semanal"
+					variant="secondary"
+					icon="calendar-week"
+					onPress={() => router.push("/weekly-review" as Href)}
+				/>
 			</View>
 
 			<View className="gap-1">

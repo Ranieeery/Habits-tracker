@@ -1,5 +1,5 @@
 import { InsightFacts } from "@habits/contracts";
-import { insightMetrics } from "@habits/core";
+import { insightMetrics, weeklyReview } from "@habits/core";
 import { describe, it, expect } from "vitest";
 import type {
 	GoalMutation,
@@ -863,6 +863,25 @@ it("projects offline daily, goal and weekly queues in one account snapshot and r
 		previous: { from: "2025-12-14", to: "2025-12-14" },
 	};
 	async function report(pending: boolean) {
+		const live = await open().readInsightRange(
+			user,
+			{ from: rule.effective_date, to: "2026-12-15" },
+			now + 86400000,
+			newId
+		);
+		if (live.status !== "ready") throw Error("Incomplete review");
+		expect(live.pending).toBe(pending);
+		const review = weeklyReview(live.facts, {
+			today: "2026-12-15",
+			anchor: date,
+			timeZone: live.timeZone,
+		});
+		expect(review.days[1]?.score).toBe("2/2");
+		expect(review.days[2]?.score).toBe("—");
+		expect(review.goals).toMatchObject([
+			{ habitId: weekly.id, name: "Treino", weekly: true },
+		]);
+		expect(review.week.open).toBe(true);
 		const snapshot = await open().readInsightRange(
 			user,
 			range,

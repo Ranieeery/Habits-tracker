@@ -4,6 +4,14 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.39.0 Revisão semanal
+
+- [ ] Em Insights, abrir **Revisão semanal** e somar os sete dias da última semana encerrada. Comparar a soma com Planejado. Abrir um dia, corrigir um registro permitido e voltar à mesma semana.
+- [ ] Ir para **Semana atual** e conferir Hoje separado e avanço bloqueado. Acompanhar a virada de sábado para domingo no fuso da conta. No domingo, conferir “Ainda não há dias encerrados”.
+- [ ] Conferir uma falta, uma dispensa e um adiamento para outra semana. Recuperar um atraso e verificar o vínculo na origem e um único crédito na semana da recuperação.
+- [ ] Consultar uma semana apenas com metas flexíveis. Conferir o saldo, os dias disponíveis, as exclusões e o acesso aos sete subtotais. Abrir também uma semana vazia.
+- [ ] No Android, alterar um registro offline e reabrir a revisão antes e depois de sincronizar. Com TalkBack e fonte ampliada, conferir datas, resultados e destinos. Repetir a navegação na web por teclado em ambos os temas.
+
 ## 2.38.0 Evolução por hábito
 
 - [ ] Com TalkBack e fonte ampliada, buscar uma rotina com nome longo em Insights. Alternar entre 4 e 12 semanas e distinguir ausência de dados, 0% e pendências. Repetir com teclado na web nos dois temas.

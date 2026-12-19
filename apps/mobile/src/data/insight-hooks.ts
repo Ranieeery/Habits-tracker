@@ -10,10 +10,25 @@ export function useInsightReport(
 	today: string,
 	period: InsightDetailPeriod
 ) {
+	return useInsightWindows(user, today, insightDetailWindows(period, today));
+}
+
+export function useReviewReport(
+	user: string,
+	today: string,
+	current: { from: string; to: string }
+) {
+	return useInsightWindows(user, today, { current, previous: null });
+}
+
+function useInsightWindows(
+	user: string,
+	today: string,
+	{ current, previous }: ReturnType<typeof insightDetailWindows>
+) {
 	const { local, now, newId } = useServices();
 	const zone = useUserTimeZone();
 	const { lastSyncedAt } = useSyncStatus();
-	const { current, previous } = insightDetailWindows(period, today);
 	return useQuery({
 		queryKey: [
 			...queryKeys.insights,

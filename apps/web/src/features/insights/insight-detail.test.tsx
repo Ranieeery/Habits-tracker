@@ -167,3 +167,36 @@ it("carries a single map selection and period without replacing its filter", asy
 		"true"
 	);
 });
+it("reviews a closed week then opens today's week, day and weekly goal", async () => {
+	const { user } = setup();
+	const entry = await screen.findByRole("button", { name: "Revisão semanal" });
+	await user.click(entry);
+	const review = within(
+		await screen.findByRole("dialog", { name: "Revisão semanal" })
+	);
+	await review.findByText("27/09/2026 a 03/10/2026");
+	await review.findByText("0 de 7 · 0%");
+	await user.click(review.getByRole("button", { name: "Semana anterior" }));
+	await review.findByText("20/09/2026 a 26/09/2026");
+	await user.click(review.getByRole("button", { name: "Semana atual" }));
+	await review.findByText("1 de 6 · 17%");
+	expect(review.getByRole("button", { name: "Próxima semana" })).toBeDisabled();
+	expect(review.getByRole("button", { name: /Sáb, 10/ })).toBeDisabled();
+	await user.click(review.getByRole("button", { name: /Qui, 08/ }));
+	await screen.findByRole("dialog", { name: "08/10/2026" });
+	await user.keyboard("{Escape}");
+	await user.click(await review.findByRole("button", { name: /Treinar/ }));
+	await screen.findByText("Subtotais dos sete dias");
+	await user.keyboard("{Escape}");
+	await user.keyboard("{Escape}");
+	await waitFor(() => expect(entry).toHaveFocus());
+});
+it("leaves Insights usable when the weekly review requires a newer API", async () => {
+	const { user } = setup("/insights", true);
+	await user.click(
+		await screen.findByRole("button", { name: "Revisão semanal" })
+	);
+	await screen.findByText(/requer uma atualização do servidor/);
+	await user.keyboard("{Escape}");
+	expect(await screen.findByText("Rotinas")).toBeVisible();
+});

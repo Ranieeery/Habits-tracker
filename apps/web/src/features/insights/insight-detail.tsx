@@ -307,7 +307,7 @@ function DetailRows({
 	);
 }
 
-function WeekLink({
+export function WeekLink({
 	id,
 	today,
 	date,
@@ -339,16 +339,18 @@ function WeekLink({
 	);
 }
 
-function DayDialog({
+export function DayDialog({
 	date,
 	today,
 	id,
 	close,
+	children,
 }: {
 	date: string;
 	today: string;
-	id: string;
+	id?: string;
 	close: () => void;
+	children?: React.ReactNode;
 }) {
 	const [trigger] = useState(() => document.activeElement);
 	return (
@@ -369,11 +371,12 @@ function DayDialog({
 				className="grid-cols-[minmax(0,1fr)] sm:max-w-lg"
 			>
 				<DialogTitle className="pr-8">{formatDayMonthYear(date)}</DialogTitle>
+				{children}
 				<DayView
 					key={date}
 					date={date}
 					today={today}
-					highlightedHabits={[id]}
+					highlightedHabits={id ? [id] : []}
 					showUpcoming={false}
 					actions
 				/>

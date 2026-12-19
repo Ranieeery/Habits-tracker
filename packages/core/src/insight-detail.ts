@@ -163,7 +163,10 @@ const resultText: Record<InsightOccurrence["status"], string> = {
 	paused: "Pausada",
 };
 
-function dailyRow(row: InsightOccurrence, today: string): InsightDetailRow {
+export function dailyInsightRow(
+	row: InsightOccurrence,
+	today: string
+): InsightDetailRow {
 	const notes: string[] = [];
 	if (row.goal.type !== "binary" && row.total !== null) {
 		notes.push(
@@ -205,7 +208,7 @@ function dailyRow(row: InsightOccurrence, today: string): InsightDetailRow {
 	};
 }
 
-function weekRow({
+export function weeklyInsightRow({
 	summary,
 	goal,
 }: InsightMetrics["weeks"][number]): InsightDetailRow {
@@ -383,11 +386,13 @@ export function insightDetail(
 				!week.summary.excused &&
 				week.summary.canRegisterToday &&
 				week.summary.remaining > 0;
-			(open ? pending : rows).push(weekRow(week));
+			(open ? pending : rows).push(weeklyInsightRow(week));
 		}
 	} else {
 		for (const row of metrics.occurrences)
-			(row.status === "pending" ? pending : rows).push(dailyRow(row, today));
+			(row.status === "pending" ? pending : rows).push(
+				dailyInsightRow(row, today)
+			);
 	}
 	return {
 		name: item.name,

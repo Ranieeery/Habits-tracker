@@ -1,6 +1,6 @@
 # P4 · Insights aprofundados
 
-**Etapas 1 e 2 implementadas.** O [roadmap](ROADMAP.md) acompanha as entregas. A [base dos relatórios](#etapa-1-implementada) alimenta o [detalhe por hábito](#etapa-2-implementada).
+**Etapas 1 a 3 implementadas.** O [roadmap](ROADMAP.md) acompanha as entregas. A [base dos relatórios](#etapa-1-implementada) alimenta o [detalhe por hábito](#etapa-2-implementada).
 
 ## Objetivo
 
@@ -159,6 +159,14 @@ Na 2.38.0, procure o item em **Insights** ou abra **Ver evolução** em Hábitos
 O resumo considera dias encerrados até ontem. A lista mantém as pendências abertas separadas e permite filtrar resultados sem recalcular o resumo. Abra o dia ou a semana para conferir os lançamentos e volte ao detalhe. No Android, a leitura usa a projeção local da conta e indica alterações pendentes e conflitos. Os gráficos com seleção de trecho ficam para a etapa 4.
 
 Os testes automatizados cobrem o modelo comum e os clientes. Na web, a verificação com dados simulados cobriu a navegação de ida e volta pelo mapa e pelo dia em telas de 390 e 1366 px. A validação em aparelho permanece na [lista manual](MANUAL-CHECKS.md#2380-evolução-por-hábito).
+
+## Etapa 3 implementada
+
+Na 2.39.0, **Insights → Revisão semanal** abre a última semana encerrada. Use as setas para consultar outras semanas ou **Semana atual** para acompanhar o saldo em andamento. O domingo inicia uma nova semana. Nesse dia, o balanço ainda não tem dias encerrados. Abra um dia para conferir seus registros ou uma meta semanal para ver os subtotais.
+
+O [modelo compartilhado](../packages/core/src/weekly-review.ts) calcula a revisão sob demanda com os dados do intervalo. As recuperações indicam se a obrigação venceu nessa semana ou antes. A data original continua em **Sem cumprir** e identifica quando houve recuperação. O saldo das metas flexíveis fica separado do planejado diário. A revisão usa as mesmas regras de edição das telas de dia e semana.
+
+Os [testes do modelo](../packages/core/src/weekly-review.test.ts) cobrem os limites da semana, adiamentos, recuperações e exclusões. No Android, o teste de sincronização confere a projeção local antes e depois do envio. A [validação manual](MANUAL-CHECKS.md#2390-revisão-semanal) inclui a virada da semana e o uso offline em aparelho.
 
 ## Matriz mínima de aceite
 

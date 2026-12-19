@@ -16,7 +16,13 @@ import {
 	summarizeMergedYear,
 } from "@habits/core";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
+import {
+	Dialog,
+	DialogContent,
+	DialogTitle,
+	DialogTrigger,
+} from "@/components/ui/dialog.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Progress } from "@/components/ui/progress.tsx";
 import {
@@ -27,6 +33,8 @@ import { organizationQuery, insightsFactsQuery } from "@/lib/queries.ts";
 import { useServices } from "@/lib/services.ts";
 import { useToday, useUserTimeZone } from "@/lib/use-today.ts";
 import { insightPeriods } from "./insights-data.ts";
+
+const WeeklyReview = lazy(() => import("./weekly-review.tsx"));
 
 export function InsightsPage() {
 	const { api } = useServices();
@@ -171,6 +179,20 @@ export function InsightsPage() {
 					>
 						12 semanas
 					</Button>
+					<Dialog>
+						<DialogTrigger asChild>
+							<Button variant="outline">Revisão semanal</Button>
+						</DialogTrigger>
+						<DialogContent
+							className="grid-cols-[minmax(0,1fr)] gap-5 p-4 sm:max-w-2xl sm:p-6"
+							aria-describedby={undefined}
+						>
+							<DialogTitle className="pr-10">Revisão semanal</DialogTitle>
+							<Suspense fallback={<p role="status">Carregando revisão…</p>}>
+								<WeeklyReview />
+							</Suspense>
+						</DialogContent>
+					</Dialog>
 				</div>
 			</header>
 			<p aria-live="polite" className="text-sm text-night-muted">
