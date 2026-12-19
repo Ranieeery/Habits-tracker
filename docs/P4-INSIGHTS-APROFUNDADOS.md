@@ -1,0 +1,148 @@
+# P4 · Insights aprofundados
+
+**Proposta funcional para revisão.** O [roadmap](ROADMAP.md) acompanha a execução. As escolhas novas abaixo são propostas para web e Android. Este documento não altera os cálculos publicados.
+
+## Objetivo
+
+Permitir que a pessoa responda a quatro perguntas e consiga abrir os registros que explicam cada resultado.
+
+| Pergunta                                             | Entrada                       | Resultado                                                                     |
+| ---------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------- |
+| Em quais dias deixei de ler?                         | Insights → Por hábito → Ler   | Evolução e lista das ocorrências com o motivo de cada resultado.              |
+| O que cumpri na semana passada?                      | Insights → Revisão semanal    | Planejado, concluído, recuperações e metas semanais em blocos separados.      |
+| Estou lendo mais mesmo cumprindo a meta menos vezes? | Detalhe → Valores             | Total, média, cobertura e frequência de cumprimento com a meta de cada época. |
+| Como foi este trimestre no ano passado?              | Mapa → Comparar com outro ano | Dois intervalos explícitos com o mesmo filtro e a diferença entre as taxas.   |
+
+A [auditoria](AUDITORIA-UX.md) prioriza detalhe e revisão semanal. Manter a aba Insights, a linguagem visual do [guia de design](../DESIGN.md) e os atalhos para o mapa. Preservar no Android a tendência, os destaques do ano e a faixa recente. Evitar carregar o histórico inteiro ao abrir a aba.
+
+Ficam fora do P4 a edição direta em gráficos, novas metas ou sequências, recomendações automáticas, rankings, notificações de revisão, exportações e compartilhamento. P5 e P6 mantêm suas prioridades.
+
+## 1. Navegação e períodos
+
+- **Insights** abre na visão atual com 4 semanas e permite alternar para 12. Mostrar o intervalo em datas, “até ontem”, os dois resultados com frações e a diferença em pontos percentuais. Exibir a entrada **Revisão semanal** perto do período e manter a lista por hábito como caminho para o detalhe.
+- **Por hábito** permite buscar pelo nome e distinguir rotinas, tarefas e metas semanais. Mostrar itens com histórico no período mesmo se encerrados ou arquivados. Oferecer acesso aos demais via busca, com situação visível. Respeitar a classificação exibida sem usá-la para decidir a regra de contagem.
+- **Hábitos → Ativos ou Histórico → Ver evolução** abre o mesmo detalhe. No mapa com um único item selecionado, oferecer o atalho para o intervalo exibido. **Ver no mapa** continua disponível no detalhe. Voltar restaura período, busca, filtro, posição e foco da origem. Não incluir nomes, termos de busca ou justificativas em URLs ou logs.
+- **Escopo**. A entrada normal de Insights considera a conta inteira. A entrada pelo mapa traz uma cópia explícita da seleção e do período, indicados no cabeçalho. Limpar o filtro dentro do relatório não altera o mapa. Uma seleção indisponível exige uma escolha explícita antes de ampliar para todos.
+
+| Contexto                 | Limites inclusivos no fuso da conta                 | Referência                                                                                                   |
+| ------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Visão de 4 ou 12 semanas | 28 ou 84 dias até ontem                             | Janela imediatamente anterior de mesmo tamanho, conforme [insightPeriods](../packages/core/src/insights.ts). |
+| Revisão semanal          | Domingo a sábado. Abrir na última semana encerrada. | Setas para semanas vizinhas e atalho para a atual. Bloquear semanas futuras.                                 |
+| Comparação do mapa       | Mês, trimestre ou ano selecionado                   | Mesmo recorte do ano escolhido, com ano anterior como sugestão.                                              |
+
+A semana em curso mostra “Em andamento”. Até ontem entra no balanço diário. Hoje aparece separado, com as pendências que ainda podem ser resolvidas. Exibir as metas semanais abertas com saldo ao vivo. No domingo, mostrar “Ainda não há dias encerrados”. Atualizar as fronteiras na virada do dia e ao mudar o fuso, mantendo as datas locais já registradas.
+
+## 2. Como interpretar as contagens
+
+Usar as [regras de calendário e histórico](ARCHITECTURE.md), o [P2](P2-METAS-QUANTITATIVAS.md) e o [P3](P3-METAS-SEMANAIS.md). Cada indicador deve informar a pergunta que responde, a unidade, o período e a amostra.
+
+| Indicador                               | Numerador e denominador                                                                                                                                    | O que abrir ao selecionar                                                     |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Atividade no mapa e na comparação atual | Soma das conclusões sobre a soma das oportunidades do resumo diário, inclusive o trabalho recuperado na data da conclusão.                                 | Datas com a mesma contagem do mapa filtrado.                                  |
+| Cumprimento do planejado                | Obrigações cumpridas sem atraso sobre as obrigações contadas nas datas efetivas. Usar a regra de Hoje, separando recuperações.                             | Ocorrências cumpridas, faltas e pendências do período.                        |
+| Recuperações                            | Número de ocorrências recuperadas no intervalo, pela data da conclusão.                                                                                    | Data devida, data da recuperação e vínculo com a ocorrência original.         |
+| Cumprimento semanal                     | Semanas completas e elegíveis cumpridas sobre semanas completas e elegíveis encerradas. Cada par rotina e domingo vale uma vez, pelo sábado de fechamento. | Resultado, meta e dias de cada semana, inclusive as excluídas e seus motivos. |
+
+- Somar numeradores e denominadores antes de dividir. Exibir percentuais arredondados e subtrair os percentuais exibidos, como em [percentagePointChange](../packages/core/src/insights.ts). De 3/5 para 4/5, mostrar **+20 p.p.**. Com 0/5 mostrar **0%**. Com 0/0 mostrar **Sem dados** e omitir a variação se faltar um dos lados.
+- Aplicar agenda e meta vigentes em cada data. Adiamento transfere a obrigação. Pausa e dispensa seguem as exceções do domínio. Falta entra no denominador. Uma tarefa com prazo concluída antes do vencimento conta só na primeira conclusão válida. Reaproveitamento com novo ID mantém históricos separados.
+- Usar a mesma projeção do mapa da plataforma para tarefas unidas. Na projeção unificada, resolver cada participante antes da união e evitar duplicar a principal. Não inventar vínculos em clientes sem essa informação. Identificar a diferença de escopo se a projeção estiver indisponível.
+- A posição em Geral ou Arquivados não muda resultados. A prévia nunca entra. Recalcular após correção retroativa, estorno, desfazer, mudança de vigência ou sincronização. A revisão reflete a agenda e os registros após as correções.
+
+**Exemplo de conferência.** Quatro de cinco obrigações realizadas no dia, uma recuperação de ontem e treino atingindo 3/3 dias. Hoje e o planejado mostram 4/5. O mapa mostra 5/6. Ontem mantém a falha. A recuperação aparece uma vez na lista. O treino só acrescenta uma semana cumprida à taxa após o fechamento, se elegível. O limiar de 80% da sequência diária permanece intacto.
+
+## 3. Detalhe por hábito
+
+1. Cabeçalho com nome, situação, período e regra. Se houve alteração, indicar “Meta alterada no período” e mostrar as datas de vigência. Ao entrar pela lista, herdar 4 ou 12 semanas. Permitir mudar a janela sem perder o hábito.
+2. Resumo com o resultado principal, amostra e referência anterior. Para tarefa única, priorizar a linha do tempo com início, prazo, adiamentos e desfecho. Evitar uma série de semanas vazias para uma única ocorrência.
+3. Evolução com barras e equivalente textual. Nas janelas móveis, agrupar o diário em blocos consecutivos de sete dias ancorados no início do intervalo. Rotular os limites reais. Para metas semanais, usar sempre domingo a sábado e selecionar pelo sábado. No recorte de calendário, agrupar por dias no mês, semanas no trimestre e meses no ano. Identificar os blocos de borda com suas datas.
+4. Selecionar uma barra filtra a lista para aquele trecho. Mostrar **Limpar seleção** para retornar ao intervalo. Na lista, ordenar da data mais recente para a mais antiga e oferecer **Todas**, **Cumpridas**, **Não cumpridas**, **Recuperadas** e **Fora da taxa**. Mostrar pendências abertas separadamente. Os filtros da lista não mudam o resumo.
+5. Cada linha explica data efetiva, resultado, valor e meta quando houver. Exibir a origem do adiamento e a recuperação vinculada mesmo se uma das datas cair fora da janela. Para semanas, abrir o detalhe com os sete subtotais e o motivo de exclusão, se houver. Acesso ao dia ou à semana usa a tela existente e respeita o bloqueio de edição. Voltar de uma correção atualiza os valores sem perder o trecho selecionado.
+
+## 4. Revisão semanal
+
+Exemplo de uma semana encerrada para uma conta fictícia.
+
+```text
+‹  6 a 12 de dezembro de 2026  ›          Semana atual
+
+Planejado           16 de 20 · 80%
+Sem cumprir          4, incluindo 1 falta registrada
+Recuperações         2 de semanas anteriores
+Metas semanais       2 de 3 · 67%       1 dispensada
+
+Dom    Seg    Ter    Qua    Qui    Sex    Sáb
+2/2    3/4    2/3    3/3    2/3    2/3    2/2
+```
+
+- Tocar em um dia abre as ocorrências daquele dia. Mostrar dias sem previsão como “—”. Descrever separadamente dispensas e adiamentos que saíram do período. A soma dos sete dias deve reproduzir o planejado.
+- Em **Sem cumprir**, distinguir falta registrada, pendência ainda acionável e ocorrência já recuperada. A falha permanece na data devida. Em **Recuperações**, distinguir as devidas na própria semana das anteriores. Uma recuperação posterior à semana consultada aparece como vínculo na origem e só soma na semana em que ocorreu.
+- Em **Metas semanais**, exibir a meta e o saldo de cada rotina. Separar as parciais, dispensadas e inativas da fração, mantendo o acesso aos registros. Durante a semana mostrar quanto falta e se ainda há dias suficientes. Não antecipar uma falha.
+- Quando existir apenas atividade semanal, abrir a revisão normalmente e informar “Sem obrigações diárias”. Sem atividade nos dois blocos, manter a navegação para outra semana. Não gerar uma revisão persistida nem enviar um aviso.
+
+## 5. Valores, médias e frequência
+
+No detalhe quantitativo, alternar **Cumprimento** e **Valores**. Exibir a meta vigente em cada ponto, o total real e a amostra. A frequência usa as regras da seção 2. A média explica o volume por oportunidade, inclusive quando a meta não foi atingida.
+
+| Modalidade                           | Valor observado                                                                          | Média proposta                                                                                |
+| ------------------------------------ | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Quantidade ou duração por ocorrência | Saldo líquido da ocorrência, após correções e estornos, associado à data efetiva devida. | Soma dos saldos das ocorrências elegíveis encerradas dividida pelo número dessas ocorrências. |
+| Dias distintos por semana            | Dias com saldo positivo, uma vez por data.                                               | Dias por semana elegível encerrada.                                                           |
+| Sessões por semana                   | Sessões válidas, inclusive várias na mesma data.                                         | Sessões por semana elegível encerrada.                                                        |
+| Quantidade ou duração semanal        | Soma dos subtotais líquidos da semana, inclusive o excedente.                            | Valor por semana elegível encerrada.                                                          |
+
+- **Cobertura** indica quantas oportunidades elegíveis têm saldo positivo. Incluir zero quando há oportunidade conhecida sem progresso. Uma leitura incompleta é indisponível. Dispensadas, parciais semanais e demais exclusões da taxa ficam consultáveis fora da média. Uma ocorrência diária com progresso parcial continua elegível.
+- **Recuperação quantitativa**. O saldo final pertence à ocorrência original e pode atualizar sua média retroativamente. Mostrar “Inclui valor recuperado depois do período” nesse caso. O cumprimento no prazo permanece inalterado. Evitar somar outra vez no período da recuperação. Abrir os lançamentos para consultar a data real de cada parcela.
+- **Unidades e metas**. Separar por hábito, modalidade, unidade e base de contagem. Não somar minutos com páginas, dias com sessões ou médias diárias com semanais. Se apenas o alvo mudou, manter a série com a meta correspondente a cada ponto. Quebrar a série e identificar a transição quando mudar a grandeza. Usar a precisão do domínio, arredondar só na apresentação e formatar em pt-BR. Não calcular médias de valores para itens binários.
+- **Exemplo**. Para três ocorrências com meta de 20 páginas e saldos de 0, 10 e 30 no prazo, mostrar 40 páginas, média de 13,3 por ocorrência, cobertura 2/3 e cumprimento 1/3. O excedente de 10 não quita outra data. Para uma meta de 240 min, mostrar 250/240 e, após estorno de 20 min, 230/240. Recalcular o resultado semanal uma única vez.
+
+## 6. Comparação entre anos
+
+1. Em **Mapa → Comparar com outro ano**, manter o intervalo selecionado e oferecer o ano anterior. Permitir escolher outro ano anterior disponível. Mostrar os dois intervalos completos e a seleção em texto. Sem ano anterior, explicar a ausência de histórico e manter o mapa disponível.
+2. No passado, comparar meses, trimestres ou anos civis completos. No período em curso, cortar ambos no mesmo dia e mês de ontem. No primeiro dia do período, mostrar “Ainda não há dias encerrados”. Por exemplo, em 19/12/2026, comparar no quarto trimestre 01/10–18/12 de 2026 e 2025.
+3. Preservar 29/02 em intervalos completos. Se o corte em 29/02 não existir no outro ano, usar 28/02 lá. Exibir dias e amostras de cada lado. A correspondência é de calendário, sem deslocar março para igualar a duração. Sinalizar quando a quantidade de dias ou de sábados for diferente.
+4. Reutilizar a [seleção do mapa](../packages/core/src/weekly-map.ts). Sem filtro, mostrar atividade diária e um bloco semanal independente. Com seleção diária múltipla, comparar apenas os IDs selecionados. Com uma semanal, comparar dias com registro no intervalo e cumprimento das semanas fechadas nele. Usar a semana inteira para seu resultado, mesmo que comece no ano anterior.
+5. Manter IDs estáveis. Um hábito criado depois do período de referência aparece como **Sem dados** naquele lado. No agregado, mostrar quantos itens tiveram oportunidades de cada lado e avisar quando a composição mudar. Não substituir por um item de mesmo nome. Mostrar diferença em p.p. para taxas e diferença absoluta com unidade para valores compatíveis. Omitir a diferença quando faltar base comparável.
+6. Apresentar duas linhas com datas, frações e taxas em telas estreitas. Em telas largas, alinhar lado a lado. Abrir a composição de cada resultado sem perder a comparação. O mapa original, a sequência e o dia selecionado permanecem intactos.
+
+## 7. Estados, acessibilidade e dados
+
+### Experiência nas duas plataformas
+
+- **Carregando**. Reservar espaço para resumo e lista. Evitar mostrar valores do filtro anterior sob o título novo. Em erro parcial, preservar o trecho válido, informar qual comparação falta e oferecer **Tentar novamente**.
+- **Sem dados**. Diferenciar conta vazia, período sem obrigações, ausência de referência, filtro sem resultados e histórico ainda não sincronizado. Oferecer a ação correspondente, como mudar período ou limpar filtro.
+- **Android offline**. Usar o espelho e a fila projetada da conta. Sinalizar “Alterações pendentes” e oferecer a revisão existente em caso de conflito. Recalcular ao sincronizar, sem duplicar um lançamento confirmado. Se faltar parte do intervalo, mostrar “Histórico incompleto” e suspender a comparação. Na web, preservar apenas dados válidos da mesma consulta e conta.
+- **Leitura acessível**. Resumo textual e lista acessível para cada gráfico. Anunciar intervalo, fração, unidade, estado e seleção. Garantir teclado e TalkBack, foco visível e restaurado, alvos de 44 px, contraste AA, fonte ampliada, movimento reduzido e temas claro e escuro. Diferenciar zero, ausência e seleção por texto ou forma. Nenhuma informação depende apenas de cor, toque preciso ou passagem do mouse.
+
+### Limites técnicos para a implementação futura
+
+- Centralizar períodos, elegibilidade, agregações e explicações em `packages/core`, com relógio e fuso injetados. Consumir as regras publicadas de agenda, metas e recuperação. Não inferir uma recuperação por proximidade se os fatos disponíveis não identificarem sua origem.
+- A [consulta atual](../apps/api/src/routes/stats.ts) de `GET /v1/insights` lê 168 dias de conclusões até ontem. Preservar esse comportamento para clientes antigos. Inventariar as leituras de resumo, organização, metas por ocorrência e semanais. Usar consultas por intervalo para lacunas, com contrato aditivo em `packages/contracts` se necessário. Documentar campos ausentes antes de propor migração.
+- Buscar somente os dados necessários ao relatório. Incluir semanas de borda, versões anteriores aplicáveis, primeira conclusão válida de tarefas e vínculos de recuperação que cruzem limites. Evitar consultas por dia ou hábito. Paginar, deduplicar e verificar coerência dos dados entre páginas. Ao mudar a sequência durante a leitura, reconciliar antes de exibir o resultado final.
+- Isolar conta, fuso, limites, seleção e versão dos dados no cache. Descartar respostas atrasadas, invalidar resultados afetados por edição e esvaziar ao trocar de conta. Com servidor antigo, manter a visão compatível e identificar recursos indisponíveis. Manter o protocolo de sincronização 1.
+- Medir consultas, parâmetros, tamanho da resposta e tempo de cálculo com históricos sintéticos longos. Respeitar os limites D1 e Workers do projeto. Começar sem tabelas de estatísticas ou dependência nova de gráficos. Não transmitir dados a serviços externos.
+
+## 8. Etapas de entrega
+
+| Etapa                      | Entrega                                                                                                                                                                                    | Critério de saída                                                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Regras e dados          | Inventário das fontes e lacunas, cenários de referência, cálculo puro dos períodos, estados, taxas, valores e comparações. Definir contratos necessários e validar leituras por intervalo. | As mesmas entradas dão os mesmos resultados na web e no Android. Testes demonstram limites de datas, vínculos, conta e compatibilidade. |
+| 2. Detalhe por hábito      | Entradas, busca, resumo, lista explicativa e retorno ao mapa, dia ou semana.                                                                                                               | É possível rastrear um indicador até as ocorrências e voltar ao mesmo contexto nas duas plataformas.                                    |
+| 3. Revisão semanal         | Semana encerrada e atual, distribuição por dia, faltas, recuperações e metas flexíveis.                                                                                                    | A soma dos dias fecha com o planejado e cada recuperação pode ser conferida sem duplicação.                                             |
+| 4. Evolução e valores      | Gráficos acessíveis, filtros por trecho, média, cobertura, metas históricas e frequência do P2 e P3.                                                                                       | O gráfico e sua alternativa textual concordam após edição, estorno e mudança de unidade.                                                |
+| 5. Comparação anual        | Entrada pelo mapa, escolha do ano, recortes equivalentes e amostras.                                                                                                                       | O mesmo filtro explica os dois lados, inclusive em ano bissexto e sem referência.                                                       |
+| 6. Integração e publicação | Validar desempenho, privacidade, acessibilidade, versões mistas, fila e reconexão. Atualizar o roteiro manual e a documentação de uso.                                                     | Registrar evidências e pendências reais. Publicar pelo workflow normal após autorização e conferir API, web e Android.                  |
+
+Antes da implementação de cada etapa, delimitar pacotes e alterações de contrato. O plano funcional não autoriza publicação, migrações ou alterações de produção.
+
+## Matriz mínima de aceite
+
+- [ ] Validar 28 e 84 dias até ontem, períodos anteriores adjacentes, virada de ano, mudança de fuso e horário de verão. Confirmar 0/5, 0/0 e +20 p.p.
+- [ ] Conferir o exemplo de 4/5, uma recuperação e treino 3/3. Abrir os registros que explicam 5/6 no mapa e 4/5 no planejado.
+- [ ] Testar prazo antecipado, adiamento para outra semana, recuperação que atravessa o ano, pausa, dispensa, falta e alteração retroativa. Desfazer e conferir a recomposição.
+- [ ] Consultar tarefa unida, desfazer união, reaproveitar com outro ID e mover entre Geral e Arquivados. Conferir ausência de dupla contagem.
+- [ ] Abrir a revisão no domingo, no sábado e com somente metas semanais. De quatro semanas com duas cumpridas, uma abaixo e uma dispensada, obter 2/3. Repetir com semana parcial e sem amostra.
+- [ ] Reproduzir 0, 10 e 30 páginas, valor decimal, excesso, estorno e recuperação tardia. Trocar unidade e modo sem conectar séries incompatíveis.
+- [ ] Comparar mês, trimestre e ano, incluindo fevereiro de 2024 e 2023, primeiro dia do período, semana que cruza dezembro e janeiro, filtro múltiplo e hábito ausente em um ano.
+- [ ] Confirmar paridade entre API, web e Android com os mesmos fatos. Simular paginação interrompida, API antiga, conta trocada, reenvio, conflito, reinício offline e reconexão.
+- [ ] Verificar telas estreitas e largas, ambos os temas, nomes longos, teclado, TalkBack, fonte ampliada, movimento reduzido e retorno de foco após abrir um registro.
+- [ ] Documentar custos da leitura anual e da lista de hábitos com histórico extenso. Conferir ausência de consultas por item e de dados pessoais em URLs, telemetria e logs.

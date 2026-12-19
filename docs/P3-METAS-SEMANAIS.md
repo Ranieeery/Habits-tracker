@@ -1,6 +1,6 @@
 # P3 · Metas semanais flexíveis
 
-**Etapas 1 a 4 implementadas.** As [regras](#etapa-1-implementada), a [persistência](#etapa-2-implementada), a [sincronização offline](#etapa-3-implementada) e as [interfaces](#etapa-4-implementada) têm testes locais. A [integração local da etapa 5](#etapa-5-integração-local) está pronta. A validação manual e a publicação seguem no [roadmap](ROADMAP.md).
+**Cinco etapas implementadas e publicadas na 2.36.0.** A [integração local](#etapa-5-integração-local) e a [matriz de aceite](#matriz-mínima-de-aceite) registram a cobertura. O [roadmap](ROADMAP.md) acompanha as verificações manuais pendentes.
 
 ## O que o usuário poderá fazer
 
@@ -168,7 +168,7 @@ Em **Hoje** e **Hábitos → Ativos**, use a ação rápida para registrar ou to
 
 No mapa, selecione uma rotina semanal para ver **Dias com registro**. A [apresentação](../DESIGN.md#metas-semanais) distingue o subtotal por dia da intensidade diária. As [verificações em aparelho](MANUAL-CHECKS.md#2350-metas-semanais) continuam pendentes.
 
-## Etapa 5 · Integração local
+## Etapa 5. Integração local
 
 A 2.36.0 usa os [avisos existentes](ARCHITECTURE.md) com a contagem semanal separada. O Android volta à data atual ao abrir o aviso, inclusive com outra data selecionada no mapa.
 
