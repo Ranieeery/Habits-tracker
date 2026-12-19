@@ -10,6 +10,7 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ### Added
 
+- Version 2.38.0 lets you search for a habit and open its history from Insights, Habits or a single-habit map on web and Android. Compare periods, trace results back to individual days or weeks and review a task’s timeline. Android also works offline after the first sync.
 - Version 2.37.0 adds the data layer for longer Insights reports and offline comparisons on Android. The existing Insights screen still compares the last 4 or 12 weeks through yesterday.
 - Version 2.36.0 shows a separate weekly goal count in the morning digest. The daily reminder includes weekly goals on Saturday or when every remaining available day is needed. Weekly names, units and amounts stay private. On Android, tapping either notification now returns to today even after browsing another date.
 - Version 2.35.0 lets you create flexible weekly routines on web and Android. Count distinct days, sessions, quantities or time. Record progress from Today or Active habits, review each day's subtotal and undo or correct entries. The weekly map filter highlights days with progress without affecting daily scores or streaks.

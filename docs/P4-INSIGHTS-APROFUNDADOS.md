@@ -1,6 +1,6 @@
 # P4 · Insights aprofundados
 
-**Etapa 1 implementada na 2.37.0.** O [roadmap](ROADMAP.md) acompanha a execução. Os fluxos de interface abaixo continuam planejados. A [base dos relatórios](#etapa-1-implementada) já pode ser testada sem mudar as telas atuais.
+**Etapas 1 e 2 implementadas.** O [roadmap](ROADMAP.md) acompanha as entregas. A [base dos relatórios](#etapa-1-implementada) alimenta o [detalhe por hábito](#etapa-2-implementada).
 
 ## Objetivo
 
@@ -151,6 +151,14 @@ A 2.37.0 prepara os relatórios sem alterar a aba Insights. O [contrato e as gar
 - [Períodos](../packages/core/src/insight-periods.test.ts) e [comparações](../packages/core/src/insight-comparison.test.ts) cobrem janelas adjacentes, virada de domingo em fusos distintos, corte de ano bissexto, seleção por ID e unidades incompatíveis.
 - [Métricas](../packages/core/src/insight-metrics.test.ts) conferem 4/5 no planejado, 5/6 no mapa e treino 3/3, além de pausas, faltas, dispensa, prazo antecipado, união, recuperação e estorno. O resumo fechado vai até ontem. A linha de hoje fica disponível separadamente.
 - [API](../apps/api/test/insight-range.test.ts), [web](../apps/web/src/lib/insight-range.test.ts) e [Android](../apps/mobile/src/data/sync/goal-sync.test.ts) verificam leitura paginada, isolamento, projeção e reconciliação. A etapa 6 ainda precisa conferir a experiência nas duas telas, o custo com volume alto e o uso em aparelho.
+
+## Etapa 2 implementada
+
+Na 2.38.0, procure o item em **Insights** ou abra **Ver evolução** em Hábitos ou no mapa com um único item selecionado. O detalhe herda o intervalo da origem. É possível alternar entre 4 e 12 semanas e consultar as datas das mudanças de regra. Para tarefas, a linha do tempo registra a trajetória da execução.
+
+O resumo considera dias encerrados até ontem. A lista mantém as pendências abertas separadas e permite filtrar resultados sem recalcular o resumo. Abra o dia ou a semana para conferir os lançamentos e volte ao detalhe. No Android, a leitura usa a projeção local da conta e indica alterações pendentes e conflitos. Os gráficos com seleção de trecho ficam para a etapa 4.
+
+Os testes automatizados cobrem o modelo comum e os clientes. Na web, a verificação com dados simulados cobriu a navegação de ida e volta pelo mapa e pelo dia em telas de 390 e 1366 px. A validação em aparelho permanece na [lista manual](MANUAL-CHECKS.md#2380-evolução-por-hábito).
 
 ## Matriz mínima de aceite
 

@@ -20,6 +20,7 @@ export * from "./ids.ts";
 export * from "./insights.ts";
 export * from "./insight-periods.ts";
 export * from "./insight-metrics.ts";
+export * from "./insight-detail.ts";
 export * from "./insight-comparison.ts";
 export * from "./overdue.ts";
 export * from "./overview.ts";

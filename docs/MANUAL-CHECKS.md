@@ -4,6 +4,13 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.38.0 Evolução por hábito
+
+- [ ] Com TalkBack e fonte ampliada, buscar uma rotina com nome longo em Insights. Alternar entre 4 e 12 semanas e distinguir ausência de dados, 0% e pendências. Repetir com teclado na web nos dois temas.
+- [ ] Abrir pelo mapa com seleção única e por Hábitos. Conferir a linha do tempo de uma tarefa adiada, as mudanças de meta de uma rotina e uma recuperação fora da janela. Filtrar a lista e conferir que o resumo permanece igual.
+- [ ] Abrir dia e semana, corrigir um lançamento permitido e voltar. Conferir recálculo, filtro, foco e posição. Verificar também uma data bloqueada.
+- [ ] No Android sincronizado, registrar progresso em modo avião, reabrir o aplicativo e conferir o detalhe. Reconectar e verificar pendências e conflitos. Trocar de conta e conferir que a primeira sincronização incompleta não mostra dados da conta anterior.
+
 ## 2.36.0 Avisos semanais
 
 Usar conta de teste e completar também os [cenários de interface](#2350-metas-semanais).

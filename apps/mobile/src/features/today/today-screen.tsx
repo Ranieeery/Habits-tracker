@@ -39,7 +39,8 @@ import { OverviewStrip } from "@/features/heatmap/overview-strip.tsx";
 import { TimezoneBanner } from "@/features/settings/timezone-banner.tsx";
 import { TabHeader } from "@/features/shell/tab-header.tsx";
 import { usePalette } from "@/ui/theme.tsx";
-import { IconButton } from "@/ui/button.tsx";
+import { detailHref } from "../insights/detail-model.ts";
+import { Button, IconButton } from "@/ui/button.tsx";
 import { FocusPressable } from "@/ui/focus-pressable.tsx";
 import { DisplayText } from "@/ui/display-text.tsx";
 import { useTodayState } from "./today-state.tsx";
@@ -363,6 +364,22 @@ export function TodayScreen() {
 											/>
 										) : null}
 									</View>
+									{filterIds.length === 1 &&
+									(map.routine || validFilterIds.length === 1) ? (
+										<Button
+											label="Ver evolução"
+											icon="chart-line"
+											variant="secondary"
+											onPress={() =>
+												router.push(
+													detailHref(filterIds[0]!, {
+														from: interval.start,
+														to: interval.end > today ? today : interval.end,
+													})
+												)
+											}
+										/>
+									) : null}
 								</>
 							)}
 							{summary.isError && !summary.data ? (

@@ -1,3 +1,4 @@
+import { detailHref } from "../insights/detail-model.ts";
 import { GoalControls, useGoalEntry } from "./goal-controls.tsx";
 import { useDayGoals } from "@/data/hooks.ts";
 import { dayItems } from "@habits/core";
@@ -265,6 +266,15 @@ export function HabitsScreen() {
 						) : undefined
 					}
 				/>
+				{!canReorder && !source ? (
+					<Button
+						label="Ver evolução"
+						accessibilityHint={habit.name}
+						variant="ghost"
+						icon="chart-line"
+						onPress={() => router.push(detailHref(habit.id))}
+					/>
+				) : null}
 				{goal && !canReorder && !historyOpen && !source ? (
 					<GoalControls
 						target={{ habit, date: today, summary: goal, editable: true }}
@@ -562,6 +572,13 @@ export function HabitsScreen() {
 													? r.start_date
 													: today
 										}
+									/>
+									<Button
+										label="Ver evolução"
+										accessibilityHint={r.name}
+										variant="ghost"
+										icon="chart-line"
+										onPress={() => router.push(detailHref(r.id))}
 									/>
 									{historyOpen ? (
 										<Button

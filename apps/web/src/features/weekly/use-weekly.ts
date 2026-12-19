@@ -99,7 +99,12 @@ export async function writeWeekly(api: ApiClient, input: WeeklyMutation) {
 }
 const sessionId = (client: ReturnType<typeof useQueryClient>) =>
 	client.getQueryData<{ id: string }>(queryKeys.session)?.id ?? null;
-export function useWeeklyRange(from: string, to: string, habitId?: string) {
+export function useWeeklyRange(
+	from: string,
+	to: string,
+	habitId?: string,
+	includeAllRoutines = false
+) {
 	const { api } = useServices();
 	const client = useQueryClient();
 	const queryKey = ["weekly", sessionId(client)] as const;
@@ -116,8 +121,9 @@ export function useWeeklyRange(from: string, to: string, habitId?: string) {
 				feed?.routines.filter(
 					(r) =>
 						(!habitId || r.id === habitId) &&
-						r.start_date <= range.end &&
-						(!r.lifecycle.end_date || r.lifecycle.end_date >= range.from)
+						(includeAllRoutines ||
+							(r.start_date <= range.end &&
+								(!r.lifecycle.end_date || r.lifecycle.end_date >= range.from)))
 				) ?? [];
 			const ids = new Set(routines.map((r) => r.id));
 			return {

@@ -144,7 +144,7 @@ Na 2.29.0, a descrição opcional aceita o [subconjunto de Markdown do Habits](d
 
 **Hábitos e Histórico.** Manter “Novo hábito” em destaque e reunir Modo férias e Unir tarefas em um controle secundário. Manter as abas estáveis durante a navegação. Ao retornar, recuperar a visualização anterior sem expor o texto da busca na URL.
 
-**Insights.** Exibir o período encerrado ontem, o período anterior e a variação em pontos percentuais. Manter os valores juntos quando o nome ocupar várias linhas. Tratar a ausência de dados separadamente de 0%. Identificar a seleção de 4 ou 12 semanas também por forma ou texto.
+**Insights.** Exibir o período encerrado ontem, o período anterior e a variação em pontos percentuais. Manter os valores juntos quando o nome ocupar várias linhas. Tratar a ausência de dados separadamente de 0%. Identificar a seleção de 4 ou 12 semanas também por forma ou texto. Em **Ver evolução**, manter o resumo estável ao filtrar ocorrências e separar pendências dos resultados encerrados. Identificar cada linha por data e resultado em texto. Ao fechar o detalhe na web, devolver o foco ao controle de origem.
 
 **Ajustes.** Mostrar o estado de permissão junto aos controles de notificação. Explicar como liberar o recebimento local e quais preferências da conta continuam disponíveis nos outros aparelhos.
 

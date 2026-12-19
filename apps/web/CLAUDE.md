@@ -96,4 +96,4 @@ Use `useHabitGoals` and `useWriteGoal` from `lib/goals.ts`. Resolve the version 
 
 Use `useWeeklyRange` and `useRecordWeekly` in `features/weekly` for the [account-scoped feed](../../docs/ARCHITECTURE.md#leitura-semanal-nas-interfaces). Preserve mutation IDs on network retries. Weekly filters are exclusive and never change daily counts.
 
-Use `insightReportQuery` for [range reports](../../docs/ARCHITECTURE.md#insights-por-intervalo). Supply the signed-in account, time zone and local date. Keep the original Insights list on `insightsFactsQuery` until its UI migration.
+Use `insightReportQuery` for [range reports](../../docs/ARCHITECTURE.md#insights-por-intervalo). Supply the signed-in account, time zone and local date. Keep the daily overview on `insightsFactsQuery`. Open `EvolutionTrigger` in place so closing the dialog restores the originating search, filter and focus.

@@ -117,3 +117,5 @@ Use `features/weekly` for [weekly UI](../../docs/P3-METAS-SEMANAIS.md#etapa-4-im
 Resolve push taps with `notificationDestination`. Reset the selected day with the account's current date before navigating to Hoje. Preserve legacy history links.
 
 For [range insights](../../docs/ARCHITECTURE.md#insights-por-intervalo), pass both windows to `store.readInsightRange` together. Read only ready snapshots and refresh after sync, even if the weekly ledger did not change.
+
+Use `useInsightReport` for individual habit details. Keep the selected window and filters on the detail screen while opening a day or week. Invalidate `queryKeys.insights` after local writes.

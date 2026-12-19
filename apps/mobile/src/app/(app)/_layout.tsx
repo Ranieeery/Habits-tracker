@@ -79,6 +79,10 @@ export default function AppLayout() {
 								name="habit/about/[id]"
 								options={{ title: "Hábito" }}
 							/>
+							<Stack.Screen
+								name="habit/evolution/[id]"
+								options={{ title: "Evolução" }}
+							/>
 							<Stack.Screen name="settings" options={{ title: "Ajustes" }} />
 							<Stack.Screen
 								name="sync"

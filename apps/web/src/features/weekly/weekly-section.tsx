@@ -1,3 +1,5 @@
+import type { ReactElement } from "react";
+import { EvolutionTrigger } from "../insights/evolution-trigger.tsx";
 import type {
 	WeeklyRoutine,
 	WeeklyProgressEntry,
@@ -97,7 +99,7 @@ export function WeeklyList(props: ListProps) {
 				</p>
 			)}
 			{routines.map((r) => (
-				<Card key={r.id} {...props} routine={r} />
+				<WeeklyCard key={r.id} {...props} routine={r} />
 			))}
 		</section>
 	);
@@ -109,7 +111,8 @@ type Prompt = {
 	retry?: boolean;
 	rollover?: boolean;
 };
-function Card({
+export function WeeklyCard({
+	trigger,
 	routine: r,
 	routines,
 	entries,
@@ -117,7 +120,7 @@ function Card({
 	date,
 	placements,
 	move,
-}: ListProps & { routine: WeeklyRoutine }) {
+}: ListProps & { routine: WeeklyRoutine; trigger?: ReactElement }) {
 	const { now, newId } = useServices();
 	const tz = useUserTimeZone();
 	const write = useRecordWeekly();
@@ -411,7 +414,13 @@ function Card({
 		</div>
 	);
 	return (
-		<article className="grid min-w-0 gap-2 rounded-xl border border-night-border bg-night-surface p-3">
+		<article
+			className={
+				trigger
+					? undefined
+					: "grid min-w-0 gap-2 rounded-xl border border-night-border bg-night-surface p-3"
+			}
+		>
 			<Dialog
 				open={open}
 				onOpenChange={(v) => {
@@ -420,71 +429,87 @@ function Card({
 				}}
 			>
 				<DialogTrigger asChild>
-					<button
-						type="button"
-						className="min-h-touch text-left font-semibold break-words hover:underline"
-					>
-						{r.name}
-					</button>
-				</DialogTrigger>
-				<p className="text-sm text-night-muted">
-					{formatDayMonth(card.summary.start)} a{" "}
-					{formatDayMonth(card.summary.end)} ·{" "}
-					{ended ? "Encerrada" : status === "paused" ? "Pausada" : card.status}
-					{archived && ended ? " · Arquivada" : ""}
-				</p>
-				<p className="font-semibold tabular-nums">
-					{formatCard(card.summary.total)} de{" "}
-					{formatCard(card.version.goal.target)}
-				</p>
-				{strip(card, false)}
-				{date && (
-					<p className="text-sm text-night-muted">
-						{formatDayMonth(date)} ·{" "}
-						{formatCard(card.summary.days.find((d) => d.date === date)!.total)}
-					</p>
-				)}
-				{anchor === today &&
-					card.summary.canRegisterToday &&
-					card.summary.remaining > 0 && (
-						<div className="flex flex-wrap items-center justify-between gap-1">
-							<span className="text-sm">
-								Falta cumprir {formatCard(card.summary.remaining)}
-							</span>
-							<Button disabled={write.isPending} onClick={() => act("quick")}>
-								{quickLabel}
-								{goal.type === "days" ? " hoje" : ""}
-							</Button>
-						</div>
+					{trigger ?? (
+						<button
+							type="button"
+							className="min-h-touch text-left font-semibold break-words hover:underline"
+						>
+							{r.name}
+						</button>
 					)}
-				{!date && ended && (
-					<Button
-						variant="ghost"
-						disabled={!move}
-						onClick={() => move?.(r.id, !archived)}
-					>
-						{archived ? "Devolver ao Geral" : "Mover para Arquivados"}
-					</Button>
-				)}
-				{!date && !ended && routines.length > 1 && (
-					<div className="flex gap-1">
-						<Button
-							variant="ghost"
-							aria-label={"Subir " + r.name}
-							disabled={index === 0 || write.isPending}
-							onClick={() => void reorder(index - 1)}
-						>
-							Subir
-						</Button>
-						<Button
-							variant="ghost"
-							aria-label={"Descer " + r.name}
-							disabled={index === routines.length - 1 || write.isPending}
-							onClick={() => void reorder(index + 1)}
-						>
-							Descer
-						</Button>
-					</div>
+				</DialogTrigger>
+				{!trigger && (
+					<>
+						{!date && <EvolutionTrigger id={r.id} name={r.name} />}
+						<p className="text-sm text-night-muted">
+							{formatDayMonth(card.summary.start)} a{" "}
+							{formatDayMonth(card.summary.end)} ·{" "}
+							{ended
+								? "Encerrada"
+								: status === "paused"
+									? "Pausada"
+									: card.status}
+							{archived && ended ? " · Arquivada" : ""}
+						</p>
+						<p className="font-semibold tabular-nums">
+							{formatCard(card.summary.total)} de{" "}
+							{formatCard(card.version.goal.target)}
+						</p>
+						{strip(card, false)}
+						{date && (
+							<p className="text-sm text-night-muted">
+								{formatDayMonth(date)} ·{" "}
+								{formatCard(
+									card.summary.days.find((d) => d.date === date)!.total
+								)}
+							</p>
+						)}
+						{anchor === today &&
+							card.summary.canRegisterToday &&
+							card.summary.remaining > 0 && (
+								<div className="flex flex-wrap items-center justify-between gap-1">
+									<span className="text-sm">
+										Falta cumprir {formatCard(card.summary.remaining)}
+									</span>
+									<Button
+										disabled={write.isPending}
+										onClick={() => act("quick")}
+									>
+										{quickLabel}
+										{goal.type === "days" ? " hoje" : ""}
+									</Button>
+								</div>
+							)}
+						{!date && ended && (
+							<Button
+								variant="ghost"
+								disabled={!move}
+								onClick={() => move?.(r.id, !archived)}
+							>
+								{archived ? "Devolver ao Geral" : "Mover para Arquivados"}
+							</Button>
+						)}
+						{!date && !ended && routines.length > 1 && (
+							<div className="flex gap-1">
+								<Button
+									variant="ghost"
+									aria-label={"Subir " + r.name}
+									disabled={index === 0 || write.isPending}
+									onClick={() => void reorder(index - 1)}
+								>
+									Subir
+								</Button>
+								<Button
+									variant="ghost"
+									aria-label={"Descer " + r.name}
+									disabled={index === routines.length - 1 || write.isPending}
+									onClick={() => void reorder(index + 1)}
+								>
+									Descer
+								</Button>
+							</div>
+						)}
+					</>
 				)}
 				<DialogContent className="grid grid-cols-1 gap-3 overflow-y-auto">
 					<DialogTitle className="pr-8 break-words">{r.name}</DialogTitle>
@@ -543,7 +568,10 @@ function Card({
 						</div>
 					)}
 					{strip(view, true)}
-					<details className="text-sm text-night-muted">
+					<details
+						open={trigger ? true : undefined}
+						className="text-sm text-night-muted"
+					>
 						<summary className="min-h-touch cursor-pointer py-3">
 							Subtotais dos sete dias
 						</summary>

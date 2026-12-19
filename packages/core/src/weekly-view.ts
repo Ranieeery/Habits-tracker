@@ -8,7 +8,7 @@ import { weeklyQuickStep } from "./weekly-period.ts";
 import { weeklyProgress, applyWeeklyProgress } from "./weekly-progress.ts";
 import { weeklyRate, type WeeklySummary } from "./weekly-summary.ts";
 
-function weeklyStatus(summary: WeeklySummary) {
+export function weeklyStatus(summary: WeeklySummary) {
 	if (summary.excused) return "Semana dispensada";
 	if (summary.kind === "inactive") return "Semana inativa";
 	const partial = summary.kind === "partial" ? "Semana parcial · " : "";

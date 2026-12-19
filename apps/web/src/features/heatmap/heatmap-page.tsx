@@ -1,3 +1,4 @@
+import { EvolutionTrigger } from "../insights/evolution-trigger.tsx";
 import { useWeeklyRange } from "../weekly/use-weekly.ts";
 import { weeklyMap, weeklyMapGrid, weeklyMapCaption } from "@habits/core";
 import type { CalendarDate, SummaryDay } from "@habits/contracts";
@@ -199,12 +200,28 @@ export function HeatmapPage() {
 		</Button>
 	);
 	const noHabits = !!habits.data && !options.length;
+	const selectedHabit =
+		selectedIds.length === 1
+			? options.find((h) => h.id === selectedIds[0])
+			: undefined;
 	const filter = habits.data && !noHabits && (
-		<HabitFilter
-			habits={options}
-			ids={map.routine ? selectedIds : ids}
-			onChange={setIds}
-		/>
+		<>
+			{selectedHabit && (
+				<EvolutionTrigger
+					id={selectedHabit.id}
+					name={selectedHabit.name}
+					period={{
+						from: interval.start,
+						to: interval.end < today ? interval.end : today,
+					}}
+				/>
+			)}
+			<HabitFilter
+				habits={options}
+				ids={map.routine ? selectedIds : ids}
+				onChange={setIds}
+			/>
+		</>
 	);
 
 	return (
