@@ -12,6 +12,7 @@ Como o Habits é montado e quais regras de domínio valem em todo lugar. As just
 - [API](#api)
 - [Autenticação](#autenticação)
 - [Notificações push e cron](#notificações-push-e-cron)
+- [Metas semanais](#metas-semanais)
 - [Metas quantitativas](#metas-quantitativas)
 - [Sincronização offline (mobile)](#sincronização-offline-mobile)
 - [Clientes](#clientes)
@@ -299,6 +300,7 @@ Regras:
 - **Cron** a cada 15 min (`*/15 * * * *`, UTC), com o instante agendado como "agora". Duas notificações por dia, independentes, decididas por funções puras do core:
   - **Resumo da manhã** às 09:00 locais (janela até 11:59; `isDigestDue`, `selectDigestContent`): pendências de hoje que não são de dia da semana, o total de hoje, as datas únicas de amanhã, os atrasados, "Vence hoje"/"Vence amanhã" das tarefas com prazo. Só sai se há algo. Título "Resumo do dia", até 240 caracteres.
   - **Lembrete** no `reminder_time` (janela de 60 min; `shouldSendReminder`): "Você tem N hábito(s) pendente(s) hoje.", contando os atrasados.
+  - Para os dois avisos, `weeklyNotificationData` lê em um lote de duas consultas por conta as rotinas vigentes e os lançamentos sincronizados da semana local, em ordem de aceitação por rotina. O índice inclui conta, rotina, domingo e sequência. [Regras semanais](P3-METAS-SEMANAIS.md#5-pausas-dispensas-e-lembretes) em `weeklyNotificationCounts` e `weeklySummary`. A contagem semanal ocupa uma frase separada e respeita o limite do corpo. Não há novo tipo de aviso nem outra reserva de envio.
   - Com `show_titles_in_notifications` desligado, nunca cita nomes.
   - Cada tipo é reivindicado em `reminder_state` (upsert condicional) **antes** de enviar: execuções repetidas enviam no máximo uma vez.
   - Seguem as datas efetivas dos adiamentos.
@@ -307,6 +309,27 @@ Regras:
 - A permissão só é pedida ao ligar lembrete ou resumo nos Ajustes. `reminder_time` é por conta; permissão e registro, por aparelho.
 - **Limitação conhecida:** o servidor decide com os dados que tem; uma conclusão offline ainda não sincronizada pode gerar um lembrete desnecessário.
 - O mesmo cron, na primeira execução depois das 06:00 UTC, expurga tombstones e mutations antigas (até 8 usuários por execução).
+
+## Metas semanais
+
+No protocolo 1, `GET /v1/sync/weekly/pull` anuncia `weekly_version: 1`. Confirmar o suporte antes de habilitar a escrita. O cliente pode enviar `X-Habits-Weekly-Version: 1` com a opção `weeklyGoals`. A consulta por intervalo e a escrita exigem esse cabeçalho. Rotinas semanais ficam fora das listas diárias e das mutações binárias. Uma API sem a rota semanal não confirma a operação.
+
+- `POST /v1/sync/weekly/push` recebe protocolo, versão semanal e uma mutação. A criação inclui a primeira meta. A edição dos dados da rotina exige a revisão atual e preserva os períodos passados. As [regras da meta e do progresso](P3-METAS-SEMANAIS.md#etapa-1-implementada) usam a versão e o histórico da semana.
+- No D1, `weekly_routines` guarda a rotina e as versões. `weekly_entries` guarda um recibo por conta e identificador de mutação. O lote grava a revisão da rotina e o recibo juntos, condicionado à revisão anterior e a um token exclusivo da escrita. Reenviar a mesma operação retorna `duplicate` com a revisão original. Reutilizar o identificador com outro conteúdo gera conflito. A revisão da rotina avança a cada operação aceita. Só recibos com `delta` não nulo entram no histórico de progresso, inclusive dispensas com valor zero.
+- O pull intercala rotinas e lançamentos por `server_seq`. Ler até `has_more: false` antes de calcular totais. Em caso de `reset`, reconstruir o espelho a partir do cursor devolvido. `facts_seq` identifica a sequência da conta no momento da leitura.
+- `GET /v1/weekly?from=AAAA-MM-DD&to=AAAA-MM-DD` aceita `habit_id` opcional e inclui as semanas inteiras que intersectam o intervalo, de domingo a sábado. Tanto essa consulta quanto o pull aceitam `cursor` e `limit`. O cursor de intervalo é específico para o filtro. Somente o pull global alimenta o espelho SQLite v11 do Android. O espelho rejeita páginas marcadas com `range`.
+
+### Leitura semanal nas interfaces
+
+Na web, `useWeeklyRange` compartilha o histórico incremental por conta. O cliente termina a paginação antes de exibir mudanças, aplica o filtro por intervalo em memória e verifica o identificador do recibo em cada gravação. No Android, a interface lê o saldo projetado pelo espelho e pela fila. Em ambos, `weeklyView` seleciona a versão vigente e `weeklyMapGrid` acrescenta os subtotais sem gravar conclusões diárias. A preferência de arquivamento usa a mesma rota de Histórico. A API verifica a propriedade da rotina em uma das duas tabelas da conta.
+
+### Fila semanal no Android
+
+O SQLite v12 adiciona `weekly_outbox`. A gravação exige conta ativa, configuração de fuso, espelho completo e suporte semanal confirmado. A projeção local aplica as operações válidas na ordem da fila sobre os registros confirmados. Uma rejeição bloqueia as operações seguintes da mesma rotina. A virada de domingo preserva a data e a versão originais.
+
+Depois da sincronização diária, o motor consulta o fluxo semanal. Reenvios após perda de resposta usam o mesmo identificador. Os recibos aceitos permanecem na fila até o espelho alcançar a revisão indicada. O motor grava todas as páginas e remove os recibos refletidos em uma transação. Uma API antiga desabilita novas gravações semanais e preserva a fila e o espelho. Reiniciar e reconstruir o espelho preservam a fila. Trocar de conta ou limpar os dados remove a cópia local e a fila.
+
+A tela de Sincronização mostra o motivo da rejeição e o saldo confirmado quando disponível. Para marcações, dispensas e correções com revisão desatualizada, o app revalida a intenção no núcleo antes de oferecer nova confirmação. O reenvio explícito recebe outro identificador, mantém a data e ocupa a mesma posição na fila. Uma mudança no cursor invalida a confirmação aberta. Descartar remove apenas a operação rejeitada.
 
 ## Metas quantitativas
 

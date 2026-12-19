@@ -9,6 +9,8 @@ import {
 	ApiError,
 	GOAL_VERSION,
 	GOAL_VERSION_HEADER,
+	WEEKLY_VERSION,
+	WEEKLY_VERSION_HEADER,
 	SCHEDULE_VERSION,
 	SCHEDULE_VERSION_HEADER,
 } from "@habits/contracts";
@@ -24,6 +26,7 @@ export interface ApiClientOptions {
 	baseUrl: string;
 	/** Opt in only when the client understands goal history and progress. */
 	quantitativeGoals?: boolean;
+	weeklyGoals?: boolean;
 	/**
 	 * Session token for `Authorization: Bearer` (mobile). Read on every
 	 * request, so a refreshed token is picked up.
@@ -40,6 +43,7 @@ export function createApiClient({
 	baseUrl,
 	getToken,
 	quantitativeGoals = false,
+	weeklyGoals = false,
 	credentials,
 	fetch: customFetch,
 }: ApiClientOptions) {
@@ -55,6 +59,7 @@ export function createApiClient({
 			};
 			if (quantitativeGoals)
 				version[GOAL_VERSION_HEADER] = String(GOAL_VERSION);
+			if (weeklyGoals) version[WEEKLY_VERSION_HEADER] = String(WEEKLY_VERSION);
 			return token ? { ...version, Authorization: `Bearer ${token}` } : version;
 		},
 	});

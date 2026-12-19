@@ -1,4 +1,5 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { WeeklyQueue } from "./weekly-queue.tsx";
 import { GoalQueue } from "./goal-queue.tsx";
 import { useState } from "react";
 import { Text, View } from "react-native";
@@ -53,6 +54,7 @@ export function SyncScreen() {
 			/>
 			{__DEV__ ? <RunBackgroundTask /> : null}
 			<GoalQueue />
+			<WeeklyQueue />
 
 			{isClockSkewed(status.clockSkewMs) ? (
 				<View

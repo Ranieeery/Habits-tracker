@@ -363,7 +363,7 @@ Depois de conferir as contagens, troque o `database_id` (e o `database_name`) em
 
 As sessões também vêm no backup. Alterações feitas depois do backup se perdem no servidor, mas os aparelhos com pendências no outbox as reenviam, e um cursor de sync maior que o do banco restaurado faz o app refazer o sync completo.
 
-`scripts/row-counts.sql` lista a contagem por tabela, `d1_migrations`, os triggers (12 na migração 0016, incluindo os quatro de metas) e o maior `seq`. Rode-o no banco de origem e no restaurado e compare. Em um ensaio com dados fictícios, confira também os valores de `server_seq` por registro, as versões de repetição, as exceções e os vínculos. Faça uma escrita no banco restaurado e verifique se a sequência avança.
+`scripts/row-counts.sql` lista a contagem por tabela, `d1_migrations`, os triggers (15 na migração 0017, incluindo os três semanais) e o maior `seq`. Rode-o no banco de origem e no restaurado e compare. Em um ensaio com dados fictícios, confira também os valores de `server_seq` por registro, as versões de repetição, as exceções e os vínculos. Faça uma escrita no banco restaurado e verifique se a sequência avança.
 
 #### Ensaio local do ciclo de vida
 
@@ -460,6 +460,8 @@ Alertas gratuitos:
 Fica de fora: alerta em tempo real de erros 5xx, CPU ou cron, e monitoramento de uptime frequente. Para isso, olhe os Workers Logs (3 dias de retenção) uma vez por semana ou depois de cada deploy.
 
 ### Checklist pós-deploy
+
+**Metas semanais a partir da 2.33.0.** Aplicar `0017_weekly_goals.sql` antes da API. Em restauração isolada, comparar as duas tabelas semanais e verificar se reenviar uma operação preserva o recibo e o total. Manter a [API semanal](ARCHITECTURE.md#metas-semanais) ao reverter clientes que já registraram progresso.
 
 **Metas a partir da 2.30.0.** Aplicar `0016_quantitative_goals.sql` antes da API pelo workflow normal. Conferir as duas tabelas de metas na contagem de restauração. Antes de habilitar clientes, validar a [negociação de suporte](ARCHITECTURE.md#metas-quantitativas). Depois da primeira gravação quantitativa, manter uma API com proteção contra escritas binárias durante qualquer reversão de cliente. Uma API anterior desconhece essa proteção.
 

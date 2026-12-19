@@ -256,6 +256,10 @@ export function NewHabitSheet({
 								timeZone={timeZone}
 								firstHabit={firstHabit}
 								allowArchivedReuse
+								onWeeklyCreated={() => {
+									toast("success", "Meta semanal criada");
+									close();
+								}}
 								{...form.fields}
 								pending={pending}
 								error={error}

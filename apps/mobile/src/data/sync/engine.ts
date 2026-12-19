@@ -17,6 +17,7 @@ import {
 	type UserSettings,
 } from "@habits/contracts";
 import { blockedBy, habitDependency, orderOutbox } from "@habits/core";
+import { syncWeekly } from "./weekly-sync.ts";
 import {
 	negotiateGoals,
 	pushGoals,
@@ -493,6 +494,9 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 			if (!goals && (await store.readGoalOutbox(user)).length)
 				throw new Error("Goal API unavailable");
 			await refreshSettings(user);
+			await syncWeekly(store, transport, user, PULL_PAGE_SIZE, () => {
+				changed = true;
+			});
 			const at = now();
 			await store.setMeta("initial_sync_done", "1");
 			await store.setMeta("last_synced_at", String(at));

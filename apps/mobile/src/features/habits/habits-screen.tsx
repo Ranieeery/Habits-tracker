@@ -31,6 +31,9 @@ import {
 } from "@/data/hooks.ts";
 import { useHistoryArchive } from "@/data/use-history-archive.ts";
 import { FocusPressable } from "@/ui/focus-pressable.tsx";
+import { matchesHabitName } from "@habits/core";
+import { useWeeklies } from "../weekly/use-weeklies.ts";
+import { WeeklyCard } from "../weekly/weekly-card.tsx";
 import { useToday } from "@/data/today.ts";
 import { TabHeader } from "@/features/shell/tab-header.tsx";
 import { usePalette } from "@/ui/theme.tsx";
@@ -178,10 +181,26 @@ export function HabitsScreen() {
 		() => lists.active.map((i) => i.habit),
 		[lists.active]
 	);
-	const archivedCount = lists.history.filter((item) =>
-		isHistoryArchived(item, archive.placements)
-	).length;
+	const weeks = useWeeklies();
+	const weeklyHistory =
+		weeks?.routines.filter((r) => routineStatus(r, today) === "ended") ?? [];
+	const historyCount = lists.history.length + weeklyHistory.length;
+	const activeWeekly =
+		weeks?.routines.filter((r) => routineStatus(r, today) !== "ended") ?? [];
+	const archivedCount =
+		weeklyHistory.filter((r) => archive.placements?.[r.id]).length +
+		lists.history.filter((item) => isHistoryArchived(item, archive.placements))
+			.length;
 	const searching = filters.search.trim().length > 0;
+	const weeklyRows = historyOpen
+		? weeklyHistory.filter(
+				(r) =>
+					(!filters.kind || filters.kind === "routine") &&
+					(!filters.status || filters.status === "ended") &&
+					(searching || !!archive.placements?.[r.id] === archived) &&
+					matchesHabitName(r.name, filters.search)
+			)
+		: activeWeekly;
 	const rows = historyOpen
 		? filterManagementHistory(lists.history, {
 				...filters,
@@ -352,8 +371,8 @@ export function HabitsScreen() {
 							className={`text-sm font-semibold ${historyOpen === history ? "text-night-accent-text" : "text-night-muted"}`}
 						>
 							{history
-								? `Histórico (${lists.history.length})`
-								: `Ativos (${lists.active.length})`}
+								? `Histórico (${historyCount})`
+								: `Ativos (${lists.active.length + activeWeekly.length})`}
 						</Text>
 					</FocusPressable>
 				))}
@@ -381,7 +400,7 @@ export function HabitsScreen() {
 								>
 									{folder
 										? `Arquivados (${archivedCount})`
-										: `Geral (${lists.history.length - archivedCount})`}
+										: `Geral (${historyCount - archivedCount})`}
 								</Text>
 							</FocusPressable>
 						))}
@@ -517,40 +536,95 @@ export function HabitsScreen() {
 				keyExtractor={(item) => item.habit.id}
 				renderItem={renderRow}
 				ListHeaderComponent={header}
+				ListFooterComponent={
+					weeks && weeklyRows.length ? (
+						<View className="gap-3 pt-4">
+							<Text
+								accessibilityRole="header"
+								className="text-lg font-bold text-night-foreground"
+							>
+								Metas semanais
+							</Text>
+							{weeklyRows.map((r) => (
+								<View key={r.id} className="gap-2">
+									{historyOpen && searching && archive.placements?.[r.id] ? (
+										<Text className="text-sm text-night-muted">Arquivada</Text>
+									) : null}
+									<WeeklyCard
+										weeks={weeks}
+										routine={r}
+										management
+										today={today}
+										date={
+											historyOpen
+												? (r.lifecycle.end_date ?? today)
+												: r.start_date > today
+													? r.start_date
+													: today
+										}
+									/>
+									{historyOpen ? (
+										<Button
+											variant="ghost"
+											label={
+												archive.placements?.[r.id]
+													? "Voltar ao Geral"
+													: "Mover para Arquivados"
+											}
+											disabled={
+												!archive.placements ||
+												archive.unavailable ||
+												archive.move.isPending
+											}
+											onPress={() =>
+												archive.move.mutate({
+													habitId: r.id,
+													archived: !archive.placements?.[r.id],
+												})
+											}
+										/>
+									) : null}
+								</View>
+							))}
+						</View>
+					) : null
+				}
 				ListEmptyComponent={
-					<QueryState<unknown>
-						query={missing ?? habits}
-						loadingLabel="Carregando hábitos…"
-					>
-						{() => (
-							<EmptyState
-								title={
-									historyOpen
-										? lists.history.length
-											? !searching && !filters.kind && !filters.status
-												? archived
-													? "Nenhum item em Arquivados"
-													: "Nenhum item em Geral"
-												: "Nenhum resultado"
-											: "Histórico vazio"
-										: lists.history.length
-											? "Nenhum hábito ativo"
-											: "Nenhum hábito ainda"
-								}
-								description={
-									historyOpen
-										? lists.history.length
-											? !searching && !filters.kind && !filters.status
-												? archived
-													? "Use Mover para Arquivados na aba Geral."
-													: "Veja a aba Arquivados ou busque pelo nome."
-												: "Tente outro nome ou altere os filtros."
-											: "Aqui ficam tarefas concluídas, canceladas ou expiradas, rotinas encerradas e itens arquivados."
-										: "Toque em Novo hábito para começar."
-								}
-							/>
-						)}
-					</QueryState>
+					weeklyRows.length ? null : (
+						<QueryState<unknown>
+							query={missing ?? habits}
+							loadingLabel="Carregando hábitos…"
+						>
+							{() => (
+								<EmptyState
+									title={
+										historyOpen
+											? historyCount
+												? !searching && !filters.kind && !filters.status
+													? archived
+														? "Nenhum item em Arquivados"
+														: "Nenhum item em Geral"
+													: "Nenhum resultado"
+												: "Histórico vazio"
+											: historyCount
+												? "Nenhum hábito ativo"
+												: "Nenhum hábito ainda"
+									}
+									description={
+										historyOpen
+											? historyCount
+												? !searching && !filters.kind && !filters.status
+													? archived
+														? "Use Mover para Arquivados na aba Geral."
+														: "Veja a aba Arquivados ou busque pelo nome."
+													: "Tente outro nome ou altere os filtros."
+												: "Aqui ficam tarefas concluídas, canceladas ou expiradas, rotinas encerradas e itens arquivados."
+											: "Toque em Novo hábito para começar."
+									}
+								/>
+							)}
+						</QueryState>
+					)
 				}
 				contentContainerStyle={{
 					paddingHorizontal: 16,

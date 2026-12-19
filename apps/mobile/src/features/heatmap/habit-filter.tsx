@@ -1,6 +1,11 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { type Habit, isSupportedSchedule } from "@habits/contracts";
-import { formatDayMonthYear, matchesHabitName } from "@habits/core";
+import { isSupportedSchedule } from "@habits/contracts";
+import {
+	formatDayMonthYear,
+	matchesHabitName,
+	type MapHabit,
+	toggleMapHabit,
+} from "@habits/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	AccessibilityInfo,
@@ -16,7 +21,9 @@ import { BottomSheet } from "@/ui/bottom-sheet.tsx";
 import { Button } from "@/ui/button.tsx";
 import { PressableScale } from "@/ui/pressable-scale.tsx";
 
-function habitMetaText(habit: Habit, hasHomonym: boolean): string | null {
+function habitMetaText(habit: MapHabit, hasHomonym: boolean): string | null {
+	if ("history" in habit)
+		return "Meta semanal · Início " + formatDayMonthYear(habit.start_date);
 	const parts: string[] = [];
 	const schedule = habit.schedule;
 	if (isSupportedSchedule(schedule)) {
@@ -48,7 +55,7 @@ export function HabitFilter({
 	selectedIds,
 	onChange,
 }: {
-	habits: readonly Habit[];
+	habits: readonly MapHabit[];
 	selectedIds: readonly string[];
 	onChange: (ids: string[]) => void;
 }) {
@@ -107,14 +114,8 @@ export function HabitFilter({
 	);
 
 	const toggleHabit = useCallback(
-		(habitId: string) => {
-			if (selectedSet.has(habitId)) {
-				onChange(selectedIds.filter((id) => id !== habitId));
-			} else {
-				onChange([...selectedIds, habitId].sort());
-			}
-		},
-		[onChange, selectedIds, selectedSet]
+		(item: MapHabit) => onChange(toggleMapHabit(selectedIds, item, habits)),
+		[onChange, selectedIds, habits]
 	);
 
 	if (habits.length === 0) return null;
@@ -238,7 +239,7 @@ export function HabitFilter({
 								accessibilityLabel={[item.name, meta]
 									.filter(Boolean)
 									.join(", ")}
-								onPress={() => toggleHabit(item.id)}
+								onPress={() => toggleHabit(item)}
 								className={`min-h-touch flex-row items-center justify-between gap-3 rounded-lg px-3 py-2.5 ${
 									checked
 										? "bg-night-accent/15"

@@ -1,3 +1,13 @@
+import { useWeeklyFields, WeeklyPreview } from "../weekly/weekly-fields.tsx";
+import { useWeeklies } from "../weekly/use-weeklies.ts";
+import {
+	weeklyMutations,
+	startOfWeek,
+	addDays,
+	keyAfterLast,
+} from "@habits/core";
+import { useServices } from "@/data/services.ts";
+import { useRecordWeekly } from "@/data/hooks.ts";
 import { useGoalFields } from "./goal-fields.tsx";
 import type { SaveFormGoal } from "@habits/core";
 import { FieldToggle } from "./habit-form-controls.tsx";
@@ -249,6 +259,7 @@ export function HabitForm({
 	scrollRef,
 	onConfirmRequest,
 	onDirtyChange,
+	onWeeklyCreated,
 	onSubmit,
 }: {
 	/** The habit being edited (absent: a new habit). */
@@ -285,6 +296,7 @@ export function HabitForm({
 	 * 2.16.2: whether the fields differ from the ones the form opened with
 	 * (core's `isHabitFormDirty`), called only when that changes.
 	 */
+	onWeeklyCreated?: () => void;
 	onDirtyChange?: (dirty: boolean) => void;
 	onSubmit: (values: HabitFormValues) => void;
 }) {
@@ -309,6 +321,14 @@ export function HabitForm({
 	const [source, setSource] = useState<ArchivedTask | null>(null);
 	const [archiveSearch, setArchiveSearch] = useState("");
 	const [choosingSource, setChoosingSource] = useState(false);
+	const [weeklyMode, setWeeklyMode] = useState(false);
+	const weekly = weeklyMode && draft && !isTask(draft.kind);
+	const weeks = useWeeklies();
+	const fields = useWeeklyFields();
+	const services = useServices();
+	const recordWeekly = useRecordWeekly();
+	const sending = useRef(false);
+	const [weeklyError, setWeeklyError] = useState("");
 	const [frequencyOpen, setFrequencyOpen] = useState(false);
 	const [startOpen, setStartOpen] = useState(false);
 	const [endOpen, setEndOpen] = useState(false);
@@ -560,6 +580,7 @@ export function HabitForm({
 		() => showConfirm(null)
 	);
 	const dirty =
+		weeklyMode ||
 		goalFields.dirty ||
 		source !== null ||
 		!!period.error ||
@@ -664,6 +685,48 @@ export function HabitForm({
 				if (target.field !== "name") setCustomized(true);
 				triggerInvalidFeedback(target);
 			}
+			return;
+		}
+		if (weekly) {
+			if (!fields.validate() || !fields.goal || sending.current) return;
+			if (!weeks?.supported) {
+				setWeeklyError("Sincronize as metas semanais para continuar.");
+				return;
+			}
+			const ops = weeklyMutations(
+				{
+					habit_id: services.newId(),
+					sort_key: keyAfterLast(weeks.routines),
+					name,
+					description: description.trim(),
+					goal: fields.goal,
+					start_date: start,
+					lifecycle,
+				},
+				null,
+				today,
+				services.newId,
+				services.now()
+			);
+			const mutation = ops?.[0];
+			if (!mutation) {
+				setWeeklyError("Revise o início e o término da rotina.");
+				return;
+			}
+			sending.current = true;
+			recordWeekly.mutate(
+				{ user: weeks.user, from: start, to: start, mutation },
+				{
+					onSuccess: onWeeklyCreated,
+					onError: () =>
+						setWeeklyError(
+							"Não foi possível salvar. Confira a sincronização e tente novamente."
+						),
+					onSettled: () => {
+						sending.current = false;
+					},
+				}
+			);
 			return;
 		}
 		if (!goalFields.validate()) {
@@ -949,9 +1012,11 @@ export function HabitForm({
 							<FieldToggle
 								label="Frequência"
 								summary={
-									built?.ok
-										? formatSchedule(built.schedule, { today })
-										: "Personalizar frequência"
+									weekly
+										? "Meta semanal flexível"
+										: built?.ok
+											? formatSchedule(built.schedule, { today })
+											: "Personalizar frequência"
 								}
 								expanded={showFrequency}
 								onPress={() =>
@@ -981,124 +1046,173 @@ export function HabitForm({
 												key={kind}
 												role="radio"
 												label={kind === "once" ? "Em uma data" : label}
-												selected={draft.kind === kind}
-												onPress={() => update({ kind })}
+												selected={!weekly && draft.kind === kind}
+												onPress={() => {
+													setWeeklyMode(false);
+													update({ kind });
+												}}
 											/>
 										))}
+										{onWeeklyCreated &&
+										!isTask(draft.kind) &&
+										weeks?.supported ? (
+											<Choice
+												label="Meta semanal flexível"
+												role="radio"
+												selected={!!weekly}
+												onPress={() => {
+													setWeeklyMode(true);
+													update({
+														kind: "weekdays",
+														weekdays: [0, 1, 2, 3, 4, 5, 6],
+														start: today,
+													});
+												}}
+											/>
+										) : null}
 									</View>
 								</View>
-
-								<View
-									ref={scheduleContainerRef}
-									className="gap-2"
-									onLayout={(event) => {
-										yOffsets.current.schedule = event.nativeEvent.layout.y;
-									}}
-								>
-									{draft.kind === "weekdays" && (
-										<>
-											<Text className="text-sm font-semibold text-night-foreground">
-												Em quais dias da semana?
-											</Text>
-											<WeekdayPicker
-												value={draft.weekdays}
-												onChange={(weekdays) => update({ weekdays })}
-											/>
-										</>
-									)}
-									{draft.kind === "interval" && (
-										<TextField
-											ref={intervalInputRef}
-											label="A cada quantos dias?"
-											value={draft.every}
-											onChangeText={(every) => update({ every })}
-											onKeyPress={handleKeyPress}
-											keyboardType="number-pad"
-											maxLength={3}
-											error={errors.every}
-										/>
-									)}
-									{draft.kind === "monthly_days" && (
-										<>
-											<Text className="text-sm font-semibold text-night-foreground">
-												Em quais dias do mês?
-											</Text>
-											<MonthDayPicker
-												title="Dias do mês"
-												days={31}
-												role="checkbox"
-												selected={(day) => draft.monthDays.includes(day)}
-												onPress={(day) =>
-													update({ monthDays: toggled(draft.monthDays, day) })
-												}
-											/>
-											<Text className="text-xs text-night-muted">
-												Nos meses mais curtos, 29, 30 e 31 caem no último dia do
-												mês.
-											</Text>
-										</>
-									)}
-									{draft.kind === "once" && (
-										<DatePicker
-											label="Em qual data?"
-											value={draft.date}
-											today={today}
-											min={
-												editing && editing.start_date > today
-													? editing.start_date
-													: today
-											}
-											error={dateError}
-											onChange={(date) => update({ date })}
-										/>
-									)}
-									{draft.kind === "deadline" &&
-										(lockedDue ? (
-											<View className="gap-2">
+								{initial && !isTask(draft.kind) && weeks?.supported ? (
+									<Text className="text-sm text-night-muted">
+										Para usar uma meta semanal flexível, crie outra rotina.
+										Encerre esta separadamente para preservar o histórico.
+									</Text>
+								) : null}
+								{weekly ? null : (
+									<View
+										ref={scheduleContainerRef}
+										className="gap-2"
+										onLayout={(event) => {
+											yOffsets.current.schedule = event.nativeEvent.layout.y;
+										}}
+									>
+										{draft.kind === "weekdays" && (
+											<>
 												<Text className="text-sm font-semibold text-night-foreground">
-													Até quando: {formatDayMonthYear(lockedDue)}
+													Em quais dias da semana?
 												</Text>
-												<Text className="text-sm text-night-muted">
-													{DEADLINE_LOCKED}
+												<WeekdayPicker
+													value={draft.weekdays}
+													onChange={(weekdays) => update({ weekdays })}
+												/>
+											</>
+										)}
+										{draft.kind === "interval" && (
+											<TextField
+												ref={intervalInputRef}
+												label="A cada quantos dias?"
+												value={draft.every}
+												onChangeText={(every) => update({ every })}
+												onKeyPress={handleKeyPress}
+												keyboardType="number-pad"
+												maxLength={3}
+												error={errors.every}
+											/>
+										)}
+										{draft.kind === "monthly_days" && (
+											<>
+												<Text className="text-sm font-semibold text-night-foreground">
+													Em quais dias do mês?
 												</Text>
-												<FieldError>{dueError}</FieldError>
-											</View>
-										) : (
-											<DatePicker
-												label="Até quando?"
-												value={draft.due}
-												min={today}
-												max={latestDueDate(today)}
-												error={dueError}
-												onChange={(due) => update({ due })}
-											/>
-										))}
-									{draft.kind === "yearly" && (
-										<>
-											<Text className="text-sm font-semibold text-night-foreground">
-												Em qual dia do ano?
-											</Text>
-											<YearlyDatePicker
-												month={draft.month}
-												day={draft.day}
-												onChange={(month, day) => update({ month, day })}
-											/>
-											{draft.month === 2 && draft.day === 29 ? (
+												<MonthDayPicker
+													title="Dias do mês"
+													days={31}
+													role="checkbox"
+													selected={(day) => draft.monthDays.includes(day)}
+													onPress={(day) =>
+														update({ monthDays: toggled(draft.monthDays, day) })
+													}
+												/>
 												<Text className="text-xs text-night-muted">
-													Em anos não bissextos, vale 28/02.
+													Nos meses mais curtos, 29, 30 e 31 caem no último dia
+													do mês.
 												</Text>
-											) : null}
-										</>
-									)}
-									{draft.kind !== "interval" &&
-									draft.kind !== "once" &&
-									draft.kind !== "deadline" ? (
-										<FieldError>{kindError}</FieldError>
-									) : null}
-								</View>
+											</>
+										)}
+										{draft.kind === "once" && (
+											<DatePicker
+												label="Em qual data?"
+												value={draft.date}
+												today={today}
+												min={
+													editing && editing.start_date > today
+														? editing.start_date
+														: today
+												}
+												error={dateError}
+												onChange={(date) => update({ date })}
+											/>
+										)}
+										{draft.kind === "deadline" &&
+											(lockedDue ? (
+												<View className="gap-2">
+													<Text className="text-sm font-semibold text-night-foreground">
+														Até quando: {formatDayMonthYear(lockedDue)}
+													</Text>
+													<Text className="text-sm text-night-muted">
+														{DEADLINE_LOCKED}
+													</Text>
+													<FieldError>{dueError}</FieldError>
+												</View>
+											) : (
+												<DatePicker
+													label="Até quando?"
+													value={draft.due}
+													min={today}
+													max={latestDueDate(today)}
+													error={dueError}
+													onChange={(due) => update({ due })}
+												/>
+											))}
+										{draft.kind === "yearly" && (
+											<>
+												<Text className="text-sm font-semibold text-night-foreground">
+													Em qual dia do ano?
+												</Text>
+												<YearlyDatePicker
+													month={draft.month}
+													day={draft.day}
+													onChange={(month, day) => update({ month, day })}
+												/>
+												{draft.month === 2 && draft.day === 29 ? (
+													<Text className="text-xs text-night-muted">
+														Em anos não bissextos, vale 28/02.
+													</Text>
+												) : null}
+											</>
+										)}
+										{draft.kind !== "interval" &&
+										draft.kind !== "once" &&
+										draft.kind !== "deadline" ? (
+											<FieldError>{kindError}</FieldError>
+										) : null}
+									</View>
+								)}
 							</>
 						) : null}
-						{showStart && (
+						{weekly ? (
+							<>
+								{fields.controls}
+								<View className="flex-row flex-wrap gap-2">
+									<Choice
+										role="radio"
+										selected={start === today}
+										label="Começar hoje"
+										onPress={() => update({ start: today })}
+									/>
+									<Choice
+										role="radio"
+										selected={start !== today}
+										label="Começar no próximo domingo"
+										onPress={() =>
+											update({ start: addDays(startOfWeek(today), 7) })
+										}
+									/>
+								</View>
+								<FieldError>{weeklyError}</FieldError>
+							</>
+						) : null}
+						{showStart && !weekly && (
 							<View
 								ref={startContainerRef}
 								onLayout={(event) => {
@@ -1219,12 +1333,18 @@ export function HabitForm({
 							</View>
 						) : null}
 
-						{goalFields.controls}
+						{!weekly && goalFields.controls}
 						<View
 							accessibilityLiveRegion="polite"
 							className="rounded-md border border-night-border bg-night-bg px-3 py-2"
 						>
-							{preview ? (
+							{weekly ? (
+								<WeeklyPreview
+									goal={fields.goal}
+									start={start}
+									end={lifecycle?.end_date}
+								/>
+							) : preview ? (
 								<>
 									<Text className="text-sm text-night-foreground">
 										{preview.summary}

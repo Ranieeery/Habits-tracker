@@ -44,6 +44,7 @@ type CompletionFacts = Pick<Completion, "habit_id" | "date" | "deleted_at">;
 export interface DigestContent {
 	/** Planned items today, excluding recoveries and resolved exceptions. */
 	todayTotal: number;
+	weeklyPending?: number;
 	/** Of those, the ones not completed yet. */
 	todayPending: number;
 	/** Names of today's pending habits whose schedule is not `weekdays`. */
@@ -187,19 +188,22 @@ export interface ShouldSendDigestInput extends DigestTimingInput {
 /**
  * At most one digest per local day, inside its window, only when something
  * is still pending today, a habit is overdue, or a single-date habit happens
- * tomorrow.
+ * tomorrow or a weekly goal is in progress.
  */
 export function shouldSendMorningDigest(input: ShouldSendDigestInput): boolean {
-	const { content } = input;
-	if (
-		content.todayPending === 0 &&
-		content.overdue.length === 0 &&
-		content.tomorrow.length === 0 &&
-		content.dueTomorrow.length === 0
-	) {
-		return false;
-	}
-	return isDigestDue(input).due;
+	return (
+		(hasDailyContent(input.content) ||
+			(input.content.weeklyPending ?? 0) > 0) &&
+		isDigestDue(input).due
+	);
+}
+function hasDailyContent(content: DigestContent) {
+	return (
+		content.todayPending > 0 ||
+		content.overdue.length > 0 ||
+		content.tomorrow.length > 0 ||
+		content.dueTomorrow.length > 0
+	);
 }
 
 function joinWithAnd(items: readonly string[]): string {
@@ -235,6 +239,23 @@ export interface DigestMessage {
 export function digestMessage(
 	content: DigestContent,
 	showTitles: boolean
+): DigestMessage {
+	const count = content.weeklyPending ?? 0;
+	const weekly = count
+		? `${count} ${count === 1 ? "meta semanal" : "metas semanais"} em andamento.`
+		: "";
+	const title = "Resumo do dia";
+	if (weekly && !hasDailyContent(content)) return { title, body: weekly };
+	const limit = MAX_BODY - weekly.length - (weekly ? 1 : 0);
+	let { body } = dailyDigestMessage(content, showTitles, limit);
+	if (body.length > limit)
+		body = dailyDigestMessage(content, false, limit).body;
+	return { title, body: weekly ? `${body} ${weekly}` : body };
+}
+function dailyDigestMessage(
+	content: DigestContent,
+	showTitles: boolean,
+	limit: number
 ): DigestMessage {
 	const title = "Resumo do dia";
 	const hasToday = content.todayPending > 0;
@@ -274,7 +295,7 @@ export function digestMessage(
 			: null,
 	].filter((part): part is [string, string[]] => part !== null);
 	const dueShare = 70;
-	const maxBody = MAX_BODY - dueShare * dueParts.length;
+	const maxBody = limit - dueShare * dueParts.length;
 	const hasOtherTomorrow = content.tomorrow.length > 0;
 	const total =
 		content.todayTotal > 0
@@ -314,7 +335,7 @@ export function digestMessage(
 	}
 	for (const [prefix, names] of dueParts) {
 		const used = parts.join(" ").length + ` ${prefix}.`.length;
-		const left = MAX_BODY - used;
+		const left = limit - used;
 		parts.push(
 			`${prefix}${listNames(names, Math.max(10, Math.min(left, dueShare)))}.`
 		);

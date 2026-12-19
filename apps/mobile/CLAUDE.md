@@ -107,3 +107,11 @@ Keep history filters and scroll state scoped to the signed-in account. Keep the 
 SQLite v9 stores goal histories, accepted entries and a separate per-account pull cursor. Use `applyGoalPullPage` with the account and cursor captured before the request. A false result discards a stale page. Wait for `has_more` to be false before treating the ledger as complete. Full mirror resets clear the goal feed too, preserving the outbox. SQLite v10 adds a per-account goal outbox. The engine commits both streams via `commitSyncPull` only after their snapshot sequences agree. Preserve the queue through resets and keep applied entries until reflected in the mirror. Use the goal hooks exported by `data/hooks.ts` for progress and conflict review. See [offline goals](../../docs/ARCHITECTURE.md#fila-de-metas-no-android).
 
 Use `useDayGoals` for occurrence summaries and `useGoalProgress` for editing and history. Send quantitative writes through `useRecordGoal` with the account captured at read time. Save the routine before its first goal and retry only the missing operation. Keep binary tasks on their existing path.
+
+## Weekly routines
+
+SQLite v11 stores the [weekly mirror](../../docs/ARCHITECTURE.md#metas-semanais). Only pass global weekly pull pages to `applyWeeklyPullPage`. Range queries have independent cursors. SQLite v12 adds the [weekly outbox](../../docs/ARCHITECTURE.md#fila-semanal-no-android). Use `useWeeklyRange` and `useRecordWeekly` with the captured account. Commit all pull pages through `commitWeeklyPull` and keep acknowledged writes until the mirror includes their revision. Resolve conflicts through `useWeeklyQueue`.
+
+Use `features/weekly` for [weekly UI](../../docs/P3-METAS-SEMANAIS.md#etapa-4-implementada). Keep active ordering independent of completion. Apply `weeklyMapGrid` only to the display grid and keep weekly IDs out of daily summary queries.
+
+Resolve push taps with `notificationDestination`. Reset the selected day with the account's current date before navigating to Hoje. Preserve legacy history links.

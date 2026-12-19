@@ -1,3 +1,5 @@
+import { useWeeklyRange } from "../weekly/use-weekly.ts";
+import { WeeklyDay } from "../weekly/weekly-section.tsx";
 import { PanelDate } from "./panel-date.tsx";
 import type { CalendarDate } from "@habits/contracts";
 import {
@@ -75,8 +77,17 @@ export function DayView({
 	const editable = isDayEditable(editState, unlocked);
 	const hasHabits = (view?.items.length ?? 0) > 0;
 	const hasExceptions = !!view?.exceptions?.length;
+	const weekly = useWeeklyRange("1900-01-07", "9999-12-25");
+	const hasWeekly = weekly.data?.routines.some(
+		(r) =>
+			r.start_date <= date &&
+			(!r.lifecycle.end_date || r.lifecycle.end_date >= date)
+	);
 	const confirmedEmpty =
-		!hasExceptions && !hasHabits && habits.data?.length === 0;
+		!weekly.data?.routines.length &&
+		!hasExceptions &&
+		!hasHabits &&
+		habits.data?.length === 0;
 	const showCreate = isToday && (hasHabits || habits.isSuccess);
 
 	const [weekday = "", ...rest] = formatLongDate(date).split(", ");
@@ -134,7 +145,9 @@ export function DayView({
 				</div>
 			) : day.isError && !day.data ? (
 				<ErrorState error={day.error} onRetry={() => day.refetch()} />
-			) : view === null ? null : !hasHabits && !hasExceptions && isToday ? (
+			) : view === null ? null : !hasHabits &&
+			  !hasExceptions &&
+			  hasWeekly ? null : !hasHabits && !hasExceptions && isToday ? (
 				habits.isPending ? (
 					<Skeleton className="h-12 w-full" />
 				) : habits.isError ? (
@@ -202,6 +215,7 @@ export function DayView({
 				<MovedOutNotes items={view.movedOut} today={today} />
 			)}
 
+			<WeeklyDay date={date} today={today} />
 			{isToday && showUpcoming && <UpcomingSection today={today} />}
 		</section>
 	);

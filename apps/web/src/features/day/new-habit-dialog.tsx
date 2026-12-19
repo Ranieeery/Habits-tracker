@@ -82,6 +82,7 @@ export function NewHabitDialog({
 			>
 				{habitId && (
 					<HabitForm
+						onWeeklySaved={() => setHabitId(null)}
 						dialogTitle="Novo hábito"
 						key={habitId}
 						today={today}

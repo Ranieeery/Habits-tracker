@@ -131,6 +131,7 @@ export function isReminderDue({
 export interface ShouldSendReminderInput extends ReminderTimingInput {
 	/** Habits possible today and not completed yet. */
 	pendingCount: number;
+	weeklyPending?: number;
 }
 
 /**
@@ -139,7 +140,10 @@ export interface ShouldSendReminderInput extends ReminderTimingInput {
  * never when reminders are off. Independent of the morning digest.
  */
 export function shouldSendReminder(input: ShouldSendReminderInput): boolean {
-	return input.pendingCount > 0 && isReminderDue(input).due;
+	return (
+		(input.pendingCount > 0 || (input.weeklyPending ?? 0) > 0) &&
+		isReminderDue(input).due
+	);
 }
 
 export interface ReminderMessage {
@@ -148,10 +152,22 @@ export interface ReminderMessage {
 }
 
 /** pt-BR text with the count only: habit names never reach the lock screen. */
-export function reminderMessage(pendingCount: number): ReminderMessage {
+export function reminderMessage(
+	pendingCount: number,
+	weeklyPending = 0
+): ReminderMessage {
 	const habits = pendingCount === 1 ? "hábito pendente" : "hábitos pendentes";
 	return {
 		title: "Habits",
-		body: `Você tem ${pendingCount} ${habits} hoje.`,
+		body: [
+			pendingCount || !weeklyPending
+				? `Você tem ${pendingCount} ${habits} hoje.`
+				: "",
+			weeklyPending
+				? `${weeklyPending} ${weeklyPending === 1 ? "meta semanal precisa" : "metas semanais precisam"} de atenção hoje.`
+				: "",
+		]
+			.filter(Boolean)
+			.join(" "),
 	};
 }

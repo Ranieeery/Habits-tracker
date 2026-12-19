@@ -1,3 +1,4 @@
+import { WeeklyForm } from "../weekly/weekly-form.tsx";
 import { useGoalFields } from "./goal-fields.tsx";
 import type { SaveFormGoal } from "@habits/core";
 import { ChevronDownIcon } from "lucide-react";
@@ -268,6 +269,7 @@ function sameSchedule(a: StoredSchedule, b: Schedule): boolean {
  */
 export function HabitForm({
 	initial: openingHabit,
+	onWeeklySaved,
 	initialSource,
 	today,
 	timeZone,
@@ -285,6 +287,7 @@ export function HabitForm({
 }: {
 	/** The habit being edited (absent: a new habit). */
 	initial?: HabitFormInitial;
+	onWeeklySaved?: () => void;
 	/** A task chosen with "Fazer novamente" in the list. */
 	initialSource?: ArchivedTask;
 	today: CalendarDate;
@@ -314,6 +317,7 @@ export function HabitForm({
 }) {
 	// Freeze the baseline for stale-write checks even if a refetch updates the dialog's parent.
 	const [initial] = useState(openingHabit);
+	const [weekly, setWeekly] = useState(false);
 	const ids = {
 		name: useId(),
 		nameError: useId(),
@@ -519,6 +523,7 @@ export function HabitForm({
 		() => setConfirming(null)
 	);
 	const dirty =
+		weekly ||
 		goalFields.dirty ||
 		endEdited ||
 		source !== null ||
@@ -711,6 +716,20 @@ export function HabitForm({
 		draft.kind !== "deadline" &&
 		(!initial || draft.kind === "interval");
 
+	if (weekly && onWeeklySaved)
+		return (
+			<WeeklyForm
+				today={today}
+				initialName={name}
+				initialDescription={description}
+				onSaved={onWeeklySaved}
+				onBack={(n, d) => {
+					setName(n);
+					setDescription(d);
+					setWeekly(false);
+				}}
+			/>
+		);
 	if (goalFields.retry)
 		return (
 			<div className="grid gap-4 p-6">
@@ -906,6 +925,22 @@ export function HabitForm({
 								)}
 								{(expanded || task) && (
 									<>
+										{initial && !task && (
+											<p className="text-sm text-night-muted">
+												Para passar a uma meta semanal flexível, crie outra
+												rotina. Encerre esta separadamente em Hábitos para
+												preservar a agenda anterior.
+											</p>
+										)}
+										{!initial && !task && onWeeklySaved && (
+											<Button
+												type="button"
+												variant="outline"
+												onClick={() => setWeekly(true)}
+											>
+												Meta semanal flexível
+											</Button>
+										)}
 										<span id={ids.kind} className="text-sm font-semibold">
 											{isTask(draft.kind) ? "Agendamento" : "Repetição"}
 										</span>

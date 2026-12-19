@@ -453,3 +453,17 @@ describe("period navigation", () => {
 		expect(dayValue(week, 0)).toContain("rotina pausada");
 	});
 });
+
+it("announces the weekly subtotal in previews and updates the week signature after a correction", () => {
+	const week = octoberWeek();
+	const before = weekSignature(week);
+	const day = week.days[0]!;
+	day.weeklyOnly = true;
+	day.weekly = "Treino · 15 min";
+	expect(previewLines(day, { filtered: true }).detail).toBe("Treino · 15 min");
+	expect(dayValue(week, 0)).toContain("Treino · 15 min");
+	const after = weekSignature(week);
+	expect(after).not.toBe(before);
+	day.weekly = "Treino · 30 min";
+	expect(weekSignature(week)).not.toBe(after);
+});

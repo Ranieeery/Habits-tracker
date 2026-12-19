@@ -1,5 +1,9 @@
-import { type Habit, isSupportedSchedule } from "@habits/contracts";
-import { formatDayMonthYear } from "@habits/core";
+import { isSupportedSchedule } from "@habits/contracts";
+import {
+	formatDayMonthYear,
+	type MapHabit,
+	toggleMapHabit,
+} from "@habits/core";
 import { CheckIcon, ChevronDownIcon, ListFilterIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
@@ -16,7 +20,7 @@ export function HabitFilter({
 	ids,
 	onChange,
 }: {
-	habits: readonly Habit[];
+	habits: readonly MapHabit[];
 	ids: readonly string[];
 	onChange: (ids: string[]) => void;
 }) {
@@ -74,8 +78,9 @@ export function HabitFilter({
 					>
 						{visible.map((h) => {
 							const checked = selected.has(h.id);
-							const schedule = h.schedule;
+							const schedule = "schedule" in h ? h.schedule : null;
 							const date =
+								schedule &&
 								isSupportedSchedule(schedule) &&
 								(schedule.type === "once"
 									? schedule.date
@@ -91,17 +96,12 @@ export function HabitFilter({
 										type="checkbox"
 										className="peer sr-only"
 										checked={checked}
-										onChange={() =>
-											onChange(
-												checked
-													? ids.filter((id) => id !== h.id)
-													: [...ids, h.id].sort()
-											)
-										}
+										onChange={() => onChange(toggleMapHabit(ids, h, habits))}
 									/>
 									<span className="min-w-0 break-words">
 										{h.name}
 										<span className="text-night-muted">
+											{"history" in h && " · Meta semanal"}
 											{date && " · " + formatDayMonthYear(date)}
 											{h.archived_at !== null && " (arquivado)"}
 										</span>

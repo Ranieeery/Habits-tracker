@@ -4,6 +4,38 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.36.0 Avisos semanais
+
+Usar conta de teste e completar também os [cenários de interface](#2350-metas-semanais).
+
+- [ ] No Android e na web, ativar o resumo e o lembrete. Na quinta, com uma meta de três dias ainda sem registros, conferir o aviso. Marcar o dia antes do horário e verificar que a meta deixa de aparecer no lembrete.
+- [ ] No sábado, manter apenas uma meta de duração incompleta. Com títulos ligados e desligados, verificar na tela bloqueada que não aparecem nome, valor ou unidade. Conferir que o aviso abre Hoje após navegar para outra data e com o app fechado.
+- [ ] Dispensar, sincronizar e conferir a ausência do aviso. Reabrir após um envio e confirmar que ele não se repete no mesmo dia. Repetir com pendências diárias e verificar as contagens separadas.
+- [ ] No Android, registrar offline, reconectar e conferir o saldo na web. Verificar que o próximo aviso reflete o saldo sincronizado e que a virada de domingo segue o fuso da conta.
+
+## 2.35.0 Metas semanais
+
+Em uma conta de teste, verificar na web e no Android com os temas claro e escuro.
+
+- [ ] Criar uma rotina de cada modalidade. Trocar o modo antes de salvar e conferir rascunhos, erro de validação e descarte. Conferir início imediato e no domingo, término e primeira semana parcial.
+- [ ] Com 4/5 obrigações diárias, cumprir a meta semanal. Conferir 80% e a mesma sequência. Reordenar em Ativos e conferir Hoje após sincronizar.
+- [ ] Registrar, desfazer em até seis segundos, corrigir um dia passado e estornar um lançamento. Conferir a confirmação ao zerar ou reabrir a meta. Repetir na virada de sábado para domingo.
+- [ ] Dispensar, desfazer, pausar, retomar e encerrar. Conferir o saldo e a busca nas duas seções do Histórico. Selecionar a rotina no mapa e validar os subtotais antes e depois da troca de unidade.
+- [ ] Verificar teclado, foco ao fechar diálogos, TalkBack, texto ampliado e movimento reduzido. Repetir os [testes offline](#2340-fila-semanal-no-android) com os controles de registro.
+
+## 2.34.0 Fila semanal no Android
+
+Em instalação de teste com conta fictícia e operações semanais preparadas em ambiente isolado, repetir pela interface de registro da 2.35.0.
+
+- [ ] Atualizar do SQLite v11, sincronizar, ficar offline no sábado e reiniciar com alteração pendente. Reconectar no domingo e conferir um único crédito no sábado.
+- [ ] Alterar o saldo em outro aparelho. Em Sincronização, conferir o valor confirmado do dia e reaplicar a correção. Repetir com descarte e verificar que o histórico confirmado permanece.
+- [ ] Conferir a contagem no aviso de saída e a ausência de dados da primeira conta após trocar de usuário. Verificar que uma API anterior preserva pendências semanais e aceita as alterações diárias.
+
+## 2.33.0 Persistência semanal
+
+- [ ] Em instalação isolada com dados fictícios, atualizar o SQLite v10 para v11 e conferir se as rotinas e as filas anteriores permanecem após reiniciar o Android.
+- [ ] Com a API de teste, reenviar uma operação semanal e conferir o recibo original. Validar que um cliente anterior continua sincronizando as rotinas diárias. A interface semanal ainda não está disponível.
+
 ## 2.32.1 Integração de metas
 
 Usar uma conta de teste e repetir os [fluxos de registro](#2320-registro-de-metas). Os testes locais simulam o transporte de notificações e dois dispositivos com filas independentes.

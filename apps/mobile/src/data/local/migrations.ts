@@ -137,6 +137,52 @@ export const MIGRATIONS: readonly string[] = [
 		UNIQUE(user_id,mutation_id)
 	);
 	`,
+	// 11: weekly history is separate from the daily mirror. Entries can arrive
+	// before their owning routine in a paginated pull, so there is no local FK.
+	`
+	CREATE TABLE weekly_routines (
+		user_id TEXT NOT NULL,
+		habit_id TEXT NOT NULL,
+		revision INTEGER NOT NULL,
+		start_date TEXT NOT NULL,
+		end_date TEXT,
+		deleted_at INTEGER,
+		payload TEXT NOT NULL,
+		PRIMARY KEY(user_id,habit_id)
+	);
+	CREATE TABLE weekly_entries (
+		seq INTEGER PRIMARY KEY,
+		user_id TEXT NOT NULL,
+		habit_id TEXT NOT NULL,
+		week_start TEXT NOT NULL,
+		mutation_id TEXT NOT NULL,
+		payload TEXT NOT NULL,
+		UNIQUE(user_id,mutation_id)
+	);
+	CREATE INDEX weekly_entries_range_idx ON weekly_entries(user_id,week_start,habit_id);
+	CREATE TABLE weekly_sync (
+		user_id TEXT PRIMARY KEY NOT NULL,
+		cursor TEXT NOT NULL,
+		facts_seq INTEGER NOT NULL,
+		has_more INTEGER NOT NULL
+	);
+	`,
+	// 12: acknowledgements survive restart until the corresponding snapshot arrives.
+	`
+	CREATE TABLE weekly_outbox (
+		seq INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id TEXT NOT NULL,
+		mutation_id TEXT NOT NULL,
+		habit_id TEXT NOT NULL,
+		payload TEXT NOT NULL,
+		original_goal TEXT,
+		habit_name TEXT,
+		state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','applied','failed')),
+		revision INTEGER,
+		error TEXT,
+		UNIQUE(user_id,mutation_id)
+	);
+	`,
 ];
 
 export async function migrate(db: SqlDatabase): Promise<number> {

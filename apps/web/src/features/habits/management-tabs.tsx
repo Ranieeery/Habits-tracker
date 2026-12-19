@@ -1,3 +1,6 @@
+import { useWeeklyRange } from "../weekly/use-weekly.ts";
+import { WeeklyList } from "../weekly/weekly-section.tsx";
+import { routineStatus, matchesHabitName } from "@habits/core";
 import {
 	useListPosition,
 	type useManagementView,
@@ -24,6 +27,8 @@ type RenderList = (items: ManagementItem[]) => ReactNode;
 
 export function ManagementTabs({
 	management,
+	today,
+	moveWeekly,
 	ready,
 	active,
 	history,
@@ -33,6 +38,8 @@ export function ManagementTabs({
 	unavailable,
 	retry,
 }: {
+	today: string;
+	moveWeekly?: (id: string, archived: boolean) => void;
 	management: ReturnType<typeof useManagementView>;
 	ready: boolean;
 	active: ManagementItem[];
@@ -52,9 +59,30 @@ export function ManagementTabs({
 	const setKind = (kind: ManagementItem["kind"]) => update({ kind });
 	const setStatus = (status: typeof management.view.status) =>
 		update({ status });
-	const count = history.filter((item) =>
-		isHistoryArchived(item, placements)
-	).length;
+	const weekly = useWeeklyRange("1900-01-07", "9999-12-25");
+	const routines = weekly.data?.routines ?? [];
+	const current = routines.filter((r) => routineStatus(r, today) !== "ended");
+	const ended = routines.filter((r) => routineStatus(r, today) === "ended");
+	const found = ended.filter(
+		(r) =>
+			(!kind || kind === "routine") &&
+			(!status || status === "ended") &&
+			(search.trim() || !!placements?.[r.id] === archived) &&
+			matchesHabitName(r.name, search)
+	);
+	const weeklyItems = (items: typeof routines) => (
+		<WeeklyList
+			routines={items}
+			entries={weekly.data?.entries ?? []}
+			today={today}
+			placements={placements}
+			move={moveWeekly}
+		/>
+	);
+	const totalHistory = history.length + ended.length;
+	const count =
+		ended.filter((r) => placements?.[r.id]).length +
+		history.filter((item) => isHistoryArchived(item, placements)).length;
 	const results = filterManagementHistory(history, {
 		search,
 		kind,
@@ -62,8 +90,13 @@ export function ManagementTabs({
 		archived,
 		placements,
 	});
-	const list = results.length ? (
-		renderHistory(results)
+	const n = results.length + found.length;
+	const list = n ? (
+		<>
+			{" "}
+			{results.length > 0 && renderHistory(results)}
+			{weeklyItems(found)}
+		</>
 	) : search.trim() || kind || status ? (
 		<EmptyState
 			title="Nenhum resultado"
@@ -85,25 +118,32 @@ export function ManagementTabs({
 			onValueChange={(v) => update({ historyOpen: v === "history" })}
 			className="flex flex-col gap-4"
 		>
+			{weekly.isError && (
+				<Button variant="ghost" onClick={() => void weekly.refetch()}>
+					Recarregar metas semanais
+				</Button>
+			)}
 			<Tabs.List
 				aria-label="Organização de hábitos"
 				className="grid grid-cols-2 gap-1 rounded-xl border border-night-border bg-night-surface p-1"
 			>
 				<Tabs.Trigger value="active" className={tabStyle}>
-					Ativos ({active.length})
+					Ativos ({active.length + current.length})
 				</Tabs.Trigger>
 				<Tabs.Trigger value="history" className={tabStyle}>
-					Histórico ({history.length})
+					Histórico ({totalHistory})
 				</Tabs.Trigger>
 			</Tabs.List>
 			<Tabs.Content value="active">
-				{active.length ? (
-					renderActive(active)
+				{active.length || current.length ? (
+					<>
+						{" "}
+						{active.length > 0 && renderActive(active)}
+						{weeklyItems(current)}
+					</>
 				) : (
 					<EmptyState
-						title={
-							history.length ? "Nenhum hábito ativo" : "Nenhum hábito ainda"
-						}
+						title={totalHistory ? "Nenhum hábito ativo" : "Nenhum hábito ainda"}
 						description={
 							history.length
 								? "Consulte o Histórico para retomar uma rotina ou repetir uma tarefa."
@@ -116,7 +156,7 @@ export function ManagementTabs({
 				value="history"
 				className="flex flex-col gap-4 data-[state=inactive]:hidden"
 			>
-				{history.length || search || kind || status ? (
+				{totalHistory || search || kind || status ? (
 					<>
 						{unavailable && (
 							<div
@@ -142,7 +182,7 @@ export function ManagementTabs({
 								className="flex flex-wrap gap-2 border-b border-night-border"
 							>
 								<Tabs.Trigger value="general" className={tabStyle}>
-									Geral ({history.length - count})
+									Geral ({totalHistory - count})
 								</Tabs.Trigger>
 								<Tabs.Trigger value="archived" className={tabStyle}>
 									Arquivados ({count})
@@ -210,9 +250,7 @@ export function ManagementTabs({
 							{(search || kind || status) && (
 								<div className="flex flex-wrap items-center justify-between text-sm text-night-muted">
 									<span role="status">
-										{results.length === 1
-											? "1 resultado"
-											: results.length + " resultados"}
+										{n === 1 ? "1 resultado" : n + " resultados"}
 									</span>
 									{search.trim() && <span>Busca em Geral e Arquivados</span>}
 									<Button

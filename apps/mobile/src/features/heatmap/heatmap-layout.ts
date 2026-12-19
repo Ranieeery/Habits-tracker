@@ -100,7 +100,7 @@ export function weekSignature(week: GridWeek): string {
 	return week.days
 		.map(
 			(day) =>
-				`${day.shown ? 1 : 0}${day.preview ? 1 : 0}${day.relation[0]}${day.level}:${day.paused ? 1 : 0}:${day.completed}/${day.possible}`
+				`${day.shown ? 1 : 0}${day.preview ? 1 : 0}${day.relation[0]}${day.level}:${day.paused ? 1 : 0}:${day.completed}/${day.possible}:${day.weekly ?? ""}:${day.weeklyOnly ?? false}`
 		)
 		.join(",");
 }
@@ -118,6 +118,8 @@ export function cellLabel(
 		| "completed"
 		| "possible"
 		| "ratio"
+		| "weekly"
+		| "weeklyOnly"
 		| "paused"
 	>
 ): string {
@@ -127,9 +129,12 @@ export function cellLabel(
 	const date = formatFullDate(cell.date);
 	const today = cell.relation === "today" ? " (hoje)" : "";
 	if (cell.relation === "future") return `${date}: dia futuro`;
+	if (cell.weeklyOnly) return date + today + ", " + cell.weekly;
+	const extra = cell.weekly ? ", " + cell.weekly : "";
 	if (cell.paused) return date + today + ": rotina pausada";
-	if (cell.possible === 0) return `${date}${today}: nenhum hábito previsto`;
-	return `${date}${today}: ${cell.completed} de ${cell.possible} hábitos concluídos (${formatPercent(cell.ratio)})`;
+	if (cell.possible === 0)
+		return `${date}${today}: nenhum hábito previsto${extra}`;
+	return `${date}${today}: ${cell.completed} de ${cell.possible} hábitos concluídos (${formatPercent(cell.ratio)})${extra}`;
 }
 
 /** "Semana de 4 a 10 de outubro", "Semana de 27 de setembro a 3 de outubro" */
@@ -248,11 +253,14 @@ export function previewLines(
 		| "completed"
 		| "possible"
 		| "ratio"
+		| "weekly"
+		| "weeklyOnly"
 		| "paused"
 	>,
 	{ filtered }: { filtered: boolean }
 ): { title: string; detail: string } {
 	const title = `${formatCompactDate(cell.date)}${cell.relation === "today" ? " (hoje)" : ""}`;
+	if (cell.weeklyOnly) return { title, detail: cell.weekly! };
 	if (cell.preview) return { title, detail: "Dia futuro" };
 	if (cell.paused) return { title, detail: "Rotina pausada" };
 	if (filtered) {

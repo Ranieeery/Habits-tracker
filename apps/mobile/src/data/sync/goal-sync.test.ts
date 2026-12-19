@@ -4,7 +4,10 @@ import type {
 	GoalProgressEntry,
 	GoalPullResponse,
 	GoalSetMutation,
+	WeeklyProgressEntry,
 } from "@habits/contracts";
+import { createWeeklyRoutine, weeklyView } from "@habits/core";
+import { localWeekly } from "../local/weekly-projection.ts";
 import { createApiClient } from "@habits/api-client";
 import { createLocalStore } from "../local/store.ts";
 import { openNodeDatabase } from "../local/testing/node-sql.ts";
@@ -177,6 +180,127 @@ async function setup() {
 }
 
 describe("offline goals", () => {
+	it("keeps P2 and daily data intact through weekly rollout, API rollback, restart and mirror rebuild", async () => {
+		const { db, server, store, engine, repo, record, open, start } =
+			await setup();
+		const task = newId();
+		server.write({
+			type: "habit.create",
+			mutation_id: newId(),
+			id: task,
+			created_at: now,
+			name: "Entrega",
+			schedule: { type: "once", date },
+			start_date: date,
+		});
+		expect(await engine.sync("launch")).toBe("synced");
+		await repo.setCompletion(task, date, true);
+		await record(add(15));
+		const order = (await repo.listHabits()).map((h) => h.id);
+		const sunday = "2026-12-13";
+		const rule = {
+			id: newId(),
+			effective_date: sunday,
+			goal: { type: "sessions", target: 2 },
+		} as const;
+		const weekly = createWeeklyRoutine(
+			{
+				type: "weekly.create",
+				habit_id: newId(),
+				mutation_id: newId(),
+				created_at: now,
+				start_date: sunday,
+				name: "Treinar",
+				version: rule,
+			},
+			date,
+			now
+		)!;
+		const entries: WeeklyProgressEntry[] = [];
+		const flags = { protocol: 1, weekly_version: 1 } as const;
+		let rollback = false,
+			loseReceipt = true;
+		server.weekly = {
+			pull: async () => {
+				if (rollback)
+					throw new TransportError({
+						kind: "rejected",
+						status: 404,
+						error: { code: "not_found", message: "No route" },
+					});
+				return {
+					...flags,
+					routines: [{ ...weekly, revision: 1 + entries.length }],
+					entries: [...entries],
+					cursor: "w" + entries.length,
+					has_more: false,
+					facts_seq: 1 + entries.length,
+				};
+			},
+			push: async (mutation) => {
+				if (mutation.type !== "weekly.add")
+					throw new Error("Unexpected operation");
+				const duplicate = entries.some(
+					(e) => e.mutation.mutation_id === mutation.mutation_id
+				);
+				if (!duplicate) entries.push({ mutation, delta: mutation.amount });
+				if (loseReceipt) {
+					loseReceipt = false;
+					throw new TypeError("Network");
+				}
+				return {
+					...flags,
+					mutation_id: mutation.mutation_id,
+					status: duplicate ? "duplicate" : "applied",
+					revision: entries.length + 1,
+				};
+			},
+		};
+		expect(await engine.sync("manual")).toBe("synced");
+		const before = await repo.getDay(date);
+		expect(before.completed_habit_ids).toEqual([task]);
+		const log = () =>
+			localWeekly(store, user, date, date, now, weekly.id, {
+				type: "weekly.add",
+				habit_id: weekly.id,
+				goal_version_id: rule.id,
+				mutation_id: newId(),
+				week_start: sunday,
+				date,
+				created_at: now,
+				amount: 1,
+			});
+		await log();
+		const view = await log();
+		expect(
+			weeklyView(weekly, view.entries, date, date)?.summary.completedOn
+		).toBe(date);
+		expect(await repo.getDay(date)).toEqual(before);
+		await record(add(15));
+		rollback = true;
+		expect(await engine.sync("manual")).toBe("failed");
+		expect(await store.readGoalOutbox(user)).toEqual([]);
+		expect(await store.readWeeklyOutbox(user)).toHaveLength(2);
+		rollback = false;
+		expect(await engine.sync("manual")).toBe("offline");
+		await engine.stop();
+		await store.resetMirror();
+		const reopened = open();
+		const next = start(reopened);
+		expect(await next.sync("network")).toBe("synced");
+		expect(entries).toHaveLength(2);
+		expect((await reopened.readWeeklyRange(user, date, date))?.entries).toEqual(
+			entries
+		);
+		expect(
+			(await reopened.readGoals(user, habit_id))?.entries.map((e) => e.delta)
+		).toEqual([15, 15]);
+		expect((await repo.listHabits()).map((h) => h.id)).toEqual(order);
+		expect((await repo.getDay(date)).completed_habit_ids).toEqual([task]);
+		expect(await reopened.counts()).toEqual({ pending: 0, failed: 0 });
+		await next.stop();
+		await db.close();
+	});
 	it("keeps task order, old completions and queued binary writes when enabling goals", async () => {
 		const { engine, server, repo, store } = await setup();
 		const goals = server.goals;

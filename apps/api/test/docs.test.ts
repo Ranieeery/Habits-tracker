@@ -39,6 +39,9 @@ describe("OpenAPI docs", () => {
 			"/v1/sync/goals/push",
 			"/v1/sync/pull",
 			"/v1/sync/push",
+			"/v1/sync/weekly/pull",
+			"/v1/sync/weekly/push",
+			"/v1/weekly",
 		]);
 
 		const ui = await api.request("/v1/docs");
@@ -79,6 +82,9 @@ describe("CORS", () => {
 		expect(
 			trusted.headers.get("access-control-allow-headers")?.toLowerCase()
 		).toContain("x-habits-goal-version");
+		expect(
+			trusted.headers.get("access-control-allow-headers")?.toLowerCase()
+		).toContain("x-habits-weekly-version");
 		const other = await preflight("https://evil.example.com");
 		expect(other.headers.get("access-control-allow-origin")).toBeNull();
 	});

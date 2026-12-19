@@ -1,3 +1,5 @@
+import { useWeeklyRange } from "../weekly/use-weekly.ts";
+import { WeeklyDay } from "../weekly/weekly-section.tsx";
 import { PanelDate } from "./panel-date.tsx";
 import type { CalendarDate } from "@habits/contracts";
 import {
@@ -65,6 +67,12 @@ export function FutureDayView({
 	const schedule = useScheduleOptions();
 	const habits = useQuery(habitsQuery(api));
 	const firsts = useQuery(deadlineFirstsQuery(api));
+	const weekly = useWeeklyRange(date, date);
+	const hasWeekly = weekly.data?.routines.some(
+		(r) =>
+			r.start_date <= date &&
+			(!r.lifecycle.end_date || r.lifecycle.end_date >= date)
+	);
 	const view = useMemo(() => {
 		if (!habits.data || !firsts.data || !schedule.ready) return null;
 		const day = previewDayView(
@@ -130,7 +138,8 @@ export function FutureDayView({
 					<Skeleton className="h-12 w-full" />
 					<Skeleton className="h-12 w-full" />
 				</div>
-			) : view.items.length === 0 ? (
+			) : view.items.length === 0 && hasWeekly ? null : view.items.length ===
+			  0 ? (
 				<EmptyState
 					title="Nada programado para este dia"
 					description="Hábitos aparecem nos dias em que se repetem."
@@ -153,6 +162,7 @@ export function FutureDayView({
 				</ul>
 			)}
 
+			<WeeklyDay date={date} today={today} />
 			{view && <MovedOutNotes items={view.movedOut} today={today} />}
 
 			{menu.editing && (

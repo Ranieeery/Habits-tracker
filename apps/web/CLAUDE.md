@@ -91,3 +91,7 @@ Keep history filters and scroll state scoped to the signed-in account. Use sessi
 ## Quantitative routines
 
 Use `useHabitGoals` and `useWriteGoal` from `lib/goals.ts`. Resolve the version by original occurrence, including postponed and recovered items. Request preview facts only when editing. Keep the same mutation ID on retry and never substitute a binary write for unavailable progress. See [goal synchronization](../../docs/ARCHITECTURE.md#metas-quantitativas).
+
+## Weekly routines
+
+Use `useWeeklyRange` and `useRecordWeekly` in `features/weekly` for the [account-scoped feed](../../docs/ARCHITECTURE.md#leitura-semanal-nas-interfaces). Preserve mutation IDs on network retries. Weekly filters are exclusive and never change daily counts.

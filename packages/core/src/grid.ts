@@ -36,6 +36,8 @@ export interface GridCell {
 	level: HeatmapLevel;
 	/** Only confirmed for a single, unmerged routine. */
 	paused?: boolean;
+	weekly?: string;
+	weeklyOnly?: boolean;
 }
 
 export interface GridWeek {

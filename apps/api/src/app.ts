@@ -1,5 +1,6 @@
 import {
 	GOAL_VERSION_HEADER,
+	WEEKLY_VERSION_HEADER,
 	SCHEDULE_VERSION_HEADER,
 } from "@habits/contracts";
 import { swaggerUI } from "@hono/swagger-ui";
@@ -18,6 +19,7 @@ import { errorName, log } from "./lib/log.ts";
 import { completionRoutes } from "./routes/completions.ts";
 import { historyArchiveRoutes } from "./routes/history-archive.ts";
 import { desktopOrganizationRoutes } from "./routes/desktop-organization.ts";
+import { weeklyRoutes } from "./routes/weekly.ts";
 import { goalRoutes } from "./routes/goals.ts";
 import { habitRoutes } from "./routes/habits.ts";
 import { pushRoutes } from "./routes/push.ts";
@@ -67,6 +69,7 @@ export function createApp({
 				"Authorization",
 				SCHEDULE_VERSION_HEADER,
 				GOAL_VERSION_HEADER,
+				WEEKLY_VERSION_HEADER,
 			],
 			allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 			exposeHeaders: ["set-auth-token"],
@@ -123,6 +126,7 @@ export function createApp({
 	app.use("*", requireUser);
 
 	return app
+		.route("/", weeklyRoutes)
 		.route("/", goalRoutes)
 		.route("/", habitRoutes)
 		.route("/", desktopOrganizationRoutes)
