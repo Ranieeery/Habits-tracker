@@ -259,3 +259,9 @@ Ao mudar a repetição de um hábito iniciado antes de hoje, deixar **A partir d
 ## Metas por ocorrência
 
 Em Hoje e Ativos, manter a posição da rotina. Mostrar valor, meta e unidade junto da barra de progresso. A barra para em 100% e o texto conserva o excedente. Indicar quanto falta ou que a meta foi atingida. O incremento rápido tem alvo próprio de pelo menos 44 px e nome acessível com valor, unidade e rotina. Ao atingir a meta, retirar o atalho e manter o registro manual acessível. Distinguir a data da ocorrência e o horário de registro no histórico.
+
+## Metas semanais
+
+Em Hoje, a seção **Metas da semana** vem depois das obrigações diárias. Mostrar o saldo com unidade, o intervalo de domingo a sábado e a situação por escrito. O título abre o detalhe. Somente os controles de registro alteram o saldo. Manter a posição do cartão ao cumprir a meta. No detalhe, os sete dias têm rótulos acessíveis e alvos de pelo menos 44 px. Em telas estreitas, permitir rolagem ou quebra de linha.
+
+O filtro semanal é exclusivo. No modo **Dias com registro**, usar a mesma intensidade de roxo e um traço para todos os subtotais positivos, sem círculo de dia perfeito. Exibir o valor na unidade vigente naquela data. A visão geral mantém a escala e as notas diárias. Consultar as [regras funcionais](docs/P3-METAS-SEMANAIS.md#etapa-4-implementada).

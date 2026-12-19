@@ -1,4 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { weeklyMap, weeklyMapGrid, weeklyMapCaption } from "@habits/core";
+import { useWeeklies } from "../weekly/use-weeklies.ts";
 import type { CalendarDate } from "@habits/contracts";
 import {
 	activeMerges,
@@ -71,6 +73,12 @@ export function TodayScreen() {
 	} = useTodayState();
 
 	const habits = useHabits();
+	const weekly = useWeeklies();
+	const options = useMemo(
+		() => [...(habits.data ?? []), ...(weekly?.routines ?? [])],
+		[habits.data, weekly]
+	);
+	const map = useMemo(() => weeklyMap(weekly, filterIds), [weekly, filterIds]);
 	const organization = useDesktopOrganization();
 	const activeMergeStarts = useMemo(
 		() =>
@@ -80,9 +88,8 @@ export function TodayScreen() {
 		[habits.data, organization.data?.merges]
 	);
 	const range = useMemo(
-		() =>
-			heatmapYearRange([...(habits.data ?? []), ...activeMergeStarts], today),
-		[habits.data, activeMergeStarts, today]
+		() => heatmapYearRange([...options, ...activeMergeStarts], today),
+		[options, activeMergeStarts, today]
 	);
 	const earliest = firstDayOfYear(range.first);
 	const latest = addDays(today, PREVIEW_DAYS);
@@ -93,7 +100,7 @@ export function TodayScreen() {
 	const activeYear = interval.year;
 
 	const validFilterIds = useMemo(() => {
-		if (!habits.data) return filterIds;
+		if (!habits.data) return [];
 		const known = new Set(habits.data.map((h) => h.id));
 		return filterIds.filter((id) => known.has(id));
 	}, [habits.data, filterIds]);
@@ -152,16 +159,27 @@ export function TodayScreen() {
 	const grid = useMemo(
 		() =>
 			historyExpanded && summary.data
-				? buildYearGrid({
-						year: activeYear,
-						today,
-						summary: summary.data,
-						interval,
-						filteredHabit,
-						previewDays: PREVIEW_DAYS,
-					})
+				? weeklyMapGrid(
+						buildYearGrid({
+							year: activeYear,
+							today,
+							summary: summary.data,
+							interval,
+							filteredHabit,
+							previewDays: PREVIEW_DAYS,
+						}),
+						map
+					)
 				: null,
-		[historyExpanded, summary.data, activeYear, today, interval, filteredHabit]
+		[
+			historyExpanded,
+			summary.data,
+			activeYear,
+			today,
+			interval,
+			filteredHabit,
+			map,
+		]
 	);
 
 	const totals = useMemo(() => (grid ? heatmapSummary(grid) : null), [grid]);
@@ -197,7 +215,7 @@ export function TodayScreen() {
 		[selectDate]
 	);
 
-	const noHabits = habits.data?.length === 0;
+	const noHabits = !!habits.data && !options.length;
 
 	return (
 		<DayView
@@ -214,6 +232,7 @@ export function TodayScreen() {
 					<TabHeader />
 					<TimezoneBanner />
 					<WeekStrip
+						weekly={map}
 						today={today}
 						selected={date}
 						filterIds={validFilterIds}
@@ -245,7 +264,7 @@ export function TodayScreen() {
 
 					{historyExpanded ? (
 						<View className="gap-4">
-							{noHabits ? null : (
+							{noHabits || map.routine ? null : (
 								<OverviewStrip stats={stats} year={activeYear} />
 							)}
 
@@ -327,12 +346,19 @@ export function TodayScreen() {
 											accessibilityLiveRegion="polite"
 											className="flex-1 text-sm text-night-muted"
 										>
-											{totals?.text}
+											{map.routine
+												? weeklyMapCaption(
+														map,
+														interval.start,
+														interval.end,
+														today
+													)
+												: totals?.text}
 										</Text>
-										{habits.data && habits.data.length > 0 ? (
+										{options.length > 0 ? (
 											<HabitFilter
-												habits={habits.data}
-												selectedIds={validFilterIds}
+												habits={options}
+												selectedIds={map.routine ? filterIds : validFilterIds}
 												onChange={setFilterIds}
 											/>
 										) : null}
@@ -358,12 +384,18 @@ export function TodayScreen() {
 										onScrollOffsetChange={setScrollOffset}
 										onOpenDay={handleSelectCell}
 									/>
-									<View className="gap-2">
+									{map.routine ? (
 										<Text className="text-sm text-night-muted">
-											Sequência: dias com 80% ou mais.
+											Traço · registro positivo
 										</Text>
-										<HeatmapLegend />
-									</View>
+									) : (
+										<View className="gap-2">
+											<Text className="text-sm text-night-muted">
+												Sequência: dias com 80% ou mais.
+											</Text>
+											<HeatmapLegend />
+										</View>
+									)}
 								</View>
 							) : (
 								<HeatmapSkeleton width={width - 32} />

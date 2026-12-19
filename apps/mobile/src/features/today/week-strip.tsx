@@ -1,6 +1,8 @@
+import type { WeeklyMap } from "@habits/core";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { CalendarDate, Habit } from "@habits/contracts";
 import { parseCalendarDate } from "@habits/core";
+import { formatFullDate } from "@/lib/format.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	type NativeScrollEvent,
@@ -34,12 +36,14 @@ import {
  * enlarged fonts while keeping the selected day visible.
  */
 export function WeekStrip({
+	weekly,
 	today,
 	selected,
 	filterIds,
 	filteredHabit,
 	onSelect,
 }: {
+	weekly?: WeeklyMap;
 	today: CalendarDate;
 	selected: CalendarDate;
 	filterIds?: readonly string[];
@@ -169,6 +173,7 @@ export function WeekStrip({
 				scrollEventThrottle={16}
 			>
 				{days.map((day) => {
+					const recorded = weekly?.values.get(day.date);
 					const chosen = day.date === selected;
 					return (
 						<View
@@ -186,7 +191,13 @@ export function WeekStrip({
 						>
 							<PressableScale
 								accessibilityRole="tab"
-								accessibilityLabel={day.label}
+								accessibilityLabel={
+									weekly?.routine
+										? formatFullDate(day.date) +
+											", " +
+											(recorded ?? "Sem registro")
+										: day.label + (recorded ? ", " + recorded : "")
+								}
 								accessibilityState={{ selected: chosen }}
 								onPress={() => onSelect(day.date)}
 								outerStyle={styles.pillButton}
@@ -213,7 +224,22 @@ export function WeekStrip({
 								>
 									{day.dayOfMonth}
 								</DisplayText>
-								<HeatmapSwatch state={day.state} level={day.level} />
+								{weekly?.routine ? (
+									<View
+										style={
+											recorded
+												? {
+														borderBottomWidth: 2,
+														borderColor: palette.foreground,
+													}
+												: undefined
+										}
+									>
+										<HeatmapSwatch state="partial" level={recorded ? 3 : 0} />
+									</View>
+								) : (
+									<HeatmapSwatch state={day.state} level={day.level} />
+								)}
 								{day.isToday ? (
 									<View
 										style={[

@@ -1,3 +1,6 @@
+import { useWeeklies } from "../weekly/use-weeklies.ts";
+import { WeeklyCard } from "../weekly/weekly-card.tsx";
+import { weeklyView } from "@habits/core";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { CalendarDate, Habit } from "@habits/contracts";
 import {
@@ -183,6 +186,19 @@ export function DayView({
 		};
 	}, [earliestDate, latestDate, habits.data, organization.data?.merges, today]);
 
+	const weeks = useWeeklies();
+	const routines =
+		weeks?.routines.filter(
+			(r) =>
+				r.start_date <= date &&
+				(!r.lifecycle.end_date || r.lifecycle.end_date >= date)
+		) ?? [];
+	const summaries = weeks
+		? routines
+				.map((r) => weeklyView(r, weeks.entries, date, today)?.summary)
+				.filter((s) => s && s.kind !== "inactive" && !s.excused)
+		: [];
+	const partialWeeks = summaries.filter((s) => s?.kind === "partial").length;
 	const editState = getDayEditState(date, today);
 	const preview = isPreviewDate(date, today);
 	const planned = useMemo(
@@ -196,6 +212,7 @@ export function DayView({
 	const exceptions = view?.exceptions ?? [];
 	const hasHabits = (view?.items.length ?? 0) > 0 || exceptions.length > 0;
 	const confirmedEmpty =
+		!weeks?.routines.length &&
 		!allHabits.isPending &&
 		!allHabits.isError &&
 		(allHabits.data?.length ?? 0) === 0;
@@ -353,8 +370,11 @@ export function DayView({
 						<LoadingState label="Carregando o dia…" />
 					)
 				) : planned !== null ? (
-					<PreviewContent items={planned} date={date} today={today} />
-				) : view === null ? null : !hasHabits && isToday ? (
+					routines.length && !planned.length ? null : (
+						<PreviewContent items={planned} date={date} today={today} />
+					)
+				) : view === null ||
+				  (!hasHabits && routines.length) ? null : !hasHabits && isToday ? (
 					<TodayEmptyState
 						confirmedEmpty={confirmedEmpty}
 						habitsLoading={allHabits.isPending && allHabits.data === undefined}
@@ -390,13 +410,44 @@ export function DayView({
 	const showMovedOut =
 		(isToday || preview) && (view?.movedOut?.length ?? 0) > 0;
 	const listFooter =
-		showMovedOut || isToday || exceptions.length > 0 ? (
+		routines.length || showMovedOut || isToday || exceptions.length > 0 ? (
 			<View className="gap-6 pt-6">
 				{exceptions.length > 0 ? (
 					<ExceptionNotes habits={exceptions} date={date} editable={editable} />
 				) : null}
 				{isToday || preview ? (
 					<MovedOutNotes items={view?.movedOut} today={today} />
+				) : null}
+				{weeks && routines.length ? (
+					<View className="gap-3">
+						<Text
+							accessibilityRole="header"
+							className="text-lg font-bold text-night-foreground"
+						>
+							Metas da semana
+						</Text>
+						{date <= today && summaries.length > 0 ? (
+							<Text className="text-sm text-night-muted">
+								{summaries.filter((s) => s?.completedOn).length} de{" "}
+								{summaries.length}{" "}
+								{summaries.length === 1 ? "meta atingida" : "metas atingidas"}
+								{partialWeeks
+									? " · " +
+										partialWeeks +
+										(partialWeeks === 1 ? " parcial" : " parciais")
+									: ""}
+							</Text>
+						) : null}
+						{routines.map((r) => (
+							<WeeklyCard
+								key={r.id}
+								date={date}
+								today={today}
+								weeks={weeks}
+								routine={r}
+							/>
+						))}
+					</View>
 				) : null}
 				{isToday ? <UpcomingSection today={today} /> : null}
 			</View>

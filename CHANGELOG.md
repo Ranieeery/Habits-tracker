@@ -10,6 +10,8 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ### Added
 
+- Version 2.35.0 lets you create flexible weekly routines on web and Android. Count distinct days, sessions, quantities or time. Record progress from Today or Active habits, review each day's subtotal and undo or correct entries. The weekly map filter highlights days with progress without affecting daily scores or streaks.
+
 - Version 2.34.0 keeps weekly changes on Android across restarts and reconnects. Sync shows rejected changes and lets you review the confirmed balance before reapplying an eligible edit. Weekly tracking screens are still planned.
 
 - Version 2.33.0 stores weekly routines, goal versions and progress separately for each account. Sending the same operation twice preserves the original receipt. Android can store a local copy. Offline recording and the weekly screens are still planned.

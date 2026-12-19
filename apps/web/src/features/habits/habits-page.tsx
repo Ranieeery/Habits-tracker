@@ -596,6 +596,17 @@ function ManagementPage({ owner }: { owner: string }) {
 			) : (
 				<Tooltip.Provider delayDuration={350}>
 					<ManagementTabs
+						today={today}
+						moveWeekly={
+							folders.data && !folders.isError && !move.isPending
+								? (habitId, archived) =>
+										move.mutate({
+											habitId,
+											archived,
+											version: folders.data!.version,
+										})
+								: undefined
+						}
 						management={management}
 						ready={!historyOpen || !folders.isPending}
 						active={active}
@@ -633,6 +644,10 @@ function ManagementPage({ owner }: { owner: string }) {
 				<DialogContent className="flex flex-col gap-0 overflow-hidden p-0">
 					{editing && (
 						<HabitForm
+							onWeeklySaved={() => {
+								setEditing(null);
+								management.update({ historyOpen: false });
+							}}
 							dialogTitle="Criar hábito"
 							key={editing.mode === "edit" ? editing.habit.id : editing.id}
 							initial={editing.mode === "edit" ? editing.habit : undefined}

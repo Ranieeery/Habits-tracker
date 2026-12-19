@@ -40,6 +40,16 @@ export const WEEKDAY_COLUMN = "w-8";
  * "20 de outubro, dia futuro, toque para ver o que está programado".
  */
 export function cellLabel(cell: GridCell): string {
+	if (cell.weeklyOnly)
+		return (
+			formatFullDate(cell.date) +
+			(cell.relation === "today" ? " (hoje)" : "") +
+			", " +
+			cell.weekly
+		);
+	return dailyLabel(cell) + (cell.weekly ? ", " + cell.weekly : "");
+}
+function dailyLabel(cell: GridCell): string {
 	if (cell.preview) {
 		return `${formatDayMonth(cell.date)}, dia futuro, toque para ver o que está programado`;
 	}
@@ -56,6 +66,7 @@ export function cellLabel(cell: GridCell): string {
  */
 export function tooltipText(cell: GridCell): { title: string; detail: string } {
 	const title = `${formatLongDate(cell.date)}${cell.relation === "today" ? " (hoje)" : ""}`;
+	if (cell.weeklyOnly) return { title, detail: cell.weekly! };
 	if (cell.preview) return { title, detail: "Dia futuro" };
 	if (heatmapState(cell) === "paused")
 		return { title, detail: "Rotina pausada" };

@@ -81,3 +81,42 @@ it("keeps independent explicit choices and rejects stale writes without changing
 	expect(await db.select().from(habits)).toEqual(before);
 	expect(await db.select().from(syncState)).toEqual(cursors);
 });
+
+it("accepts a weekly placement only for its owner", async () => {
+	const owner = await createUser(api, "owner@example.com");
+	const other = await createUser(api, "other@example.com");
+	const habitId = crypto.randomUUID();
+	const response = await api.request(
+		"/v1/sync/weekly/push",
+		json(
+			{
+				protocol: 1,
+				weekly_version: 1,
+				mutation: {
+					type: "weekly.create",
+					name: "Nadar",
+					habit_id: habitId,
+					mutation_id: crypto.randomUUID(),
+					created_at: 1,
+					start_date: "2026-10-04",
+					version: {
+						id: crypto.randomUUID(),
+						effective_date: "2026-10-04",
+						goal: { type: "days", target: 3 },
+					},
+				},
+			},
+			{
+				method: "POST",
+				headers: { ...owner.auth(), "X-Habits-Weekly-Version": "1" },
+			}
+		)
+	);
+	expect(response.status).toBe(200);
+	const body = { habitId, version: 0, archived: true };
+	expect((await put(other, body)).status).toBe(404);
+	expect((await put(owner, body)).status).toBe(200);
+	expect(
+		(await put(owner, { ...body, archived: false, version: 1 })).status
+	).toBe(200);
+});

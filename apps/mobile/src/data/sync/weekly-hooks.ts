@@ -19,6 +19,7 @@ export function useWeeklyRange(
 	const { local, now } = useServices();
 	return useQuery({
 		queryKey: [...queryKeys.goals, "weekly", user, from, to, habitId],
+		enabled: !!user,
 		networkMode: "always",
 		queryFn: () => localWeekly(local, user, from, to, now(), habitId),
 	});

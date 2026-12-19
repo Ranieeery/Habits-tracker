@@ -1,3 +1,4 @@
+import type { WeeklyMap } from "@habits/core";
 import type { CalendarDate, Habit, SummaryDay } from "@habits/contracts";
 import {
 	addDays,
@@ -20,6 +21,7 @@ import {
 /** The same rolling seven days as Android. Keep the selected day in view
  * when seven touch targets no longer fit across the viewport. */
 export function WeekStrip({
+	weekly,
 	today,
 	selected,
 	filteredHabit,
@@ -28,6 +30,7 @@ export function WeekStrip({
 	previous,
 	onSelect,
 }: {
+	weekly?: WeeklyMap;
 	today: CalendarDate;
 	selected: CalendarDate;
 	filteredHabit?: Habit;
@@ -81,20 +84,23 @@ export function WeekStrip({
 					completed,
 					paused: !!filteredHabit && isHeatmapPaused(filteredHabit, date),
 				});
-				const status = !available
-					? "progresso indisponível"
-					: state === "paused"
-						? "rotina pausada"
-						: possible
-							? `${completed} de ${possible} hábitos concluídos`
-							: "nenhum hábito previsto";
+				const recorded = weekly?.values.get(date);
+				const status = weekly?.routine
+					? (recorded ?? "Sem registro")
+					: !available
+						? "progresso indisponível"
+						: state === "paused"
+							? "rotina pausada"
+							: possible
+								? `${completed} de ${possible} hábitos concluídos`
+								: "nenhum hábito previsto";
 				return (
 					<button
 						key={date}
 						type="button"
 						aria-pressed={active}
 						aria-current={date === today ? "date" : undefined}
-						aria-label={`${formatLongDate(date)}${date === today ? " (hoje)" : ""}, ${status}`}
+						aria-label={`${formatLongDate(date)}${date === today ? " (hoje)" : ""}, ${status}${!weekly?.routine && recorded ? ", " + recorded : ""}`}
 						disabled={date < earliest}
 						onClick={() => onSelect(date)}
 						className={cn(
@@ -120,10 +126,26 @@ export function WeekStrip({
 							aria-hidden="true"
 							className={cn(
 								"mt-1 size-3 rounded-[3px]",
-								!available ? "bg-night-border" : LEVEL_CLASSES[level],
-								!!available && state === "paused" && PAUSE_MARK,
-								!!available && state === "zero" && ZERO_MARK,
-								!!available && state === "perfect" && PERFECT_MARK
+								weekly?.routine
+									? LEVEL_CLASSES[recorded ? 3 : 0]
+									: !available
+										? "bg-night-border"
+										: LEVEL_CLASSES[level],
+								weekly?.routine &&
+									recorded &&
+									"border-b-2 border-night-foreground",
+								!weekly?.routine &&
+									!!available &&
+									state === "paused" &&
+									PAUSE_MARK,
+								!weekly?.routine &&
+									!!available &&
+									state === "zero" &&
+									ZERO_MARK,
+								!weekly?.routine &&
+									!!available &&
+									state === "perfect" &&
+									PERFECT_MARK
 							)}
 						/>
 					</button>

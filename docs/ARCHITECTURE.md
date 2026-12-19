@@ -318,6 +318,10 @@ No protocolo 1, `GET /v1/sync/weekly/pull` anuncia `weekly_version: 1`. Confirma
 - O pull intercala rotinas e lançamentos por `server_seq`. Ler até `has_more: false` antes de calcular totais. Em caso de `reset`, reconstruir o espelho a partir do cursor devolvido. `facts_seq` identifica a sequência da conta no momento da leitura.
 - `GET /v1/weekly?from=AAAA-MM-DD&to=AAAA-MM-DD` aceita `habit_id` opcional e inclui as semanas inteiras que intersectam o intervalo, de domingo a sábado. Tanto essa consulta quanto o pull aceitam `cursor` e `limit`. O cursor de intervalo é específico para o filtro. Somente o pull global alimenta o espelho SQLite v11 do Android. O espelho rejeita páginas marcadas com `range`.
 
+### Leitura semanal nas interfaces
+
+Na web, `useWeeklyRange` compartilha o histórico incremental por conta. O cliente termina a paginação antes de exibir mudanças, aplica o filtro por intervalo em memória e verifica o identificador do recibo em cada gravação. No Android, a interface lê o saldo projetado pelo espelho e pela fila. Em ambos, `weeklyView` seleciona a versão vigente e `weeklyMapGrid` acrescenta os subtotais sem gravar conclusões diárias. A preferência de arquivamento usa a mesma rota de Histórico. A API verifica a propriedade da rotina em uma das duas tabelas da conta.
+
 ### Fila semanal no Android
 
 O SQLite v12 adiciona `weekly_outbox`. A gravação exige conta ativa, configuração de fuso, espelho completo e suporte semanal confirmado. A projeção local aplica as operações válidas na ordem da fila sobre os registros confirmados. Uma rejeição bloqueia as operações seguintes da mesma rotina. A virada de domingo preserva a data e a versão originais.

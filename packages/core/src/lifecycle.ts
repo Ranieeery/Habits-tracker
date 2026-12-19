@@ -4,6 +4,7 @@ import type {
 	Habit,
 	RoutineLifecycle,
 	UpdateHabitRequest,
+	WeeklyRoutine,
 } from "@habits/contracts";
 import { addDays, diffInDays, isCalendarDate } from "./dates.ts";
 import { habitClassification } from "./organization.ts";
@@ -26,7 +27,8 @@ export function canRepeatTask(
 }
 
 type Period = Pick<Habit, "start_date" | "lifecycle">;
-type Routine = Period & Pick<Habit, "id" | "schedule">;
+type ScheduledRoutine = Period & Pick<Habit, "id" | "schedule">;
+type Routine = ScheduledRoutine | WeeklyRoutine;
 type Pause = RoutineLifecycle["pauses"][number];
 
 /** A duration counts local calendar days, including the start, not occurrences. */
@@ -54,7 +56,7 @@ export function resolveRoutineEnd(
 }
 
 export function isValidLifecycle(
-	habit: Routine & Partial<Pick<Habit, "archived_at">>
+	habit: ScheduledRoutine & Partial<Pick<Habit, "archived_at">>
 ): boolean {
 	const life = habit.lifecycle;
 	if (life?.cancelled)
@@ -99,7 +101,8 @@ export function outsidePeriod(
 }
 
 export function routineStatus(habit: Routine, today: CalendarDate) {
-	if (habitClassification(habit) !== "routine") return null;
+	if ("schedule" in habit && habitClassification(habit) !== "routine")
+		return null;
 	if (today < habit.start_date) return "scheduled" as const;
 	if (habit.lifecycle?.end_date && today > habit.lifecycle.end_date)
 		return "ended" as const;

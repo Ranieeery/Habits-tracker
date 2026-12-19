@@ -633,6 +633,7 @@ function CellMark({
 	cell: GridCell;
 	paint: ReturnType<typeof cellStyles>;
 }) {
+	if (cell.weeklyOnly && cell.level) return <View style={paint.recorded} />;
 	switch (heatmapState(cell)) {
 		case "paused":
 			return <View style={paint.pause} />;
@@ -673,6 +674,13 @@ function cellStyles(palette: ThemeColors) {
 	return {
 		fills: palette.heat,
 		...StyleSheet.create({
+			recorded: {
+				width: 14,
+				height: 2,
+				borderRadius: 1,
+				backgroundColor: palette.foreground,
+				marginTop: 10,
+			},
 			zero: { borderWidth: 1.5, borderColor: palette.subtle },
 			innerZero: {
 				width: 17,

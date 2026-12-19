@@ -131,6 +131,10 @@ export function NewHabitScreen() {
 				today={today}
 				timeZone={timeZone}
 				allowArchivedReuse
+				onWeeklyCreated={() => {
+					toast("success", "Meta semanal criada");
+					exit.leave();
+				}}
 				{...form.fields}
 				pending={create.isPending || reuse.isPending}
 				error={error}

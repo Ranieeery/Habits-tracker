@@ -1,3 +1,5 @@
+import { useWeeklyRange } from "../weekly/use-weekly.ts";
+import { weeklyMap, weeklyMapGrid, weeklyMapCaption } from "@habits/core";
 import type { CalendarDate, SummaryDay } from "@habits/contracts";
 import {
 	addDays,
@@ -69,13 +71,18 @@ export function HeatmapPage() {
 	const showYear = !compact || expanded;
 	const YearTitle = compact ? "h2" : "h1";
 	const habits = useQuery(habitsQuery(api));
+	const weekly = useWeeklyRange("1900-01-07", "9999-12-25").data;
+	const options = useMemo(
+		() => [...(habits.data ?? []), ...(weekly?.routines ?? [])],
+		[habits.data, weekly]
+	);
 	const organization = useQuery(organizationQuery(api));
 	const range = useMemo(() => {
 		const starts = (organization.data?.merges ?? [])
 			.filter((m) => habits.data?.some((h) => h.id === m.primaryId))
 			.map((m) => ({ start_date: m.startDate, deleted_at: null }));
-		return heatmapYearRange([...(habits.data ?? []), ...starts], today);
-	}, [habits.data, organization.data, today]);
+		return heatmapYearRange([...options, ...starts], today);
+	}, [habits.data, organization.data, today, options]);
 	// An unset anchor follows today across period boundaries.
 	const [chosen, setChosen] = useState<CalendarDate | null>(null);
 	const [period, setPeriod] = useState<HeatmapPeriod>("year");
@@ -92,6 +99,10 @@ export function HeatmapPage() {
 		panel.current?.focus({ preventScroll: true });
 	}, [selected]);
 	const ids = selectedIds.filter((id) => habits.data?.some((h) => h.id === id));
+	const map = useMemo(
+		() => weeklyMap(weekly, selectedIds),
+		[weekly, selectedIds]
+	);
 	const scope = ids.join(",");
 	const earliest = firstDayOfYear(range.first);
 	const latest = addDays(today, PREVIEW_DAYS);
@@ -137,15 +148,18 @@ export function HeatmapPage() {
 		// The current year also shows the next PREVIEW_DAYS (2.14.0): read-only
 		// cells without counts; core ignores it for other years.
 		() =>
-			buildYearGrid({
-				year,
-				today,
-				summary: summary.data,
-				interval,
-				filteredHabit,
-				previewDays: PREVIEW_DAYS,
-			}),
-		[year, today, summary.data, interval, filteredHabit]
+			weeklyMapGrid(
+				buildYearGrid({
+					year,
+					today,
+					summary: summary.data,
+					interval,
+					filteredHabit,
+					previewDays: PREVIEW_DAYS,
+				}),
+				map
+			),
+		[year, today, summary.data, interval, filteredHabit, map]
 	);
 	const totals = useMemo(() => heatmapSummary(grid), [grid]);
 	const stats = useMemo(() => {
@@ -184,9 +198,13 @@ export function HeatmapPage() {
 			Voltar para hoje
 		</Button>
 	);
-	const noHabits = habits.data?.length === 0;
+	const noHabits = !!habits.data && !options.length;
 	const filter = habits.data && !noHabits && (
-		<HabitFilter habits={habits.data} ids={ids} onChange={setIds} />
+		<HabitFilter
+			habits={options}
+			ids={map.routine ? selectedIds : ids}
+			onChange={setIds}
+		/>
 	);
 
 	return (
@@ -202,6 +220,7 @@ export function HeatmapPage() {
 					{!noHabits && (
 						<>
 							<WeekStrip
+								weekly={map}
 								filteredHabit={
 									current.isPlaceholderData || previous.isPlaceholderData
 										? undefined
@@ -272,7 +291,9 @@ export function HeatmapPage() {
 								</div>
 								{!compact && filter}
 							</div>
-							{!noHabits && <OverviewStrip stats={stats} year={year} />}
+							{!noHabits && !map.routine && (
+								<OverviewStrip stats={stats} year={year} />
+							)}
 						</header>
 
 						<div
@@ -328,7 +349,16 @@ export function HeatmapPage() {
 											<span className="sr-only">
 												Resumo de {interval.label}:{" "}
 											</span>
-											{summary.isPlaceholderData ? "Atualizando…" : totals.text}
+											{map.routine
+												? weeklyMapCaption(
+														map,
+														interval.start,
+														interval.end,
+														today
+													)
+												: summary.isPlaceholderData
+													? "Atualizando…"
+													: totals.text}
 										</p>
 									</div>
 									<HeatmapGrid
@@ -344,7 +374,13 @@ export function HeatmapPage() {
 											Cada quadrado é um dia. Toque ou clique para ver os
 											hábitos.
 										</p>
-										<HeatmapLegend />
+										{map.routine ? (
+											<span className="text-sm text-night-muted">
+												Traço · registro positivo
+											</span>
+										) : (
+											<HeatmapLegend />
+										)}
 									</div>
 								</>
 							)}
@@ -352,14 +388,16 @@ export function HeatmapPage() {
 
 						{!compact && !noHabits && (
 							<>
-								<CurrentWeek
-									today={today}
-									selected={date}
-									earliest={earliest}
-									current={current.data}
-									previous={previous.data}
-									onSelect={selectDate}
-								/>
+								{!map.routine && (
+									<CurrentWeek
+										today={today}
+										selected={date}
+										earliest={earliest}
+										current={current.data}
+										previous={previous.data}
+										onSelect={selectDate}
+									/>
+								)}
 								<UpcomingSection today={today} wide />
 							</>
 						)}

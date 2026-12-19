@@ -88,7 +88,7 @@ export function HeatmapCell({
 				aria-label={cellLabel(cell)}
 				tabIndex={tabbable ? 0 : -1}
 				data-date={cell.date}
-				data-state={state}
+				data-state={cell.weeklyOnly && cell.level ? "recorded" : state}
 				data-level={cell.preview ? undefined : cell.level}
 				data-relation={cell.relation}
 				data-preview={cell.preview ? "" : undefined}
@@ -111,6 +111,9 @@ export function HeatmapCell({
 				className={cn(
 					SHAPE,
 					cell.preview ? PREVIEW_CLASSES : LEVEL_CLASSES[cell.level],
+					cell.weeklyOnly &&
+						cell.level > 0 &&
+						"after:absolute after:inset-x-1/4 after:bottom-1/4 after:h-0.5 after:rounded-full after:bg-night-foreground",
 					state === "paused" && PAUSE_MARK,
 					state === "zero" && ZERO_MARK,
 					state === "perfect" && [PERFECT_MARK, "md:rounded-full"],

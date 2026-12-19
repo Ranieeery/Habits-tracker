@@ -1,6 +1,6 @@
 # P3 · Metas semanais flexíveis
 
-**Etapas 1 a 3 implementadas.** As [regras](#etapa-1-implementada), a [persistência](#etapa-2-implementada) e a [sincronização offline](#etapa-3-implementada) já têm testes locais. As telas de acompanhamento e as notificações seguem no [roadmap](ROADMAP.md).
+**Etapas 1 a 4 implementadas.** As [regras](#etapa-1-implementada), a [persistência](#etapa-2-implementada), a [sincronização offline](#etapa-3-implementada) e as [interfaces](#etapa-4-implementada) têm testes locais. A integração dos lembretes e a publicação seguem no [roadmap](ROADMAP.md).
 
 ## O que o usuário poderá fazer
 
@@ -159,6 +159,14 @@ A [API semanal](ARCHITECTURE.md#metas-semanais) salva rotinas, versões e lança
 No Android, a [fila semanal](ARCHITECTURE.md#fila-semanal-no-android) mantém as alterações disponíveis offline após uma sincronização compatível. **Sincronização** mostra pendências e conflitos por rotina. Antes de reaplicar uma correção, conferir o saldo daquele dia. Uma semana encerrada continua com as datas originais. Se a alteração perdeu a validade, o usuário pode descartá-la e manter o que já foi confirmado.
 
 Os testes isolados cobrem reinício, troca de conta, virada de domingo, perda da resposta, paginação interrompida, API anterior e mudança de saldo durante a revisão. A validação em aparelho continua nos [testes manuais](MANUAL-CHECKS.md#2340-fila-semanal-no-android).
+
+## Etapa 4 implementada
+
+Na web e no Android, abra **Novo hábito → Rotina → Meta semanal flexível**. Escolha o que contar e confira a prévia. Ao trocar entre uma agenda fixa e uma semanal, crie outra rotina e encerre a anterior separadamente para preservar os registros.
+
+Em **Hoje** e **Hábitos → Ativos**, use a ação rápida para registrar ou toque no nome para abrir a semana. O detalhe permite consultar semanas, corrigir o subtotal de uma data, estornar lançamentos e dispensar uma semana. A ordem das rotinas semanais pode ser alterada em Ativos. Em **Histórico**, mover entre Geral e Arquivados não altera a vigência nem os resultados.
+
+No mapa, selecione uma rotina semanal para ver **Dias com registro**. A [apresentação](../DESIGN.md#metas-semanais) distingue o subtotal por dia da intensidade diária. As [verificações em aparelho](MANUAL-CHECKS.md#2350-metas-semanais) continuam pendentes.
 
 ## Matriz mínima de aceite
 
