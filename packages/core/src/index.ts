@@ -62,3 +62,4 @@ export * from "./weekly-view.ts";
 export * from "./weekly-map.ts";
 
 export * from "./weekly-order.ts";
+export * from "./widget.ts";

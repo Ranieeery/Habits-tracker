@@ -4,6 +4,14 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.43.0 Protótipo do widget
+
+Usar somente a [demonstração isolada](../prototypes/android-widget/README.md#testar-com-aparelho), com contagens sintéticas. Esta versão do Habits ainda não registra o widget.
+
+- [ ] Compilar o APK de teste, adicionar duas instâncias, redimensionar e conferir a leitura pelo TalkBack. Verificar a hora do cálculo e a indicação de alterações pendentes.
+- [ ] Encerrar o processo, aguardar nova atualização e verificar a releitura do cache antes e depois da expiração. Registrar o atraso observado com economia de bateria.
+- [ ] Limpar as instâncias, simular uma resposta tardia e conferir que a conta anterior não reaparece. Remover a última instância, adicionar novamente e verificar a ausência de dados.
+
 ## 2.42.0 Ordem manual no Android
 
 - [ ] Em Hábitos → Ativos, confirmar que duas metas semanais sozinhas habilitam Reordenar. Uma rotina e uma meta semanal não permitem troca entre seções. Verificar que Histórico continua sem arraste.

@@ -10,6 +10,7 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ### Added
 
+- Version 2.43.0 prepares offline counts for today's open items, recoverable overdue items and actionable weekly goals on Android. The home screen widget is still a separate prototype.
 - Version 2.42.0 lets you long-press a handle in Habits → Active → Reorder on Android and drag daily items or weekly goals within their own lists. The up and down buttons remain available, and changes work offline.
 - Version 2.41.0 lets you compare the selected map month, quarter or year with an earlier year on web and Android. Review which habits contributed, see changes in rates and comparable amounts, and keep the original map selection when you close the comparison.
 - Version 2.40.0 adds interactive charts to habit details on web and Android. Select a period to filter its records, compare on-time completion with actual amounts, and see historical targets, averages and coverage. Changes of unit start a separate series.

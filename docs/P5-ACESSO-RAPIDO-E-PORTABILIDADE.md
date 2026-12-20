@@ -1,6 +1,6 @@
 # P5 · Acesso rápido e portabilidade
 
-**Etapa 1 implementada na 2.42.0.** O [roadmap](ROADMAP.md#p5--acesso-rápido-e-portabilidade) acompanha as cinco etapas restantes. As escolhas de interface, formatos e comportamento das etapas 2 a 6 são propostas. A implementação, as mudanças de contrato e a publicação dependem de aprovação nas respectivas etapas.
+**Etapa 1 implementada na 2.42.0. A 2.43.0 inclui a projeção e o protótipo isolado da etapa 2.** O [roadmap](ROADMAP.md#p5--acesso-rápido-e-portabilidade) acompanha a verificação em aparelho e as etapas 3 a 6, ainda propostas. A implementação, as mudanças de contrato e a publicação dependem de aprovação nas respectivas etapas.
 
 ## Resultado esperado
 
@@ -58,6 +58,23 @@ A pergunta principal é **“O que ainda posso fazer hoje?”**. Usar o dia no f
 | Meta semanal atingida, pausada ou sem dia elegível hoje               | Excluir do resumo de ações disponíveis.                                                                                                      |
 
 As três contagens são independentes. Evitar subtrair conclusões do denominador da taxa. Por exemplo, em quatro ocorrências previstas com uma conclusão, uma falta e duas abertas, uma delas parcial, o widget mostra **2 pendentes**. Uma recuperação possível e uma meta semanal disponível aparecem em linhas próprias, sem aumentar esse número.
+
+### Resultado da etapa 2
+
+**A projeção local funciona sem rede.** O [cálculo compartilhado](../packages/core/src/widget.ts) usa as ocorrências de Hoje e o saldo semanal. Uma meta semanal bloqueada para revisão fica fora das ações disponíveis. A situação da linha principal depende apenas da agenda diária. Os [testes do core](../packages/core/src/widget.test.ts) cobrem faltas, dispensas, adiamentos, prazos, recuperações, metas semanais e a mudança de data com horário de verão.
+
+No Android, [a projeção](../apps/mobile/src/data/local/widget-projection.ts) lê o dia, a semana e as filas da conta em uma única transação SQLite, sem solicitar configurações remotas. Uma conta divergente, sincronização inicial incompleta, versão semanal indisponível ou revisões incompatíveis impedem a publicação dos totais. O resultado ausente pede atualização. Um resultado válido com zero continua representando a agenda vazia ou resolvida.
+
+Os [testes locais](../apps/mobile/src/data/local/widget-projection.test.ts) conferem reinício com gravações pendentes, conclusão e desfazer, progresso parcial, estorno, mudança de fuso, troca de conta e respostas tardias. A data expira na próxima virada no fuso da conta. Ao receber uma atualização, invalidar a anterior, inclusive ao sair sem apagar o SQLite. A integração deverá chamar a limpeza ao encerrar ou invalidar a sessão.
+
+**Decisão para a primeira integração.** Começar com totais. O [protótipo nativo independente](../prototypes/android-widget/README.md) usa dados sintéticos e mantém em arquivo privado somente as três contagens, a situação diária, a data, o instante de cálculo, a expiração e o indicador de fila. O aplicativo de teste não recebe credenciais nem nomes. O teste Java cobre o registro em cache e a rejeição de resultados antigos. O provedor Android ainda precisa ser compilado e exercitado em aparelho. A demonstração não está ligada ao SQLite do Habits.
+
+| Questão           | Encaminhamento                                                                                                                                                                                                                                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Atualização       | Publicar a projeção após eventos locais e sincronização, agrupando mudanças próximas. Ao reativar o provedor, reler o cache. Se vencido, orientar a abrir o app. O launcher pode conservar a tela anterior até o [próximo processamento pelo Android](https://developer.android.com/develop/ui/views/appwidgets/advanced).           |
+| Privacidade       | Limpar todas as instâncias na saída e testar a retenção pelo launcher. Manter a opção de exibir nomes adiada até passar pelo [roteiro em aparelho](MANUAL-CHECKS.md#2430-protótipo-do-widget).                                                                                                                                       |
+| Compatibilidade   | O protótipo fica fora do projeto Expo. Para integrar o receptor, os recursos e a ponte com o app na etapa 3, será necessário um novo build Android. Proteger a chamada nativa em instalações anteriores e conferir o fingerprint conforme a [D12](DECISIONS.md#d12-builds-e-ota-do-mobile).                                          |
+| Exportação futura | A etapa 1 reutilizou a biblioteca de gestos já instalada. Para a etapa 5, avaliar no mesmo build a necessidade de uma ponte para o [seletor de destino do Android](https://developer.android.com/training/data-storage/shared/documents-files). O protótipo não adiciona essa permissão nem depende de uma biblioteca de exportação. |
 
 ## 3. Widget na tela inicial
 
