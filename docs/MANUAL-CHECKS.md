@@ -9,7 +9,8 @@ To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>
 - [ ] Em aparelho Android sincronizado, desligar a rede, concluir uma tarefa e registrar progresso diário e semanal. Reiniciar o app e conferir os saldos locais. Reconectar e verificar se o primeiro ciclo de sincronização já restabelece os relatórios sem duplicar os valores.
 - [ ] Com TalkBack, fonte ampliada e movimento reduzido, navegar na revisão por um dia sem previsão, um com zero conclusões, Hoje e uma data futura. Verificar o retorno do foco no detalhe, na composição e no mapa. Repetir nos dois temas.
 - [ ] Em ambiente de teste, interromper a leitura da referência do detalhe. Conferir o período atual, usar **Tentar novamente** e trocar de conta. Nenhum resultado da conta anterior deve reaparecer.
-- [ ] Após autorização de publicação, acompanhar o workflow, conferir as versões ativas, a consulta de relatórios na web e a atualização no aparelho. Ver [runbook](DEPLOYMENT.md).
+- [x] Conferir a [publicação da API, web e OTA Android](P4-INSIGHTS-APROFUNDADOS.md#publicação-da-2411).
+- [ ] Em Ajustes no aparelho, confirmar a versão ativa 2.41.1 após aplicar a atualização. Com a mesma conta de teste, comparar os relatórios autenticados na web e no Android para o mesmo período.
 
 ## 2.41.0 Comparação entre anos
 

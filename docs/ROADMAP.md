@@ -27,21 +27,20 @@ As cinco etapas foram implementadas e publicadas até a [2.36.0](https://github.
 
 ## P4 · Insights aprofundados
 
-**Em andamento.** A 2.41.1 passou pela [integração local](P4-INSIGHTS-APROFUNDADOS.md#etapa-6-integração-local). Restam as verificações em aparelho e a publicação autorizada. Ver [matriz de aceite](P4-INSIGHTS-APROFUNDADOS.md#matriz-mínima-de-aceite).
+As seis etapas foram implementadas e publicadas até a 2.41.1. Ver [validações](P4-INSIGHTS-APROFUNDADOS.md#matriz-mínima-de-aceite) e [publicação](P4-INSIGHTS-APROFUNDADOS.md#publicação-da-2411).
 
-- [x] **1. Regras e dados.** Métricas compartilhadas, consulta paginada na API, leitura na web e projeção offline no Android.
-- [x] **2. Detalhe por hábito.** Busca, comparação, linha do tempo, filtros e navegação entre detalhe, dia, semana e mapa.
-- [x] **3. Revisão semanal.** Planejado por dia, faltas, recuperações e metas semanais, com Hoje separado.
-- [x] **4. Evolução e valores.** Mostrar gráficos acessíveis, médias por unidade, cobertura e frequência de cumprimento por ocorrência e por semana.
-- [x] **5. Comparação anual.** Períodos equivalentes, filtros do mapa, composição das amostras e diferenças entre anos.
-- [x] **6. Integração local.** Medir custos e validar sincronização, compatibilidade, privacidade e acessibilidade na web.
-- [ ] **6. Aparelho e publicação.** Concluir o [roteiro manual](MANUAL-CHECKS.md#2411-integração-de-insights) e conferir a entrega da API, web e Android após autorização.
+- [ ] Confirmar a atualização no aparelho, os relatórios autenticados, o TalkBack e a reconexão conforme o [roteiro manual](MANUAL-CHECKS.md#2411-integração-de-insights).
 
 ## P5 · Acesso rápido e portabilidade
 
-- [ ] Reordenar hábitos por arraste no Android, preservando as setas como alternativa acessível.
-- [ ] Criar widgets Android para consultar as pendências de hoje.
-- [ ] Exportar dados em CSV e JSON.
+**Próxima prioridade.** [Plano funcional para revisão](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md). Implementação pendente.
+
+- [ ] **1. Ordem manual no Android.** Arrastar em Ativos e manter as setas acessíveis nas duas listas.
+- [ ] **2. Pendências e viabilidade nativa.** Conferir a paridade com Hoje e validar atualização, privacidade e compatibilidade do widget.
+- [ ] **3. Widget Android.** Consultar o resumo ou a lista na tela inicial e abrir Hoje.
+- [ ] **4. Dados e formatos.** Definir e testar a leitura por conta, o JSON completo e as tabelas CSV.
+- [ ] **5. Exportação na web e no Android.** Escolher dados e período, acompanhar a geração e salvar o arquivo.
+- [ ] **6. Integração e entrega.** Validar em aparelho e navegador, medir custos e preparar a publicação sujeita a autorização.
 
 ## P6 · Notificações e experiência offline
 
