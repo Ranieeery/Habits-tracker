@@ -21,7 +21,7 @@ export function useReviewReport(
 	return useInsightWindows(user, today, { current, previous: null });
 }
 
-function useInsightWindows(
+export function useInsightWindows(
 	user: string,
 	today: string,
 	{ current, previous }: ReturnType<typeof insightDetailWindows>

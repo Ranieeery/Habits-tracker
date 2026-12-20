@@ -27,13 +27,13 @@ As cinco etapas foram implementadas e publicadas até a [2.36.0](https://github.
 
 ## P4 · Insights aprofundados
 
-**Em andamento.** A 2.40.0 inclui [gráficos e valores](P4-INSIGHTS-APROFUNDADOS.md#etapa-4-implementada). A próxima entrega é a comparação anual. Ver [matriz de aceite](P4-INSIGHTS-APROFUNDADOS.md#matriz-mínima-de-aceite).
+**Em andamento.** A 2.41.0 inclui a [comparação anual](P4-INSIGHTS-APROFUNDADOS.md#etapa-5-implementada). Resta a etapa de integração e publicação. Ver [matriz de aceite](P4-INSIGHTS-APROFUNDADOS.md#matriz-mínima-de-aceite).
 
 - [x] **1. Regras e dados.** Métricas compartilhadas, consulta paginada na API, leitura na web e projeção offline no Android.
 - [x] **2. Detalhe por hábito.** Busca, comparação, linha do tempo, filtros e navegação entre detalhe, dia, semana e mapa.
 - [x] **3. Revisão semanal.** Planejado por dia, faltas, recuperações e metas semanais, com Hoje separado.
 - [x] **4. Evolução e valores.** Mostrar gráficos acessíveis, médias por unidade, cobertura e frequência de cumprimento por ocorrência e por semana.
-- [ ] **5. Comparação anual.** Comparar períodos equivalentes de anos diferentes com o mesmo filtro do mapa.
+- [x] **5. Comparação anual.** Períodos equivalentes, filtros do mapa, composição das amostras e diferenças entre anos.
 - [ ] **6. Integração e publicação.** Validar desempenho, acessibilidade, privacidade e uso offline. Publicar após autorização.
 
 ## P5 · Acesso rápido e portabilidade

@@ -123,3 +123,5 @@ Use `useInsightReport` for individual habit details. Keep the selected window an
 Weekly Review reads the selected week through `useReviewReport`. Use `reviewPeriod` to follow the account's calendar and `weeklyReview` to project the local snapshot. Keep the week selected when opening a day or a weekly routine.
 
 Pass the map kind through `evolution` navigation with the local dates. Render `InsightDetail.chart` from the same offline snapshot as the rows. Resolve the selected bounds against the latest series after sync.
+
+Use `useInsightWindows` to read both annual comparison windows together. Keep the year and filter override inside the sheet. Require a ready local snapshot and previous facts before showing a comparison.

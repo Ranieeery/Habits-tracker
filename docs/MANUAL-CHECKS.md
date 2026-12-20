@@ -4,6 +4,13 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.41.0 Comparação entre anos
+
+- [ ] No mapa, selecionar um dia e dois hábitos diários. Abrir **Comparar com outro ano**, mudar o ano, abrir a composição e limpar o filtro dentro do relatório. Fechar e conferir o foco, o dia, o período e a seleção originais.
+- [ ] Conferir mês, trimestre e ano em curso, fevereiro bissexto, primeiro dia do intervalo e ausência de ano anterior. Comparar itens de mesmo nome com IDs distintos e valores de unidades diferentes.
+- [ ] Com uma meta semanal, conferir um registro no último dia do mês cujo sábado caia no mês seguinte. O registro aparece no mês de origem e a semana conta no mês de fechamento.
+- [ ] No Android sincronizado, repetir offline antes e depois de uma correção. Conferir pendências, conflitos e histórico incompleto. Usar TalkBack e fonte ampliada. Na web, testar o teclado e o retorno do foco. Repetir nos dois temas.
+
 ## 2.40.0 Evolução e valores
 
 - [ ] Em **Ver evolução**, alternar Cumprimento e Valores, selecionar uma barra e combinar com **Não cumpridas**. Abrir um registro, corrigir e voltar. Conferir trecho, resumo e foco ao limpar a seleção.

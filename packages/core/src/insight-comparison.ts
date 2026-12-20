@@ -73,6 +73,14 @@ export function compareInsightPeriods(
 		...options,
 		...periods.previous,
 	});
+	return compareInsightMetrics(current, previous);
+}
+
+/** Reuse the projections for the comparison and its per-item breakdown. */
+export function compareInsightMetrics(
+	current: InsightMetrics,
+	previous: InsightMetrics
+) {
 	const recorded = (m: InsightMetrics) =>
 		m.weeklyTrackedDays ? m.weeklyDaysWithProgress : null;
 	const a = recorded(current),

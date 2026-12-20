@@ -428,6 +428,7 @@ export function insightMetrics(
 		weeks,
 		values: [...values.values()],
 		weeklyDaysWithProgress: recorded.size,
+		weeklyRecordedDates: [...recorded].sort(),
 		weeklyTrackedDays: tracked.size,
 		dailyIds: [...dailyIds].sort(),
 		weeklyIds: [...weeklyIds].sort(),

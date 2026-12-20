@@ -28,6 +28,7 @@ import {
 import { useToday } from "@/data/today.ts";
 import { DayView } from "@/features/day/day-screen.tsx";
 import { HabitFilter } from "@/features/heatmap/habit-filter.tsx";
+import { AnnualComparisonSheet } from "@/features/heatmap/annual-comparison-sheet.tsx";
 import { HeatmapGrid } from "@/features/heatmap/heatmap-grid.tsx";
 import { HeatmapLegend } from "@/features/heatmap/heatmap-legend.tsx";
 import {
@@ -364,6 +365,13 @@ export function TodayScreen() {
 											/>
 										) : null}
 									</View>
+									<AnnualComparisonSheet
+										kind={period}
+										anchor={interval.start}
+										today={today}
+										firstYear={range.first}
+										habitIds={filterIds}
+									/>
 									{filterIds.length === 1 &&
 									(map.routine || validFilterIds.length === 1) ? (
 										<Button

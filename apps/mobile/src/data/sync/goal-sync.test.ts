@@ -1,5 +1,11 @@
 import { InsightFacts } from "@habits/contracts";
-import { insightDetail, insightMetrics, weeklyReview } from "@habits/core";
+import {
+	annualPeriods,
+	insightDetail,
+	insightMetrics,
+	weeklyReview,
+} from "@habits/core";
+import { compareSnapshot } from "../../features/heatmap/compare-snapshot.ts";
 import { describe, it, expect } from "vitest";
 import type {
 	GoalMutation,
@@ -863,6 +869,27 @@ it("projects offline daily, goal and weekly queues in one account snapshot and r
 		previous: { from: "2025-12-14", to: "2025-12-14" },
 	};
 	async function report(pending: boolean) {
+		const today = "2026-12-15";
+		const windows = annualPeriods("month", date, today, 2025).windows!;
+		const comparison = await open().readInsightRange(
+			user,
+			{ ...windows.current, previous: windows.previous },
+			now + 86400000,
+			newId
+		);
+		if (comparison.status !== "ready") throw Error("Incomplete comparison");
+		expect(comparison.pending).toBe(pending);
+		const annual = compareSnapshot(comparison, windows, today, [task])!;
+		expect(annual.selection).toContain("Prazo");
+		expect(annual.sections[0]?.current.summary).toContain("1/1");
+		expect(annual.sections[0]?.previous.summary).toContain("Sem dados");
+		expect(annual.sections[0]?.changes).toEqual([]);
+		const missing = { ...comparison };
+		delete missing.previousFacts;
+		expect(compareSnapshot(missing, windows, today, [task])).toBeNull();
+		expect(
+			compareSnapshot({ status: "incomplete" }, windows, today, [task])
+		).toBeNull();
 		const live = await open().readInsightRange(
 			user,
 			{ from: rule.effective_date, to: "2026-12-15" },

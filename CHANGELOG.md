@@ -10,6 +10,7 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ### Added
 
+- Version 2.41.0 lets you compare the selected map month, quarter or year with an earlier year on web and Android. Review which habits contributed, see changes in rates and comparable amounts, and keep the original map selection when you close the comparison.
 - Version 2.40.0 adds interactive charts to habit details on web and Android. Select a period to filter its records, compare on-time completion with actual amounts, and see historical targets, averages and coverage. Changes of unit start a separate series.
 - Version 2.39.0 adds Weekly Review to Insights on web and Android. Check your last completed week or browse earlier weeks, open individual days and see which missed obligations were recovered. The current week separates today’s activity from closed days and shows remaining weekly goals.
 - Version 2.38.0 lets you search for a habit and open its history from Insights, Habits or a single-habit map on web and Android. Compare periods, trace results back to individual days or weeks and review a task’s timeline. Android also works offline after the first sync.

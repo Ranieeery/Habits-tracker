@@ -1,6 +1,6 @@
 # P4 · Insights aprofundados
 
-**Etapas 1 a 4 implementadas.** O [roadmap](ROADMAP.md) acompanha as entregas. A [base dos relatórios](#etapa-1-implementada) alimenta o [detalhe por hábito](#etapa-2-implementada).
+**Etapas 1 a 5 implementadas.** O [roadmap](ROADMAP.md) acompanha as entregas. A [base dos relatórios](#etapa-1-implementada) alimenta o [detalhe por hábito](#etapa-2-implementada).
 
 ## Objetivo
 
@@ -176,6 +176,14 @@ O [modelo compartilhado](../packages/core/src/insight-chart.ts) usa os registros
 
 Os [testes de cálculo](../packages/core/src/insight-chart.test.ts) incluem trocas de unidade e alvo, recuperações entre períodos, estornos e filtros. Na web, a validação em 390 px usou dados simulados e seleção por teclado. No Android, o teste SQLite compara o gráfico antes e depois da sincronização. A [lista manual](MANUAL-CHECKS.md#2400-evolução-e-valores) cobre o uso em aparelho.
 
+## Etapa 5 implementada
+
+Na 2.41.0, abra o histórico em **Hoje**, escolha o período do mapa e use **Comparar com outro ano**. O ano de referência inicial é o anterior ao recorte. Para mudar a referência, use o seletor na web ou as setas no Android. **Composição** detalha os resultados de cada lado. **Limpar filtro da comparação** amplia somente o relatório. **Usar filtro do mapa** restaura a seleção original.
+
+O [modelo compartilhado](../packages/core/src/annual-comparison.ts) usa uma leitura por intervalo para cada lado na web e uma leitura local dos dois intervalos no Android. Uma seleção indisponível exige nova escolha. Diferenças em pontos percentuais usam as taxas exibidas. A comparação de totais e médias exige o mesmo item, modalidade, unidade e base de contagem. Dias com registro pertencem à sua data de calendário, mesmo quando o sábado da semana cai fora do período.
+
+Os [testes do core](../packages/core/src/annual-comparison.test.ts) cobrem anos bissextos, composição, filtros e semanas entre anos. Os testes da web verificam a troca de referência, o retorno ao mapa e o servidor antigo. No Android, o teste SQLite compara a projeção local antes e depois da sincronização e verifica a indisponibilidade de uma referência incompleta. A [lista manual](MANUAL-CHECKS.md#2410-comparação-entre-anos) inclui o uso em aparelho.
+
 ## Matriz mínima de aceite
 
 - [x] Validar 28 e 84 dias até ontem, períodos anteriores adjacentes, virada de ano, mudança de fuso e horário de verão. Confirmar 0/5, 0/0 e +20 p.p.
@@ -184,7 +192,7 @@ Os [testes de cálculo](../packages/core/src/insight-chart.test.ts) incluem troc
 - [ ] Consultar tarefa unida, desfazer união, reaproveitar com outro ID e mover entre Geral e Arquivados. Conferir ausência de dupla contagem.
 - [ ] Abrir a revisão no domingo, no sábado e com somente metas semanais. De quatro semanas com duas cumpridas, uma abaixo e uma dispensada, obter 2/3. Repetir com semana parcial e sem amostra.
 - [ ] Reproduzir 0, 10 e 30 páginas, valor decimal, excesso, estorno e recuperação tardia. Trocar unidade e modo sem conectar séries incompatíveis.
-- [ ] Comparar mês, trimestre e ano, incluindo fevereiro de 2024 e 2023, primeiro dia do período, semana que cruza dezembro e janeiro, filtro múltiplo e hábito ausente em um ano.
+- [x] Comparar mês, trimestre e ano, incluindo fevereiro de 2024 e 2023, primeiro dia do período, semana que cruza dezembro e janeiro, filtro múltiplo e hábito ausente em um ano.
 - [ ] Confirmar paridade entre API, web e Android com os mesmos fatos. Simular paginação interrompida, API antiga, conta trocada, reenvio, conflito, reinício offline e reconexão.
 - [ ] Verificar telas estreitas e largas, ambos os temas, nomes longos, teclado, TalkBack, fonte ampliada, movimento reduzido e retorno de foco após abrir um registro.
 - [ ] Documentar custos da leitura anual e da lista de hábitos com histórico extenso. Conferir ausência de consultas por item e de dados pessoais em URLs, telemetria e logs.

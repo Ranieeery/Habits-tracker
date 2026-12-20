@@ -25,6 +25,8 @@ import {
 	ChevronUpIcon,
 } from "lucide-react";
 import {
+	lazy,
+	Suspense,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -32,6 +34,12 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { Button } from "@/components/ui/button.tsx";
+import {
+	Dialog,
+	DialogContent,
+	DialogTitle,
+	DialogTrigger,
+} from "@/components/ui/dialog.tsx";
 import { DayView } from "@/features/day/day-view.tsx";
 import { FutureDayView } from "@/features/day/future-day-view.tsx";
 import { formatLongDate } from "@/lib/format.ts";
@@ -50,6 +58,8 @@ import { OverviewStrip } from "./overview-strip.tsx";
 import { UpcomingSection } from "@/features/day/upcoming-section.tsx";
 import { CurrentWeek } from "./current-week.tsx";
 import { WeekStrip } from "./week-strip.tsx";
+
+const AnnualComparison = lazy(() => import("./annual-comparison.tsx"));
 
 // Mirror the lg breakpoint without mounting a hidden, focusable year grid.
 const compactQuery = "(width < 64rem)";
@@ -400,6 +410,31 @@ export function HeatmapPage() {
 											<HeatmapLegend />
 										)}
 									</div>
+									<Dialog>
+										<DialogTrigger asChild>
+											<Button variant="link" className="self-start px-0">
+												Comparar com outro ano
+											</Button>
+										</DialogTrigger>
+										<DialogContent
+											className="grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:max-w-2xl sm:p-6"
+											aria-describedby={undefined}
+										>
+											<DialogTitle className="pr-10">
+												Comparar com outro ano
+											</DialogTitle>
+											<Suspense
+												fallback={<p role="status">Carregando comparação…</p>}
+											>
+												<AnnualComparison
+													period={period}
+													anchor={interval.start}
+													firstYear={range.first}
+													habitIds={selectedIds}
+												/>
+											</Suspense>
+										</DialogContent>
+									</Dialog>
 								</>
 							)}
 						</div>
