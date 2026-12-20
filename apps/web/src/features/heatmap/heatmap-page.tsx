@@ -211,6 +211,7 @@ export function HeatmapPage() {
 					id={selectedHabit.id}
 					name={selectedHabit.name}
 					period={{
+						kind: period,
 						from: interval.start,
 						to: interval.end < today ? interval.end : today,
 					}}

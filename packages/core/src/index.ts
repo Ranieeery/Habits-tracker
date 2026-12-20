@@ -21,6 +21,7 @@ export * from "./insights.ts";
 export * from "./insight-periods.ts";
 export * from "./insight-metrics.ts";
 export * from "./insight-detail.ts";
+export * from "./insight-chart.ts";
 export * from "./weekly-review.ts";
 export * from "./review-period.ts";
 export * from "./insight-comparison.ts";

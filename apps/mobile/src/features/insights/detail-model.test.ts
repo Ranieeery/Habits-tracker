@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { detailHref, detailPeriod, matchingRows } from "./detail-model.ts";
+import {
+	detailHref,
+	detailPeriod,
+	matchingRows,
+	selectedPoint,
+} from "./detail-model.ts";
 
 describe("habit evolution navigation", () => {
 	const today = "2026-12-15";
@@ -17,6 +22,48 @@ describe("habit evolution navigation", () => {
 			"/habit/evolution/abc?from=2026-12-01&to=2026-12-15"
 		);
 		expect(detailPeriod(period, today)).toEqual(period);
+	});
+	it("distinguishes a partial month from an identical year or quarter", () => {
+		const window = { from: "2026-01-01", to: "2026-01-02" };
+		for (const kind of ["month", "quarter", "year"] as const) {
+			const period = { ...window, kind };
+			expect(detailHref("abc", period)).toBe(
+				"/habit/evolution/abc?from=2026-01-01&to=2026-01-02&kind=" + kind
+			);
+			expect(detailPeriod(period, today)).toEqual(period);
+		}
+		expect(detailPeriod({ ...window, kind: "other" }, today)).toEqual(window);
+	});
+	it("refreshes the selected point after a correction without mixing units", () => {
+		const range = { from: "2026-12-01", to: "2026-12-07" };
+		const edited = {
+			...range,
+			label: "Semana",
+			text: "40 min",
+			ratio: 0.5,
+			notes: [],
+		};
+		const compliance = {
+			id: "planned",
+			title: "Cumprimento",
+			summary: "",
+			notes: [],
+			points: [],
+		};
+		const values = [
+			{
+				...compliance,
+				id: "pages",
+				points: [{ ...edited, text: "20 páginas" }],
+			},
+			{ ...compliance, id: "minutes", points: [edited] },
+		];
+		const selection = { ...range, series: "minutes" };
+		expect(selectedPoint({ compliance, values }, selection)).toBe(edited);
+		expect(
+			selectedPoint({ compliance, values: values.slice(0, 1) }, selection)
+		).toBeNull();
+		expect(selectedPoint({ compliance, values }, null)).toBeNull();
 	});
 	it("ignores malformed, future and oversized ranges", () => {
 		for (const range of [

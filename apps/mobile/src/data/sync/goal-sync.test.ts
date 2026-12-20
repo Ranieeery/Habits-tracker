@@ -1,5 +1,5 @@
 import { InsightFacts } from "@habits/contracts";
-import { insightMetrics, weeklyReview } from "@habits/core";
+import { insightDetail, insightMetrics, weeklyReview } from "@habits/core";
 import { describe, it, expect } from "vitest";
 import type {
 	GoalMutation,
@@ -907,6 +907,22 @@ it("projects offline daily, goal and weekly queues in one account snapshot and r
 		expect(facts.goalEntries).toHaveLength(1);
 		expect(facts.weeklyEntries).toHaveLength(1);
 		expect(facts.completions).toHaveLength(2);
+		const chart = insightDetail(
+			{ current: facts, previous },
+			{
+				habitId: habit_id,
+				period: { from: date, to: date, kind: "month" },
+				today: "2026-12-15",
+				timeZone: snapshot.timeZone,
+			}
+		)?.chart;
+		expect(chart?.compliance.points).toMatchObject([
+			{ from: date, to: date, ratio: 1 },
+		]);
+		expect(chart?.values).toHaveLength(1);
+		expect(chart?.values[0]?.points).toMatchObject([
+			{ from: date, to: date, ratio: 1 },
+		]);
 		return insightMetrics(facts, {
 			...range,
 			today: "2026-12-15",

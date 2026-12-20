@@ -121,3 +121,5 @@ For [range insights](../../docs/ARCHITECTURE.md#insights-por-intervalo), pass bo
 Use `useInsightReport` for individual habit details. Keep the selected window and filters on the detail screen while opening a day or week. Invalidate `queryKeys.insights` after local writes.
 
 Weekly Review reads the selected week through `useReviewReport`. Use `reviewPeriod` to follow the account's calendar and `weeklyReview` to project the local snapshot. Keep the week selected when opening a day or a weekly routine.
+
+Pass the map kind through `evolution` navigation with the local dates. Render `InsightDetail.chart` from the same offline snapshot as the rows. Resolve the selected bounds against the latest series after sync.

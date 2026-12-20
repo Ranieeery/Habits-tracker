@@ -373,6 +373,7 @@ export function TodayScreen() {
 											onPress={() =>
 												router.push(
 													detailHref(filterIds[0]!, {
+														kind: period,
 														from: interval.start,
 														to: interval.end > today ? today : interval.end,
 													})

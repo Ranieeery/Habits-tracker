@@ -35,13 +35,19 @@ const weekly = {
 		{ id: USER.id, effective_date: sunday, goal: { type: "days", target: 3 } },
 	],
 };
-function setup(path = "/insights", old = false) {
+function setup(path = "/insights", old = false, withHistory = false) {
+	const weeklyStart = withHistory ? "2026-09-06" : sunday;
+	const weeklyRoutine = {
+		...weekly,
+		start_date: weeklyStart,
+		history: weekly.history.map((h) => ({ ...h, effective_date: weeklyStart })),
+	};
 	const facts = {
 		habits: [routine, task],
 		completions: [{ habit_id: USER.id, date: "2026-10-08", deleted_at: null }],
 		reschedules: [],
 		merges: [],
-		weeklyRoutines: [weekly],
+		weeklyRoutines: [weeklyRoutine],
 		weeklyEntries: [],
 		goalEntries: [],
 		goalStates: [],
@@ -54,7 +60,7 @@ function setup(path = "/insights", old = false) {
 				json({
 					protocol: 1,
 					weekly_version: 1,
-					routines: [weekly],
+					routines: [weeklyRoutine],
 					entries: [],
 					cursor: "w1",
 					facts_seq: 1,
@@ -125,6 +131,7 @@ it("opens the timeline from management", async () => {
 	);
 	expect(await screen.findByText("Linha do tempo")).toBeVisible();
 	expect(screen.getByText("Data · 08/10/2026")).toBeVisible();
+	expect(screen.queryByRole("region", { name: "Evolução" })).toBeNull();
 });
 it("leaves the original report usable on old servers", async () => {
 	const { user } = setup("/insights", true);
@@ -161,6 +168,8 @@ it("carries a single map selection and period without replacing its filter", asy
 		await screen.findByRole("button", { name: "Ver evolução de Meditação" })
 	);
 	expect(await screen.findByText("01/10/2026 a 08/10/2026")).toBeVisible();
+	const chart = within(screen.getByRole("region", { name: "Evolução" }));
+	expect(chart.getAllByRole("listitem")).toHaveLength(8);
 	await user.keyboard("{Escape}");
 	expect(screen.getByRole("button", { name: "Mês" })).toHaveAttribute(
 		"aria-pressed",
@@ -199,4 +208,45 @@ it("leaves Insights usable when the weekly review requires a newer API", async (
 	await screen.findByText(/requer uma atualização do servidor/);
 	await user.keyboard("{Escape}");
 	expect(await screen.findByText("Rotinas")).toBeVisible();
+});
+it("combines a keyboard-selected interval with result filters without changing the score", async () => {
+	const { user } = setup();
+	await user.click(
+		await screen.findByRole("button", { name: "Ver evolução de Meditação" })
+	);
+	const detail = within(
+		await screen.findByRole("dialog", { name: "Meditação" })
+	);
+	const chart = within(await detail.findByRole("region", { name: "Evolução" }));
+	const bars = chart.getAllByRole("button");
+	expect(bars).toHaveLength(4);
+	const bar = bars[0]!;
+	bar.focus();
+	await user.keyboard("{Enter}");
+	expect(bar).toHaveAttribute("aria-pressed", "true");
+	expect(detail.getAllByText(/^(Não cumprida|Cumprida)$/)).toHaveLength(7);
+	expect(detail.getByText("4% · 1/28")).toBeVisible();
+	await user.click(detail.getByRole("button", { name: "Não cumpridas" }));
+	expect(detail.queryByText("Cumprida")).toBeNull();
+	await user.click(chart.getByRole("button", { name: "Limpar seleção" }));
+	expect(bar).toHaveFocus();
+	expect(detail.getAllByText("Não cumprida")).toHaveLength(27);
+});
+it("switches weekly goals to values with textual bars and resets selection when changing periods", async () => {
+	const { user } = setup("/insights", false, true);
+	await user.click(
+		await screen.findByRole("button", { name: "Ver evolução de Treinar" })
+	);
+	const detail = within(await screen.findByRole("dialog", { name: "Treinar" }));
+	const chart = within(await detail.findByRole("region", { name: "Evolução" }));
+	const values = chart.getByRole("button", { name: "Valores" });
+	await user.click(values);
+	expect(values).toHaveAttribute("aria-pressed", "true");
+	const bar = within(chart.getAllByRole("listitem")[0]!).getByRole("button");
+	expect(bar).toHaveAccessibleName(/dias/);
+	await user.click(bar);
+	expect(chart.getByRole("button", { name: "Limpar seleção" })).toBeVisible();
+	await user.click(detail.getByRole("button", { name: "12 semanas" }));
+	await detail.findByRole("region", { name: "Evolução" });
+	expect(detail.queryByRole("button", { name: "Limpar seleção" })).toBeNull();
 });

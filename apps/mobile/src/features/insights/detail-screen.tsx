@@ -25,7 +25,12 @@ import { DisplayText } from "@/ui/display-text.tsx";
 import { PressableScale } from "@/ui/pressable-scale.tsx";
 import { Screen } from "@/ui/screen.tsx";
 import { EmptyState, QueryState } from "@/ui/states.tsx";
-import { detailPeriod } from "./detail-model.ts";
+import {
+	detailPeriod,
+	selectedPoint,
+	type ChartSelection,
+} from "./detail-model.ts";
+import { EvolutionChart } from "./evolution-chart.tsx";
 
 const PAGE = 20;
 
@@ -97,19 +102,26 @@ export function InsightDetailScreen() {
 		weeks?: string;
 		from?: string;
 		to?: string;
+		kind?: string;
 	}>();
 	const { id } = params;
 	const router = useRouter();
 	const today = useToday();
-	const { weeks, from, to } = params;
+	const { weeks, from, to, kind } = params;
 	const initial = useMemo(
-		() => detailPeriod({ weeks, from, to }, today),
-		[weeks, from, to, today]
+		() => detailPeriod({ weeks, from, to, kind }, today),
+		[weeks, from, to, kind, today]
 	);
 	const [selection, setSelection] = useState<4 | 12 | null>(null);
 	const period: InsightDetailPeriod = selection ?? initial;
 	const [filter, setFilter] = useState<InsightDetailFilter>("all");
 	const [limit, setLimit] = useState(PAGE);
+	const [segment, setSegment] = useState<ChartSelection | null>(null);
+	const [values, setValues] = useState(false);
+	const selectSegment = (point: ChartSelection | null) => {
+		setSegment(point);
+		setLimit(PAGE);
+	};
 	const [week, setWeek] = useState<string | null>(null);
 	const { openHabitInHistory } = useTodayState();
 	const user = useWeeklyUser();
@@ -137,10 +149,13 @@ export function InsightDetailScreen() {
 	}, [report.data, id, today, period, organization.data]);
 	const choose = (weeks: 4 | 12 | null) => {
 		setSelection(weeks);
+		setSegment(null);
+		setValues(false);
 		setFilter("all");
 		setLimit(PAGE);
 	};
-	const rows = filterInsightRows(model?.rows ?? [], filter);
+	const point = selectedPoint(model?.chart ?? null, segment);
+	const rows = filterInsightRows(model?.rows ?? [], filter, point);
 	const open = (row: InsightDetailRow) =>
 		row.weekly
 			? setWeek(row.date)
@@ -291,6 +306,19 @@ export function InsightDetailScreen() {
 									))}
 								</View>
 							) : null}
+							{model.chart ? (
+								<EvolutionChart
+									key={current.from + current.to}
+									chart={model.chart}
+									point={point}
+									select={selectSegment}
+									values={values && model.chart.values.length > 0}
+									showValues={(v) => {
+										setValues(v);
+										selectSegment(null);
+									}}
+								/>
+							) : null}
 							{model.pending.length ? (
 								<View className="gap-2">
 									<DisplayText
@@ -309,6 +337,22 @@ export function InsightDetailScreen() {
 								>
 									{model.kind === "weekly" ? "Semanas" : "Ocorrências"}
 								</DisplayText>
+								{point ? (
+									<View className="gap-1">
+										<Text
+											accessibilityLiveRegion="polite"
+											className="text-base text-night-foreground"
+										>
+											{point.label} · {rows.length}{" "}
+											{rows.length === 1 ? "registro" : "registros"}
+										</Text>
+										<Button
+											label="Limpar seleção"
+											variant="secondary"
+											onPress={() => selectSegment(null)}
+										/>
+									</View>
+								) : null}
 								<View
 									accessibilityRole="radiogroup"
 									accessibilityLabel="Filtrar registros"

@@ -4,6 +4,13 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.40.0 Evolução e valores
+
+- [ ] Em **Ver evolução**, alternar Cumprimento e Valores, selecionar uma barra e combinar com **Não cumpridas**. Abrir um registro, corrigir e voltar. Conferir trecho, resumo e foco ao limpar a seleção.
+- [ ] Comparar as barras com os textos da [amostra de páginas e minutos](P4-INSIGHTS-APROFUNDADOS.md#5-valores-médias-e-frequência). Conferir ausência de dados, zero, excedente, estorno e recuperação posterior ao período. Trocar o alvo e depois a unidade.
+- [ ] Abrir pelo mapa em mês, trimestre e ano. Conferir limites de calendário, semanas parciais e seleção de metas semanais pelo sábado.
+- [ ] No Android, expandir uma série longa com TalkBack e fonte ampliada. Corrigir offline, reabrir e sincronizar. Conferir que o valor entra uma vez. Na web, navegar com teclado. Repetir nos dois temas.
+
 ## 2.39.0 Revisão semanal
 
 - [ ] Em Insights, abrir **Revisão semanal** e somar os sete dias da última semana encerrada. Comparar a soma com Planejado. Abrir um dia, corrigir um registro permitido e voltar à mesma semana.

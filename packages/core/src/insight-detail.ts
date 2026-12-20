@@ -32,7 +32,11 @@ import { weeklyVersionAt } from "./weekly-period.ts";
 import { goalAt, goalValue } from "./goal.ts";
 import type { DateWindow } from "./window.ts";
 
-export type InsightDetailPeriod = 4 | 12 | DateWindow;
+import type { HeatmapPeriod } from "./heatmap.ts";
+import { insightChart } from "./insight-chart.ts";
+
+export type InsightDetailPeriod =
+	4 | 12 | (DateWindow & { kind?: HeatmapPeriod });
 export const insightDetailFilters = [
 	{ id: "all", label: "Todas" },
 	{ id: "done", label: "Cumpridas" },
@@ -52,9 +56,15 @@ export interface InsightDetailRow {
 }
 export function filterInsightRows(
 	rows: readonly InsightDetailRow[],
-	filter: InsightDetailFilter
+	filter: InsightDetailFilter,
+	selection?: DateWindow | null
 ) {
-	return filter === "all" ? rows : rows.filter((row) => row.filter === filter);
+	if (!selection && filter === "all") return rows;
+	return rows.filter(
+		(row) =>
+			(filter === "all" || row.filter === filter) &&
+			(!selection || (row.end >= selection.from && row.end <= selection.to))
+	);
 }
 
 function weeklyState(item: WeeklyRoutine, today: string) {
@@ -377,6 +387,9 @@ export function insightDetail(
 	const kind = weekly
 		? ("weekly" as const)
 		: (classification ?? habitClassification(item) ?? "routine");
+	const description = weekly
+		? { status: weeklyState(item, today), timeline: [] as string[] }
+		: describeDaily(item, facts.current, options);
 	const pending: InsightDetailRow[] = [],
 		rows: InsightDetailRow[] = [];
 	if (weekly) {
@@ -397,12 +410,15 @@ export function insightDetail(
 	return {
 		name: item.name,
 		kind,
-		...(weekly
-			? {
-					status: weeklyState(item, today),
-					timeline: [] as string[],
-				}
-			: describeDaily(item, facts.current, options)),
+		...description,
+		chart: insightChart(
+			metrics,
+			current,
+			period,
+			today,
+			weekly,
+			description.timeline.length > 0
+		),
 		...versions(facts.current, item, current),
 		summaryLabel: weekly ? "Semanas cumpridas" : "Atividade no mapa",
 		current: rateText(now),

@@ -1,6 +1,6 @@
 # P4 · Insights aprofundados
 
-**Etapas 1 a 3 implementadas.** O [roadmap](ROADMAP.md) acompanha as entregas. A [base dos relatórios](#etapa-1-implementada) alimenta o [detalhe por hábito](#etapa-2-implementada).
+**Etapas 1 a 4 implementadas.** O [roadmap](ROADMAP.md) acompanha as entregas. A [base dos relatórios](#etapa-1-implementada) alimenta o [detalhe por hábito](#etapa-2-implementada).
 
 ## Objetivo
 
@@ -156,7 +156,7 @@ A 2.37.0 prepara os relatórios sem alterar a aba Insights. O [contrato e as gar
 
 Na 2.38.0, procure o item em **Insights** ou abra **Ver evolução** em Hábitos ou no mapa com um único item selecionado. O detalhe herda o intervalo da origem. É possível alternar entre 4 e 12 semanas e consultar as datas das mudanças de regra. Para tarefas, a linha do tempo registra a trajetória da execução.
 
-O resumo considera dias encerrados até ontem. A lista mantém as pendências abertas separadas e permite filtrar resultados sem recalcular o resumo. Abra o dia ou a semana para conferir os lançamentos e volte ao detalhe. No Android, a leitura usa a projeção local da conta e indica alterações pendentes e conflitos. Os gráficos com seleção de trecho ficam para a etapa 4.
+O resumo considera dias encerrados até ontem. A lista mantém as pendências abertas separadas e permite filtrar resultados sem recalcular o resumo. Abra o dia ou a semana para conferir os lançamentos e volte ao detalhe. No Android, a leitura usa a projeção local da conta e indica alterações pendentes e conflitos. A [etapa 4](#etapa-4-implementada) acrescenta o filtro por trecho.
 
 Os testes automatizados cobrem o modelo comum e os clientes. Na web, a verificação com dados simulados cobriu a navegação de ida e volta pelo mapa e pelo dia em telas de 390 e 1366 px. A validação em aparelho permanece na [lista manual](MANUAL-CHECKS.md#2380-evolução-por-hábito).
 
@@ -167,6 +167,14 @@ Na 2.39.0, **Insights → Revisão semanal** abre a última semana encerrada. Us
 O [modelo compartilhado](../packages/core/src/weekly-review.ts) calcula a revisão sob demanda com os dados do intervalo. As recuperações indicam se a obrigação venceu nessa semana ou antes. A data original continua em **Sem cumprir** e identifica quando houve recuperação. O saldo das metas flexíveis fica separado do planejado diário. A revisão usa as mesmas regras de edição das telas de dia e semana.
 
 Os [testes do modelo](../packages/core/src/weekly-review.test.ts) cobrem os limites da semana, adiamentos, recuperações e exclusões. No Android, o teste de sincronização confere a projeção local antes e depois do envio. A [validação manual](MANUAL-CHECKS.md#2390-revisão-semanal) inclui a virada da semana e o uso offline em aparelho.
+
+## Etapa 4 implementada
+
+Na 2.40.0, abra **Ver evolução** e selecione uma barra de **Cumprimento** ou, quando houver saldo quantitativo elegível, de **Valores**. Combine o trecho com o filtro de situação. **Limpar seleção** restaura o intervalo e mantém o filtro de situação. O resumo continua referente ao período completo. Abra o dia ou a semana para conferir os lançamentos. No Android, séries longas mostram os seis trechos mais recentes e permitem expandir a lista.
+
+O [modelo compartilhado](../packages/core/src/insight-chart.ts) usa os registros do detalhe. Em Cumprimento, a barra cheia corresponde a 100%. Em Valores, corresponde ao maior total do trecho entre as barras da mesma série. As datas, metas e resultados ficam disponíveis em texto. O recorte do mapa preserva a granularidade escolhida, inclusive quando mês, trimestre e ano têm o mesmo intervalo até hoje.
+
+Os [testes de cálculo](../packages/core/src/insight-chart.test.ts) incluem trocas de unidade e alvo, recuperações entre períodos, estornos e filtros. Na web, a validação em 390 px usou dados simulados e seleção por teclado. No Android, o teste SQLite compara o gráfico antes e depois da sincronização. A [lista manual](MANUAL-CHECKS.md#2400-evolução-e-valores) cobre o uso em aparelho.
 
 ## Matriz mínima de aceite
 

@@ -34,6 +34,7 @@ import { DayView } from "../day/day-view.tsx";
 import { HeatmapGrid } from "../heatmap/heatmap-grid.tsx";
 import { WeeklyCard } from "../weekly/weekly-section.tsx";
 import { useWeeklyRange } from "../weekly/use-weekly.ts";
+import { EvolutionChart, type ChartSelection } from "./evolution-chart.tsx";
 
 function rangeLabel(range: DateWindow) {
 	return formatDayMonthYear(range.from) + " a " + formatDayMonthYear(range.to);
@@ -52,6 +53,8 @@ export default function InsightDetail({
 		timeZone = useUserTimeZone();
 	const [period, setPeriod] = useState(initial);
 	const [filter, setFilter] = useState<InsightDetailFilter>("all");
+	const [values, setValues] = useState(false);
+	const [selection, select] = useState<ChartSelection | null>(null);
 	const { current, previous } = insightDetailWindows(period, today);
 	const report = useQuery({
 		...insightReportQuery(
@@ -80,7 +83,15 @@ export default function InsightDetail({
 		});
 	}, [id, today, timeZone, period, organization.data, report.data]);
 	const through = current.to === today ? addDays(today, -1) : current.to;
-	const rows = model ? filterInsightRows(model.rows, filter) : [];
+	const chart = model?.chart;
+	const showValues = values && !!chart?.values.length;
+	const series = !chart ? [] : showValues ? chart.values : [chart.compliance];
+	const point = series
+		.find((s) => s.id === selection?.seriesId)
+		?.points.find((p) => p.from === selection?.from && p.to === selection.to);
+	const rows = model
+		? filterInsightRows(model.rows, filter, point ?? null)
+		: [];
 	const periods: InsightDetailPeriod[] =
 		typeof initial === "object" ? [initial, 4, 12] : [4, 12];
 	return (
@@ -101,6 +112,7 @@ export default function InsightDetail({
 						onClick={() => {
 							setPeriod(p);
 							setFilter("all");
+							select(null);
 						}}
 					>
 						{typeof p === "object" ? "Período do mapa" : p + " semanas"}
@@ -181,6 +193,19 @@ export default function InsightDetail({
 								))}
 							</ol>
 						</section>
+					)}
+					{chart && (
+						<EvolutionChart
+							series={series}
+							point={point ?? null}
+							hasValues={chart.values.length > 0}
+							values={showValues}
+							onMode={(value) => {
+								if (value !== showValues) select(null);
+								setValues(value);
+							}}
+							onSelect={select}
+						/>
 					)}
 					<Dialog>
 						<DialogTrigger asChild>

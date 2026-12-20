@@ -99,3 +99,5 @@ Use `useWeeklyRange` and `useRecordWeekly` in `features/weekly` for the [account
 Use `insightReportQuery` for [range reports](../../docs/ARCHITECTURE.md#insights-por-intervalo). Supply the signed-in account, time zone and local date. Keep the daily overview on `insightsFactsQuery`. Open `EvolutionTrigger` in place so closing the dialog restores the originating search, filter and focus.
 
 Weekly Review uses `reviewPeriod` for navigation and `weeklyReview` for counts. Request only `current` through `insightReportQuery` and reuse the day and week dialogs for edits.
+
+Render the detail chart from `InsightDetail.chart`. Keep the map kind on the detail period and use `insightDetailWindows` for the API request. Restore keyboard focus to the selected bar when clearing a segment.
