@@ -1,6 +1,6 @@
 # P5 · Acesso rápido e portabilidade
 
-**Etapas 1 a 3 implementadas até a 2.44.0.** A validação nativa no aparelho e as etapas 4 a 6 seguem abertas no [roadmap](ROADMAP.md#p5--acesso-rápido-e-portabilidade). Mudanças de contrato e publicação dependem de aprovação específica.
+**Etapas 1 a 4 implementadas até a 2.45.0.** A validação nativa no aparelho e as etapas 5 e 6 seguem abertas no [roadmap](ROADMAP.md#p5--acesso-rápido-e-portabilidade). Mudanças de contrato e publicação dependem de aprovação específica.
 
 ## Resultado esperado
 
@@ -105,13 +105,11 @@ O Expo reconheceu o módulo local e o fingerprint Android mudou. A instalação 
 
 ### Origem e consistência
 
-Propor a mesma exportação online nas duas plataformas, com os dados confirmados no servidor. No Android, aguardar a sincronização da conta antes de começar. Havendo conflito, abrir a revisão e preservar as opções escolhidas. Na web, aguardar gravações em curso. Informar que alterações ainda offline em outro aparelho só entrarão após sincronizar esse aparelho.
+A 2.45.0 implementa a [leitura autenticada e paginada](ARCHITECTURE.md#exportação-de-dados) e a geração local dos arquivos. As telas e o salvamento ficam para a etapa 5. A exportação considera os registros confirmados no servidor. Alterações offline em outro aparelho só entram após sincronizá-lo.
 
-- Usar leitura autenticada e aditiva em `/v1`, com escopo por conta em cada consulta. Definir no contrato os campos permitidos, validar entradas e respostas e preservar o protocolo de sincronização existente. Testar API anterior com uma mensagem de indisponibilidade.
-- Fixar a referência da leitura na primeira página, incluindo versão dos dados, dia e fuso. Paginar com ordem estável e cursor vinculado à conta, à seleção e à referência. Se uma alteração impedir a leitura consistente, descartar o resultado e oferecer **Gerar novamente**. Avaliar a cobertura da revisão para exclusões, organização e configurações antes de escolher o mecanismo.
-- Para CSV, aproveitar o cálculo de [Insights por intervalo](ARCHITECTURE.md#insights-por-intervalo), com contexto suficiente para recuperações e versões de recorrência. Para JSON, ler também os fatos que não entram nos relatórios. Não limitar o histórico completo à janela de uma consulta de Insights.
-- Respeitar os limites do D1 e dos Workers. Medir leituras, CPU, tamanho de página e pico de memória com histórico longo. Gerar por partes e validar a conclusão de todas as páginas antes de liberar o arquivo. Evitar links públicos, retenção no servidor e cache HTTP de respostas privadas.
-- Excluir dados de autenticação, e-mail, segredos, inscrições push, dispositivos, fila local, conflitos, logs, cursores internos e registros excluídos logicamente. Conservar estornos que façam parte do histórico visível. Verificar referências a origens incorporadas sem recuperar conteúdo apagado.
+Usar `readExport(api, { userId, selection, signal, onProgress })` para obter os dados da sessão. O progresso informa páginas e registros lidos, que podem diferir do número de linhas do CSV. Se a conta, o dia, o fuso ou as versões mudarem entre páginas, descartar a leitura e oferecer **Gerar novamente**. Uma API anterior sem a rota gera uma mensagem de indisponibilidade.
+
+Após a última página, percorrer `exportFile(data)` para gerar o conteúdo. O destino deve gravar os trechos na ordem recebida e somente confirmar o arquivo após a conclusão. Não incluir credenciais, e-mail de cadastro, dispositivos, dados de push, fila offline, logs, referências de paginação ou registros apagados. Textos livres podem conter informações pessoais.
 
 ### JSON para portabilidade
 
@@ -125,25 +123,25 @@ Exportar a conta inteira, inclusive itens encerrados, cancelados, arquivados e a
 | Registros diários      | Conclusões, faltas, dispensas, justificativas, lançamentos quantitativos, correções, estornos e referências de recuperação disponíveis.             |
 | Registros semanais     | Definições e vigências das metas, dias, sessões, quantidades, durações, ajustes e estornos vinculados.                                              |
 
-Usar datas civis `YYYY-MM-DD` e instantes ISO 8601 em UTC. Documentar a escala das quantidades e a duração em minutos. Representar conjuntos vazios por listas vazias. Validar o arquivo com um leitor independente e conferir os vínculos e saldos de uma conta sintética. O arquivo contém dados pessoais e não oferece restauração automática.
+O formato 1 preserva datas civis `YYYY-MM-DD` e converte os instantes para ISO 8601 em UTC. Em `metadata`, `quantity_scale` vale 1000, de modo que 1250 representa 1,25 unidade. Durações usam minutos inteiros. Cada coleção tem uma contagem em `metadata.counts` e uma lista vazia quando não há registros. O campo `recovery` de uma conclusão informa a origem e o vencimento quando os mesmos dados usados por Insights identificam uma recuperação. Nos demais casos, vale `null`. O arquivo contém dados pessoais e não oferece restauração automática.
 
 ### CSV para análise
 
 Uma tabela por arquivo. Iniciar em **Ocorrências diárias** e **Últimos 30 dias**, incluindo hoje. Oferecer também **Últimos 90 dias**, **Todo o histórico** e **Personalizado**. Aceitar limites inclusivos até hoje no fuso da conta. Bloquear datas invertidas ou futuras. Exibir a cobertura efetiva antes de salvar.
 
-| Tabela              | Uma linha por                                    | Campos de análise                                                                                                                                            |
-| ------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Ocorrências diárias | Ocorrência efetiva no período                    | ID, nome, data original quando conhecida, data efetiva, situação, meta, valor, unidade, data de conclusão, recuperação e participação na taxa.               |
-| Metas semanais      | Meta por semana elegível com sábado no período   | ID, nome, domingo, sábado, modalidade, meta, saldo, unidade e resultado.                                                                                     |
-| Lançamentos         | Movimento diário ou semanal na data de atividade | ID, item, âmbito, data de atividade, referência da ocorrência ou semana, tipo, variação, unidade, instante e vínculo com o movimento corrigido ou estornado. |
+| Tabela              | Uma linha por                                    | Campos de análise                                                                                                                                                        |
+| ------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Ocorrências diárias | Ocorrência efetiva no período                    | ID, nome, data original quando conhecida, data efetiva, situação, meta, valor, unidade, data de conclusão, recuperação e participação na taxa.                           |
+| Metas semanais      | Meta por semana elegível com sábado no período   | ID, nome, domingo, sábado, modalidade, meta, saldo, unidade e resultado.                                                                                                 |
+| Lançamentos         | Movimento diário ou semanal na data de atividade | ID, item, âmbito, data de atividade, referência da ocorrência ou semana, tipo, variação, unidade, instante, ID do lançamento estornado e revisão anterior nas correções. |
 
 - Separar previsão e atividade. Uma ocorrência de sexta recuperada na segunda pertence à sexta na primeira tabela. Identificar a segunda como data de realização quando houver vínculo comprovado. Não criar outra previsão na segunda. Exportar lançamentos conforme a atividade real, sem inventar movimentos para conclusões binárias.
 - Distinguir aberto, concluído, falta, dispensa e perda da janela segundo as regras do core. Identificar o dia em andamento. Excluir dias sem previsão. Não contar origens incorporadas em duplicidade. Manter referências desconhecidas vazias.
 - Para metas semanais, explicar na seleção que o filtro considera o sábado. A semana em curso só entra se o sábado já estiver no intervalo e deve ser identificada como aberta enquanto não encerrar. O JSON preserva os registros em andamento.
 - Manter métricas de unidades diferentes separadas. Quantidades com até três casas decimais e duração em minutos inteiros. Distinguir zero de campo ausente. Excluir descrições, notas e justificativas do CSV.
-- Propor UTF-8 com BOM, cabeçalhos estáveis, separador ponto e vírgula, vírgula decimal e aspas duplicadas dentro de textos. Tratar quebras de linha, separadores e campos interpretáveis como fórmulas, inclusive após espaços e caracteres de controle. Aplicar proteção apenas aos textos, preservando variações numéricas negativas. Seguir as [orientações da OWASP](https://owasp.org/www-community/attacks/CSV_Injection) e testar abertura em planilhas. Informar que textos protegidos podem diferir do original disponível no JSON.
+- O arquivo usa UTF-8 com BOM, cabeçalhos estáveis, separador ponto e vírgula, vírgula decimal e aspas duplicadas dentro de textos. Tratar quebras de linha, separadores e campos interpretáveis como fórmulas, inclusive após espaços e caracteres de controle. Aplicar proteção apenas aos textos, preservando variações numéricas negativas. Seguir as [orientações da OWASP](https://owasp.org/www-community/attacks/CSV_Injection) e testar abertura em planilhas. Informar que textos protegidos podem diferir do original disponível no JSON.
 
-Exemplo de uma ocorrência parcial no dia em andamento, com as colunas propostas para a primeira tabela.
+Exemplo de uma ocorrência parcial no dia em andamento, com as colunas da primeira tabela.
 
 ```csv
 id;nome;data_original;data_efetiva;situacao;meta;valor;unidade;data_conclusao;recuperada;conta_na_taxa;dia_em_curso

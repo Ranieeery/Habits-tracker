@@ -3,6 +3,7 @@ import {
 	SCHEDULE_VERSION_HEADER,
 	WEEKLY_VERSION_HEADER,
 	InsightRangeResponse,
+	ExportPage,
 	type GoalMutation,
 	type WeeklyMutation,
 	type Habit,
@@ -155,6 +156,23 @@ it("paginates P2, P3 and daily facts together without duplicating receipts or dr
 	});
 	api.setNow("2027-01-04T15:00:00Z");
 	const full = await read();
+	const exported = ExportPage.parse(
+		await (
+			await api.request(
+				"/v1/exports",
+				json({ selection: { format: "json" } }, { method: "POST", headers })
+			)
+		).json()
+	);
+	expect(exported.facts).toMatchObject({
+		completions: [
+			{ date, completed_at: expect.any(Number), id: expect.any(String) },
+		],
+		goalEntries: [{ delta: 60 }],
+		goalStates: [{ revision: 2 }],
+		weeklyEntries: [{ delta: 15 }],
+		weeklyRoutines: [{ revision: 2 }],
+	});
 	// Same 60/60-minute case as the paginated web and offline Android reads.
 	const detail = insightDetail(
 		{ current: full.facts, previous: null },

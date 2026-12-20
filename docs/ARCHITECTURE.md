@@ -12,6 +12,7 @@ Como o Habits é montado e quais regras de domínio valem em todo lugar. As just
 - [API](#api)
 - [Autenticação](#autenticação)
 - [Notificações push e cron](#notificações-push-e-cron)
+- [Exportação de dados](#exportação-de-dados)
 - [Widget Android](#widget-android)
 - [Insights por intervalo](#insights-por-intervalo)
 - [Metas semanais](#metas-semanais)
@@ -311,6 +312,16 @@ Regras:
 - A permissão só é pedida ao ligar lembrete ou resumo nos Ajustes. `reminder_time` é por conta; permissão e registro, por aparelho.
 - **Limitação conhecida:** o servidor decide com os dados que tem; uma conclusão offline ainda não sincronizada pode gerar um lembrete desnecessário.
 - O mesmo cron, na primeira execução depois das 06:00 UTC, expurga tombstones e mutations antigas (até 8 usuários por execução).
+
+## Exportação de dados
+
+A [rota autenticada](../apps/api/src/routes/exports.ts) `POST /v1/exports` faz uma leitura sem gravação, com `Cache-Control: no-store`. O [contrato](../packages/contracts/src/export.ts) recebe `selection`, limite de 1 a 100 registros por página e cursor opcional. Para JSON, a seleção contém apenas `format: "json"`. Para CSV, usar `format: "csv"`, `table` igual a `daily`, `weekly` ou `entries` e, opcionalmente, os dois limites inclusivos `from` e `to`. O dia final não pode ser futuro no fuso da conta.
+
+O [repositório](../apps/api/src/repos/exports.ts) reaproveita as sete coleções de Insights em ordem de `server_seq`, sem limitar o histórico a 366 dias. Duas chamadas a `db.batch` agrupam 16 consultas por página, além da autenticação. A segunda leitura verifica a sequência e a versão da organização da primeira. A primeira página acrescenta classificações, grupos antigos reconhecidos, uniões e posições no Histórico. Cada página inclui vínculos de reaproveitamento das tarefas que contém. Excluir referências a itens apagados e preservar os registros arquivados.
+
+O servidor vincula a referência e o cursor por HMAC à conta, seleção, limite, instante de início, dia, fuso, vigência das recuperações e revisões dos dados, organização e Histórico. Um conflito retorna 409 e exige reiniciar a leitura. O cursor de exportação é independente da sincronização e dos relatórios. O protocolo de sincronização permanece em 1.
+
+O [cliente](../packages/api-client/src/index.ts) recebe a conta esperada da sessão e valida as páginas antes de entregar os dados. Mesmo para CSV, recebe o histórico de origem para interpretar alterações de regra, recuperações e estornos. O filtro limita as linhas gravadas no arquivo. Os fatos ficam em memória até a geração, sem armazenamento no servidor. O [gerador](../packages/core/src/export-file.ts) emite trechos de texto e calcula as ocorrências diárias e semanais em janelas de até 366 dias. Conferir o custo dessa estratégia em contas grandes na etapa 6. Ver [formatos e privacidade](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#4-dados-e-formatos-de-exportação).
 
 ## Widget Android
 

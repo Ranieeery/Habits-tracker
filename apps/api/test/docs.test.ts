@@ -19,6 +19,7 @@ describe("OpenAPI docs", () => {
 			"/v1/desktop-organization/merge-preview",
 			"/v1/desktop-organization/merges",
 			"/v1/desktop-organization/merges/{merge_id}",
+			"/v1/exports",
 			"/v1/habits",
 			"/v1/habits/archived-tasks",
 			"/v1/habits/{habit_id}",

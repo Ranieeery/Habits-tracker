@@ -22,6 +22,7 @@ import {
 	weeklyRoutines,
 } from "../db/schema.ts";
 import {
+	fromCompletionRow,
 	fromGoalEntryRow,
 	fromGoalStateRow,
 	fromHabitRow,
@@ -37,7 +38,12 @@ import type { InsightFacts } from "@habits/contracts";
 export async function readInsightPage(
 	db: Db,
 	userId: string,
-	bounds: { from: string; to: string; firstWeek: string; lastWeek: string },
+	bounds: {
+		from: string;
+		to: string;
+		firstWeek: string;
+		lastWeek: string;
+	} | null,
 	after: number,
 	limit: number
 ) {
@@ -93,11 +99,7 @@ WHERE json_extract(period.value, '$.schedule.type') IN ('once','deadline')
 			.orderBy(habits.server_seq)
 			.limit(limit + 1),
 		db
-			.select({
-				habit_id: completions.habit_id,
-				date: completions.date,
-				server_seq: completions.server_seq,
-			})
+			.select()
 			.from(completions)
 			.where(
 				and(
@@ -105,11 +107,13 @@ WHERE json_extract(period.value, '$.schedule.type') IN ('once','deadline')
 					gt(completions.server_seq, after),
 					isNull(completions.deleted_at),
 					inArray(completions.habit_id, activeIds),
-					or(
-						between(completions.date, bounds.from, bounds.to),
-						inArray(completions.habit_id, tasks),
-						inArray(completions.habit_id, movedIds)
-					)
+					bounds
+						? or(
+								between(completions.date, bounds.from, bounds.to),
+								inArray(completions.habit_id, tasks),
+								inArray(completions.habit_id, movedIds)
+							)
+						: undefined
 				)
 			)
 			.orderBy(completions.server_seq)
@@ -141,11 +145,13 @@ WHERE json_extract(period.value, '$.schedule.type') IN ('once','deadline')
 					gt(goalEntries.server_seq, after),
 					inArray(goalEntries.habit_id, activeIds),
 					isNotNull(goalEntries.delta),
-					or(
-						between(goalEntries.origin_date, bounds.from, bounds.to),
-						inArray(goalEntries.habit_id, tasks),
-						inArray(goalEntries.habit_id, movedIds)
-					)
+					bounds
+						? or(
+								between(goalEntries.origin_date, bounds.from, bounds.to),
+								inArray(goalEntries.habit_id, tasks),
+								inArray(goalEntries.habit_id, movedIds)
+							)
+						: undefined
 				)
 			)
 			.orderBy(goalEntries.server_seq)
@@ -163,8 +169,15 @@ WHERE json_extract(period.value, '$.schedule.type') IN ('once','deadline')
 				and(
 					eq(weeklyEntries.user_id, userId),
 					gt(weeklyEntries.server_seq, after),
+					isNotNull(weeklyEntries.delta),
 					inArray(weeklyEntries.habit_id, weeklyIds),
-					between(weeklyEntries.week_start, bounds.firstWeek, bounds.lastWeek)
+					bounds
+						? between(
+								weeklyEntries.week_start,
+								bounds.firstWeek,
+								bounds.lastWeek
+							)
+						: undefined
 				)
 			)
 			.orderBy(weeklyEntries.server_seq)
@@ -193,6 +206,8 @@ WHERE json_extract(period.value, '$.schedule.type') IN ('once','deadline')
 	};
 	return {
 		facts,
+		// Exports have no calendar bounds and preserve completion identities and instants.
+		fullCompletions: bounds ? [] : c.filter(take).map(fromCompletionRow),
 		facts_seq: seq[0]?.seq ?? 0,
 		organization_version: org[0]?.version ?? 0,
 		next,

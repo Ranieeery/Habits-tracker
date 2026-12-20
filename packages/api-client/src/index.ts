@@ -7,6 +7,9 @@
 
 import {
 	ApiError,
+	ExportPage,
+	ExportSelection,
+	type ExportData,
 	GOAL_VERSION,
 	GOAL_VERSION_HEADER,
 	WEEKLY_VERSION,
@@ -121,4 +124,103 @@ export async function unwrap<R extends ClientResponse<unknown, number, string>>(
 		"unknown",
 		`Request failed with status ${response.status}`
 	);
+}
+
+export interface ExportOptions {
+	userId: string;
+	selection: ExportSelection;
+	signal?: AbortSignal;
+	onProgress?: (progress: { pages: number; records: number }) => void;
+}
+
+/** Retrieve the whole consistent snapshot before exposing any records to a
+ * file writer. The expected account comes from the active session, not page 1. */
+export async function readExport(
+	api: ApiClient,
+	options: ExportOptions
+): Promise<ExportData> {
+	const { userId, signal, onProgress } = options;
+	const selection = ExportSelection.parse(options.selection);
+	const seen = new Set<string>();
+	let cursor: string | undefined;
+	let data: ExportData | undefined;
+	let reference: string | undefined;
+	let records = 0;
+	const invalid = () =>
+		new ApiClientError(
+			409,
+			"conflict",
+			"Os dados mudaram. Gere o arquivo novamente."
+		);
+	const check = () => {
+		if (signal?.aborted)
+			throw new ApiClientError(0, "cancelled", "Exportação cancelada.");
+	};
+	do {
+		check();
+		const response = await api.v1.exports.$post(
+			{ json: { selection, ...(cursor && { cursor }) } },
+			{ init: { signal } }
+		);
+		// Older servers do not have the typed route at all.
+		const status: number = response.status;
+		if (status === 404 || status === 405)
+			throw new ApiClientError(
+				response.status,
+				"unsupported",
+				"Exportação indisponível nesta versão da API."
+			);
+		if (response.status === 409) throw invalid();
+		const page = ExportPage.parse(await unwrap(response));
+		check();
+		if (page.user_id !== userId) throw invalid();
+		const f = page.facts;
+		const count =
+			f.habits.length +
+			f.completions.length +
+			f.reschedules.length +
+			f.goalStates.length +
+			f.goalEntries.length +
+			f.weeklyRoutines.length +
+			f.weeklyEntries.length;
+		if (page.cursor && (seen.has(page.cursor) || !count)) throw invalid();
+		if (!data) {
+			if (!page.metadata) throw invalid();
+			reference = page.reference;
+			data = {
+				today: page.today,
+				timezone: page.timezone,
+				generated_at: page.generated_at,
+				selection,
+				metadata: page.metadata,
+				facts: f,
+				reuses: page.reuses,
+			};
+		} else {
+			if (
+				page.metadata ||
+				page.reference !== reference ||
+				page.today !== data.today ||
+				page.timezone !== data.timezone ||
+				page.generated_at !== data.generated_at ||
+				f.recurringOverdueFrom !== data.facts.recurringOverdueFrom ||
+				f.merges.length
+			)
+				throw invalid();
+			data.facts.habits.push(...f.habits);
+			data.facts.completions.push(...f.completions);
+			data.facts.reschedules.push(...f.reschedules);
+			data.facts.goalStates.push(...f.goalStates);
+			data.facts.goalEntries.push(...f.goalEntries);
+			data.facts.weeklyRoutines.push(...f.weeklyRoutines);
+			data.facts.weeklyEntries.push(...f.weeklyEntries);
+			data.reuses.push(...page.reuses);
+		}
+		records += count;
+		onProgress?.({ pages: seen.size + 1, records });
+		check();
+		cursor = page.cursor;
+		if (cursor) seen.add(cursor);
+	} while (cursor);
+	return data;
 }

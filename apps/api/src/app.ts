@@ -17,6 +17,7 @@ import { requireUser } from "./http/require-user.ts";
 import type { Clock } from "./lib/clock.ts";
 import { errorName, log } from "./lib/log.ts";
 import { completionRoutes } from "./routes/completions.ts";
+import { exportRoutes } from "./routes/exports.ts";
 import { historyArchiveRoutes } from "./routes/history-archive.ts";
 import { desktopOrganizationRoutes } from "./routes/desktop-organization.ts";
 import { weeklyRoutes } from "./routes/weekly.ts";
@@ -131,6 +132,7 @@ export function createApp({
 		.route("/", habitRoutes)
 		.route("/", desktopOrganizationRoutes)
 		.route("/", historyArchiveRoutes)
+		.route("/", exportRoutes)
 		.route("/", rescheduleRoutes)
 		.route("/", completionRoutes)
 		.route("/", statsRoutes)

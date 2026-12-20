@@ -10,6 +10,7 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ### Added
 
+- Version 2.45.0 prepares a private, paginated account export with complete JSON history and separate CSV tables for daily occurrences, weekly goals and ledger entries. The download screens are planned for the next step.
 - Version 2.44.0 adds a resizable Android home screen widget with offline counts for today, overdue items and weekly goals. Tap to open Today without previous filters. The widget keeps names private and requires a new APK.
 - Version 2.43.0 prepares offline counts for today's open items, recoverable overdue items and actionable weekly goals on Android. The home screen widget is still a separate prototype.
 - Version 2.42.0 lets you long-press a handle in Habits → Active → Reorder on Android and drag daily items or weekly goals within their own lists. The up and down buttons remain available, and changes work offline.

@@ -68,4 +68,6 @@ Keep [weekly sync](../../docs/ARCHITECTURE.md#metas-semanais) separate from the 
 
 History placements accept daily and weekly IDs. Keep both branches of the ownership check scoped by account and exclude deleted records.
 
+Keep [exports](../../docs/ARCHITECTURE.md#exportação-de-dados) scoped to the session. Bind every cursor to the selection and account revisions. Only send live, allowlisted facts. Keep the export route read-only and independent of sync cursors.
+
 Keep [interval reads](../../docs/ARCHITECTURE.md#insights-por-intervalo) separate from the legacy Insights window. Never reuse a report cursor as a sync checkpoint.

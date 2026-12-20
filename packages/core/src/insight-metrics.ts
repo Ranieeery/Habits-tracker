@@ -165,14 +165,7 @@ function occurrenceStatus(
 	return today ? "pending" : "unfulfilled";
 }
 
-function dailyRows(
-	facts: InsightFacts,
-	range: InsightMetricOptions,
-	dates: string[],
-	selected: (id: string) => boolean,
-	aliases: Map<string, { primaryId: string; effectiveDate: string }>
-) {
-	const { today, timeZone, to } = range;
+function dailyContext(facts: InsightFacts, today: string, timeZone: string) {
 	const completions = facts.completions.filter(
 		(c) => c.date <= today && c.deleted_at === null
 	);
@@ -209,11 +202,7 @@ function dailyRows(
 		);
 		quantitative.set(habit_id, links);
 	}
-	const rows = new Map<string, InsightOccurrence>();
-	for (const habit of facts.habits) {
-		const alias = aliases.get(habit.id);
-		const habitId = alias?.primaryId ?? habit.id;
-		if (habit.deleted_at !== null || !selected(habitId)) continue;
+	function links(habit: Habit) {
 		const completed = new Set(records.get(habit.id)?.map((c) => c.date));
 		const { byDate, byDue } = recoveriesFor(habit, completed, options);
 		for (const [day, due] of quantitative.get(habit.id) ?? []) {
@@ -228,6 +217,52 @@ function dailyRows(
 				byDue.set(due, day);
 			}
 		}
+
+		return { byDate, byDue, completed };
+	}
+	return { links, options, reschedules, first, goals, progress };
+}
+
+/** Same recovery evidence as Insights, without expanding a timeline or
+ * collapsing distinct source IDs into a merged presentation. */
+export function recoveryLinks(
+	facts: InsightFacts,
+	today: string,
+	timeZone: string
+) {
+	const { links, reschedules } = dailyContext(facts, today, timeZone);
+	const result = new Map<string, { origin_date: string; due_date: string }>();
+	for (const habit of facts.habits) {
+		for (const [date, due] of links(habit).byDate) {
+			result.set(habit.id + "|" + date, {
+				origin_date: moveTo(habit, due, reschedules)?.original ?? due,
+				due_date: due,
+			});
+		}
+	}
+	return result;
+}
+
+function dailyRows(
+	facts: InsightFacts,
+	range: InsightMetricOptions,
+	dates: string[],
+	selected: (id: string) => boolean,
+	aliases: Map<string, { primaryId: string; effectiveDate: string }>
+) {
+	const { today, timeZone, to } = range;
+	const { links, options, reschedules, first, goals, progress } = dailyContext(
+		facts,
+		today,
+		timeZone
+	);
+	const rows = new Map<string, InsightOccurrence>();
+	for (const habit of facts.habits) {
+		const alias = aliases.get(habit.id);
+		const habitId = alias?.primaryId ?? habit.id;
+		if (habit.deleted_at !== null || !selected(habitId)) continue;
+
+		const { byDate, byDue, completed } = links(habit);
 		const overdue = overdueOccurrence(habit, completed, today, options);
 		for (const date of dates) {
 			if (alias && date >= alias.effectiveDate) break;
