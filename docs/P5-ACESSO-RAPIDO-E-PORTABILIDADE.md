@@ -1,6 +1,6 @@
 # P5 · Acesso rápido e portabilidade
 
-**Etapa 1 implementada na 2.42.0. A 2.43.0 inclui a projeção e o protótipo isolado da etapa 2.** O [roadmap](ROADMAP.md#p5--acesso-rápido-e-portabilidade) acompanha a verificação em aparelho e as etapas 3 a 6, ainda propostas. A implementação, as mudanças de contrato e a publicação dependem de aprovação nas respectivas etapas.
+**Etapas 1 a 3 implementadas até a 2.44.0.** A validação nativa no aparelho e as etapas 4 a 6 seguem abertas no [roadmap](ROADMAP.md#p5--acesso-rápido-e-portabilidade). Mudanças de contrato e publicação dependem de aprovação específica.
 
 ## Resultado esperado
 
@@ -65,7 +65,7 @@ As três contagens são independentes. Evitar subtrair conclusões do denominado
 
 No Android, [a projeção](../apps/mobile/src/data/local/widget-projection.ts) lê o dia, a semana e as filas da conta em uma única transação SQLite, sem solicitar configurações remotas. Uma conta divergente, sincronização inicial incompleta, versão semanal indisponível ou revisões incompatíveis impedem a publicação dos totais. O resultado ausente pede atualização. Um resultado válido com zero continua representando a agenda vazia ou resolvida.
 
-Os [testes locais](../apps/mobile/src/data/local/widget-projection.test.ts) conferem reinício com gravações pendentes, conclusão e desfazer, progresso parcial, estorno, mudança de fuso, troca de conta e respostas tardias. A data expira na próxima virada no fuso da conta. Ao receber uma atualização, invalidar a anterior, inclusive ao sair sem apagar o SQLite. A integração deverá chamar a limpeza ao encerrar ou invalidar a sessão.
+Os [testes locais](../apps/mobile/src/data/local/widget-projection.test.ts) conferem reinício com gravações pendentes, conclusão e desfazer, progresso parcial, estorno, mudança de fuso, troca de conta e respostas tardias. A data expira na próxima virada no fuso da conta. Ao receber uma atualização, invalidar a anterior, inclusive ao sair sem apagar o SQLite. A integração limpa as instâncias ao encerrar ou invalidar a sessão.
 
 **Decisão para a primeira integração.** Começar com totais. O [protótipo nativo independente](../prototypes/android-widget/README.md) usa dados sintéticos e mantém em arquivo privado somente as três contagens, a situação diária, a data, o instante de cálculo, a expiração e o indicador de fila. O aplicativo de teste não recebe credenciais nem nomes. O teste Java cobre o registro em cache e a rejeição de resultados antigos. O provedor Android ainda precisa ser compilado e exercitado em aparelho. A demonstração não está ligada ao SQLite do Habits.
 
@@ -80,40 +80,26 @@ Os [testes locais](../apps/mobile/src/data/local/widget-projection.test.ts) conf
 
 ### Adicionar e consultar
 
-Propor um único widget redimensionável. Ao adicioná-lo pelo seletor do Android, iniciar em **Somente totais**. Nas configurações de cada instância, permitir **Mostrar nomes** com aviso de visibilidade na tela inicial. Essa escolha independe das preferências de notificações.
+A 2.44.0 registra **Habits · Hoje** no seletor de widgets do Android. É preciso instalar um APK que contenha o módulo nativo. Pressione uma área vazia da tela inicial, escolha **Widgets**, procure **Habits** e adicione o widget. Se aparecer **Abra o Habits para atualizar**, toque no cartão para carregar os dados da conta.
 
 ```text
-Habits · 11 dez                  Habits · 11 dez
-2 pendentes                      2 pendentes
-1 atrasada · 1 semanal           Ler 20 páginas
-                                 Meditar
-Atualizado às 09:40              1 atrasada · 1 semanal
-                                 Atualizado às 09:40
+11/12 · 09:40                     Habits · 11/12 · 09:40
+2 pendências                      2 pendências
+1 atrasada · 1 semanal            1 atrasada · 1 semanal
+                                  Alterações pendentes
 ```
 
-- Em tamanho compacto, manter os totais, a data e o horário. Havendo espaço e permissão, listar os primeiros nomes diários e indicar **+N pendentes** para os demais. Ajustar à fonte do sistema. Ocultar linhas secundárias zeradas.
-- Tocar no conteúdo abre **Hoje** na data atual da conta, mesmo se o app estava em outro dia ou com filtro. Recalcular ao abrir. Não concluir, dispensar ou editar diretamente pelo widget. Com sessão encerrada, abrir o login.
-- Oferecer **Atualizar** se o sistema permitir reler a projeção com segurança. Caso contrário, oferecer **Abrir para atualizar**. Distinguir horário do cálculo local da última sincronização com o servidor.
-- Preservar hierarquia, contraste e leitura pelo TalkBack. Usar nomes acessíveis para os controles e respeitar o modo privado também nos anúncios.
+- Redimensionar muda a apresentação. Cada instância usa o tema do sistema e oferece uma descrição ao TalkBack. A data segue o fuso da conta. O horário corresponde ao último cálculo local no relógio do aparelho.
+- **Tudo concluído** exige uma agenda diária com todas as ocorrências concluídas. **Sem pendências hoje** cobre o dia resolvido com faltas ou dispensas. **Nada previsto hoje** indica ausência de agenda diária. Atrasadas e semanais continuam visíveis quando disponíveis.
+- **Alterações pendentes** indica gravações locais aguardando envio ou revisão. O cálculo inclui a fila offline.
+- Tocar abre **Hoje** na data atual da conta, limpa a seleção e os filtros anteriores e solicita nova leitura. Sem sessão, o app exige login. O toque não altera registros.
+- Todos os tamanhos mostram somente totais. A opção de exibir nomes permanece adiada até avaliar a retenção de dados pelo launcher. Não há lista nominal nem ações de conclusão no widget.
 
-### Estados e privacidade
+### Atualizações e compatibilidade
 
-| Estado                                                    | Resposta                                                                                                                                                       |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sem agenda diária                                         | **Nada previsto hoje**. Manter atrasadas e semanais disponíveis.                                                                                               |
-| Agenda resolvida                                          | **Tudo concluído** somente se houver previsão e todas as ocorrências previstas estiverem concluídas. Com faltas ou dispensas, usar **Sem pendências de hoje**. |
-| Sem rede com base local válida                            | Exibir totais locais, horário e **Alterações pendentes** quando houver fila.                                                                                   |
-| Primeira sincronização incompleta ou erro sem base válida | **Abra o Habits para atualizar**. Evitar apresentar zero como fato.                                                                                            |
-| Dia vencido ou fuso alterado                              | Invalidar a projeção ao detectar a mudança. Exibir a data absoluta da última leitura até ser possível recalcular. Remover nomes vencidos na atualização.       |
-| Saída, sessão invalidada ou troca de conta                | Limpar todas as instâncias e o cache antes de exibir a próxima conta. Voltar a somente totais. Descartar respostas atrasadas.                                  |
+O [provedor](../apps/mobile/modules/habits-widget/android/src/main/java/expo/modules/habitswidget/HabitsWidgetProvider.java) lê a projeção gravada pelo app. Alterações próximas são agrupadas. Ao voltar ao app, mudar de dia ou fuso e sincronizar, a projeção pode ser renovada. O Android pode conservar a última imagem até executar a próxima atualização. Ao detectar dados vencidos ou indisponíveis, o provedor orienta a abrir o Habits. Ver [arquitetura](ARCHITECTURE.md#widget-android).
 
-Guardar apenas data, horário, contagens, indicadores e os nomes autorizados necessários à exibição. Excluir notas, justificativas, valores, unidades livres, identificação da conta e credenciais. Remover dados da instância ao excluí-la. Avaliar o que o launcher retém após logout e reinício antes de habilitar nomes.
-
-### Viabilidade antes da entrega
-
-- Atualizar após mudanças locais, desfazer, sincronizar, editar a ordem, alterar o fuso ou voltar ao app. Agrupar eventos próximos. Testar a virada do dia e de domingo com o app encerrado. O [agendamento do Android](https://developer.android.com/develop/ui/views/appwidgets/advanced) pode adiar atualizações. Manter a data visível e evitar prometer atualização exata à meia-noite.
-- Testar um protótipo em build de desenvolvimento com armazenamento privado e processo encerrado. Se a leitura em segundo plano exigir duplicar regras, usar a última projeção datada e abrir o app para recalcular. Se nomes não puderem ser protegidos, entregar somente totais até resolver a limitação.
-- Planejar um novo build Android para registrar o widget. Conforme a [D12](DECISIONS.md#d12-builds-e-ota-do-mobile), conferir o fingerprint antes de distribuir. Investigar também requisitos nativos do arraste e do salvamento de arquivos para evitar builds redundantes. Manter o app funcional em instalações anteriores.
+O Expo reconheceu o módulo local e o fingerprint Android mudou. A instalação anterior continua usando seu runtime. O novo widget depende de build nativo conforme a [D12](DECISIONS.md#d12-builds-e-ota-do-mobile). A exportação pelo Metro, os testes da projeção e o teste Java de estado são verificações locais. Faltam a compilação do APK e o [roteiro no launcher](MANUAL-CHECKS.md#2440-widget-android).
 
 ## 4. Dados e formatos de exportação
 
@@ -200,7 +186,7 @@ Usar contas sintéticas distintas e registros identificáveis por conta. Anotar 
 - [ ] **Ordem.** Testar listas vazias, unitárias, somente semanais e longas. Mover do fim ao início, cancelar, interromper e repetir pelas setas com TalkBack, fonte ampliada e movimento reduzido.
 - [ ] **Concorrência.** Reordenar offline, reiniciar, editar em outro cliente, reconectar e conferir a ordem e os saldos sem duplicação ou perda silenciosa.
 - [ ] **Paridade.** Conferir o exemplo das quatro ocorrências, conclusão antecipada, dispensa, estorno, pausa, adiamento, fim de vigência e mudança de semana no fuso da conta.
-- [ ] **Widget.** Testar duas instâncias com privacidades diferentes, redimensionamento, temas, processo encerrado, economia de bateria, reinício e abertura a partir de um dia passado.
+- [ ] **Widget.** Testar duas instâncias em tamanhos diferentes, redimensionamento, temas, processo encerrado, economia de bateria, reinício e abertura a partir de um dia passado.
 - [ ] **Isolamento.** Trocar de conta e encerrar a sessão durante atualização e geração. Tentar reutilizar um cursor de outra conta. Conferir o launcher, os temporários, as respostas e os logs.
 - [ ] **Fidelidade.** Comparar CSV e JSON com os fatos e Insights em ano bissexto, recuperação entre períodos, meta alterada, semana aberta, arquivamento e incorporação.
 - [ ] **Arquivos.** Abrir o CSV em Excel e LibreOffice com acentos, aspas, quebras de linha, fórmulas simuladas e estornos negativos. Conferir os textos originais no JSON.

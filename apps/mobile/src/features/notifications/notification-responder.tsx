@@ -1,5 +1,5 @@
 import * as Notifications from "expo-notifications";
-import { useRouter } from "expo-router";
+import { usePathname, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { useSyncPushRegistration } from "@/data/push-hooks.ts";
 import { notificationDestination } from "@/data/push-logic.ts";
@@ -28,6 +28,7 @@ const handled = new Set<string>();
  */
 export function NotificationResponder() {
 	const router = useRouter();
+	const openingWidget = usePathname() === "/widget-today";
 	const toast = useToast();
 	const { openExpandedHistory, returnToToday } = useTodayState();
 	const today = useToday();
@@ -55,9 +56,13 @@ export function NotificationResponder() {
 			router.navigate(path as Parameters<typeof router.navigate>[0]);
 		};
 
-		void Notifications.getLastNotificationResponseAsync().then((response) => {
-			if (response) open(response);
-		});
+		// An earlier notification can still be cached on a cold widget launch.
+		// Consume it before the redirect, but keep listening for new taps.
+		const last = Notifications.getLastNotificationResponse();
+		if (last) {
+			if (openingWidget) handled.add(last.notification.request.identifier);
+			else open(last);
+		}
 		const responses =
 			Notifications.addNotificationResponseReceivedListener(open);
 		const received = Notifications.addNotificationReceivedListener(
@@ -70,7 +75,7 @@ export function NotificationResponder() {
 			responses.remove();
 			received.remove();
 		};
-	}, [openExpandedHistory, returnToToday, today, router, toast]);
+	}, [openingWidget, openExpandedHistory, returnToToday, today, router, toast]);
 
 	return null;
 }

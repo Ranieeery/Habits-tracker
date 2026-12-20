@@ -2,6 +2,8 @@ import { ManagementMemoryProvider } from "@/features/habits/management-memory.ts
 import { usePalette } from "@/ui/theme.tsx";
 import { Stack } from "expo-router";
 import { useEffect, useRef } from "react";
+import { useServices } from "@/data/services.ts";
+import { useToday, useUserTimeZone } from "@/data/today.ts";
 import { useSession } from "@/data/hooks.ts";
 import { NotificationResponder } from "@/features/notifications/notification-responder.tsx";
 import { SettingsGate } from "@/features/settings/settings-gate.tsx";
@@ -16,6 +18,12 @@ import {
  */
 function TodayStateSessionSync() {
 	const session = useSession();
+	const { widget } = useServices();
+	const today = useToday();
+	const zone = useUserTimeZone();
+	useEffect(() => {
+		widget.schedule();
+	}, [widget, today, zone]);
 	const { resetAll } = useTodayState();
 	const lastUserId = useRef<string | null>(null);
 
@@ -66,6 +74,10 @@ export default function AppLayout() {
 							}}
 						>
 							<Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+							<Stack.Screen
+								name="widget-today"
+								options={{ headerShown: false, animation: "none" }}
+							/>
 							<Stack.Screen name="day/[date]" options={{ title: "" }} />
 							<Stack.Screen
 								name="weekly-review"

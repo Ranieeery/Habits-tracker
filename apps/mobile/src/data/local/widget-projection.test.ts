@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { dayItems, uuidV7 } from "@habits/core";
 import { createLocalStore } from "./store.ts";
 import { openNodeDatabase } from "./testing/node-sql.ts";
@@ -214,42 +214,140 @@ it("withholds counts for another account, incomplete sync or mixed revisions", a
 	expect(await store.readWidget(user, at)).toBeNull();
 });
 
-it("rejects results after logout, account switch, superseding updates and midnight", async () => {
+const source: WidgetSnapshot = {
+	date,
+	calculatedAt: at,
+	expiresAt: at + 100,
+	daily: 1,
+	weekly: 0,
+	overdue: 0,
+	state: "pending",
+	pendingSync: false,
+};
+
+function bridge() {
+	let ticket = 0;
 	const values: (WidgetSnapshot | null)[] = [];
-	const source: WidgetSnapshot = {
-		date,
-		calculatedAt: at,
-		expiresAt: at + 100,
-		daily: 1,
-		weekly: 0,
-		overdue: 0,
-		state: "pending",
-		pendingSync: false,
+	return {
+		values,
+		begin: vi.fn(() => String(++ticket)),
+		clear: vi.fn(() => {
+			ticket++;
+			values.push(null);
+		}),
+		publish: vi.fn((id: string, payload: string) => {
+			if (id === String(ticket))
+				values.push(payload ? JSON.parse(payload) : null);
+		}),
 	};
+}
+
+it("rejects results after logout, account switch, superseding updates and midnight", async () => {
+	const native = bridge();
 	let clock = at;
 	const requests: Array<(value: WidgetSnapshot | null) => void> = [];
 	const publisher = createWidgetPublisher(
 		{ readWidget: () => new Promise((resolve) => requests.push(resolve)) },
 		() => clock,
-		(v) => values.push(v)
+		native
 	);
-	const stale = publisher.refresh(user);
+	function refresh(id: string) {
+		publisher.start(id);
+		return publisher.flush();
+	}
+	const stale = refresh(user);
 	publisher.clear();
 	requests.shift()!(source);
 	await stale;
-	expect(values.filter(Boolean)).toEqual([]);
-	const first = publisher.refresh(user),
-		next = publisher.refresh("other"),
-		latest = publisher.refresh("other");
+	expect(native.values.filter(Boolean)).toEqual([]);
+	const first = refresh(user),
+		next = refresh("other"),
+		latest = refresh("other");
 	requests.pop()!({ ...source, daily: 2 });
 	await latest;
 	requests.shift()!(source);
 	requests.shift()!(source);
 	await Promise.all([first, next]);
-	expect(values.filter(Boolean)).toEqual([{ ...source, daily: 2 }]);
-	const expired = publisher.refresh("other");
+	expect(native.values.filter(Boolean)).toEqual([{ ...source, daily: 2 }]);
+	const expired = refresh("other");
 	clock = source.expiresAt;
 	requests.shift()!(source);
 	await expired;
-	expect(values.at(-1)).toBeNull();
+	expect(native.values.at(-1)).toBeNull();
+});
+
+it("coalesces offline edits, publishes the exact SQLite projection and cancels timers on sign-out", async () => {
+	const { store } = await setup();
+	const expected = await store.readWidget(user, at);
+	const native = bridge();
+	const publisher = createWidgetPublisher(store, () => at, native);
+	vi.useFakeTimers();
+	try {
+		publisher.start(user);
+		publisher.schedule();
+		publisher.schedule();
+		await vi.advanceTimersByTimeAsync(200);
+		expect(native.values).toEqual([expected]);
+		publisher.schedule();
+		publisher.clear();
+		publisher.schedule();
+		await vi.advanceTimersByTimeAsync(300);
+		expect(native.values).toEqual([expected, null]);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it("does not open SQLite on older APKs or when no instances are installed", async () => {
+	const readWidget = vi.fn(async () => source);
+	for (const native of [
+		null,
+		{ ...bridge(), begin: () => "" },
+		{
+			...bridge(),
+			begin: () => {
+				throw Error();
+			},
+		},
+	]) {
+		const publisher = createWidgetPublisher({ readWidget }, () => at, native);
+		publisher.start(user);
+		await publisher.flush();
+		publisher.clear();
+	}
+	expect(readWidget).not.toHaveBeenCalled();
+});
+
+it("a late background read cannot repopulate the launcher after foreground logout", async () => {
+	const native = bridge();
+	const store = { readWidget: async () => source };
+	const foreground = createWidgetPublisher(store, () => at, native);
+	const background = createWidgetPublisher(store, () => at, native);
+	const publish = background.reserve()!;
+	foreground.clear();
+	await publish(user);
+	expect(native.values).toEqual([null]);
+});
+
+it("clears invalid projections and isolates native errors from sync", async () => {
+	const native = bridge();
+	const publisher = createWidgetPublisher(
+		{
+			readWidget: async () => {
+				throw Error();
+			},
+		},
+		() => at,
+		native
+	);
+	await publisher.reserve()!(user);
+	expect(native.values).toEqual([null]);
+	native.publish.mockImplementation(() => {
+		throw Error();
+	});
+	await publisher.reserve()!(user);
+	native.clear.mockImplementation(() => {
+		throw Error();
+	});
+	publisher.clear();
 });

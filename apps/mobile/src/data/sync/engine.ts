@@ -94,6 +94,8 @@ export interface SyncEngineDeps {
 	onUnauthorized: () => void;
 	/** Local records changed (pull, push results, failures): refresh screens. */
 	onDataChanged: () => void;
+	/** Includes queued daily, quantitative and weekly mutations, even offline. */
+	onLocalWrite?: () => void;
 	onSettingsChanged?: (settings: UserSettings) => void;
 }
 
@@ -596,6 +598,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 			return await running;
 		},
 		notifyLocalWrite() {
+			deps.onLocalWrite?.();
 			void refreshCounts().catch(() => undefined);
 			clearTimer(writeTimer);
 			writeTimer = timers.setTimeout(() => {

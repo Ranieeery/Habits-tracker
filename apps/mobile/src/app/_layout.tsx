@@ -40,6 +40,7 @@ function onUnauthorized() {
 	// Many queries can fail with 401 at once: sign out a single time.
 	if (signingOut) return;
 	signingOut = true;
+	services.widget.clear();
 	void services.sync
 		.stop()
 		.then(() => services.auth.signOut())

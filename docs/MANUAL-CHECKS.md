@@ -4,6 +4,16 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.44.0 Widget Android
+
+Usar uma conta de teste e um [build com o módulo nativo](DEPLOYMENT.md#mobile-builds-e-updates-eas). Ver [como adicionar o widget](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#adicionar-e-consultar).
+
+- [ ] Atualizar o APK anterior sem perder sessão, fila ou histórico. Adicionar duas instâncias de **Habits · Hoje**, redimensionar e comparar os totais com Hoje. Conferir contraste, texto ampliado, TalkBack e temas do sistema. Verificar que nenhum nome, valor ou nota aparece.
+- [ ] Testar a primeira adição sem cache. Tocar com o app encerrado e com uma data passada e filtros selecionados. Confirmar a abertura de Hoje sem filtros. Repetir após uma notificação antiga e verificar que o próximo toque em notificação ainda funciona.
+- [ ] Sem rede, concluir, desfazer, dispensar, registrar falta, recuperar uma atrasada e atingir uma meta semanal. Conferir a indicação de fila, o resultado depois de reiniciar e a atualização após sincronizar.
+- [ ] Testar a meia-noite no fuso da conta, virada de domingo, mudança de fuso, economia de bateria e processo encerrado. Registrar até quando o launcher mantém o desenho anterior e conferir a chamada para atualizar após expiração.
+- [ ] Sair durante uma atualização, testar sessão invalidada e trocar de conta. Conferir todas as instâncias e o login pelo toque. Remover a última instância e adicioná-la novamente. Nenhum resultado anterior deve reaparecer.
+
 ## 2.43.0 Protótipo do widget
 
 Usar somente a [demonstração isolada](../prototypes/android-widget/README.md#testar-com-aparelho), com contagens sintéticas. Esta versão do Habits ainda não registra o widget.

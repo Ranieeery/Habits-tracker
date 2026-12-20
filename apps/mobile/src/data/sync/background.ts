@@ -14,15 +14,20 @@ const MINIMUM_INTERVAL = 15;
 TaskManager.defineTask(SYNC_TASK, async () => {
 	try {
 		const services = getServices();
+		const publish = services.widget.reserve();
 		// Only for a signed-in user whose data is on this device.
 		const [cookie, userId] = await Promise.all([
 			services.auth.getCookie(),
 			services.local.getMeta("user_id"),
 		]);
-		if (!cookie || !userId) return BackgroundTask.BackgroundTaskResult.Success;
+		if (!cookie || !userId) {
+			await publish?.(null);
+			return BackgroundTask.BackgroundTaskResult.Success;
+		}
 		await services.sync.refresh();
 		services.sync.start();
 		const outcome = await services.sync.sync("background");
+		if (outcome === "synced" || outcome === "offline") await publish?.(userId);
 		return outcome === "failed"
 			? BackgroundTask.BackgroundTaskResult.Failed
 			: BackgroundTask.BackgroundTaskResult.Success;

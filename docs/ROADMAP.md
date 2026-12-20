@@ -36,9 +36,10 @@ As seis etapas foram implementadas e publicadas até a 2.41.1. Ver [validações
 **Em andamento.** [Plano funcional e critérios de aceite](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md). Conferir a [reordenação em aparelho](MANUAL-CHECKS.md#2420-ordem-manual-no-android).
 
 - [x] **1. Ordem manual no Android.** A 2.42.0 permite arrastar em Ativos e mantém as setas acessíveis nas duas listas.
-- [x] **2. Projeção local e protótipo isolado.** A 2.43.0 calcula pendências e contém os [resultados da avaliação nativa](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#resultado-da-etapa-2). O widget ainda não está disponível no app.
+- [x] **2. Projeção local e protótipo isolado.** A 2.43.0 calcula pendências e contém os [resultados da avaliação nativa](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#resultado-da-etapa-2).
 - [ ] **2. Verificação em aparelho.** Compilar e testar o [protótipo](../prototypes/android-widget/README.md#testar-com-aparelho) no launcher, incluindo encerramento do processo, troca de conta e privacidade.
-- [ ] **3. Widget Android.** Consultar o resumo ou a lista na tela inicial e abrir Hoje.
+- [x] **3. Widget Android.** A 2.44.0 integra [totais redimensionáveis e abertura de Hoje](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#3-widget-na-tela-inicial). A exibição de nomes fica adiada por privacidade.
+- [ ] **3. Validação nativa.** Gerar um APK após autorização e [conferir o widget no launcher](MANUAL-CHECKS.md#2440-widget-android).
 - [ ] **4. Dados e formatos.** Definir e testar a leitura por conta, o JSON completo e as tabelas CSV.
 - [ ] **5. Exportação na web e no Android.** Escolher dados e período, acompanhar a geração e salvar o arquivo.
 - [ ] **6. Integração e entrega.** Validar em aparelho e navegador, medir custos e preparar a publicação sujeita a autorização.

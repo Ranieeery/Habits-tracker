@@ -12,6 +12,7 @@ Como o Habits é montado e quais regras de domínio valem em todo lugar. As just
 - [API](#api)
 - [Autenticação](#autenticação)
 - [Notificações push e cron](#notificações-push-e-cron)
+- [Widget Android](#widget-android)
 - [Insights por intervalo](#insights-por-intervalo)
 - [Metas semanais](#metas-semanais)
 - [Metas quantitativas](#metas-quantitativas)
@@ -310,6 +311,14 @@ Regras:
 - A permissão só é pedida ao ligar lembrete ou resumo nos Ajustes. `reminder_time` é por conta; permissão e registro, por aparelho.
 - **Limitação conhecida:** o servidor decide com os dados que tem; uma conclusão offline ainda não sincronizada pode gerar um lembrete desnecessário.
 - O mesmo cron, na primeira execução depois das 06:00 UTC, expurga tombstones e mutations antigas (até 8 usuários por execução).
+
+## Widget Android
+
+O [módulo local do Expo](../apps/mobile/modules/habits-widget/expo-module.config.json) registra o provedor Android. A ponte é opcional. Sem o módulo ou sem instâncias, o app dispensa a leitura do SQLite. Cada atualização começa com uma autorização de uso único em memória, válida apenas para a leitura mais recente no processo. A saída, a invalidação de sessão e a troca de conta cancelam leituras e limpam o arquivo e as instâncias.
+
+O [publicador](../apps/mobile/src/data/local/widget-projection.ts) agrupa em 150 ms as mudanças locais e usa a [projeção da conta](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#resultado-da-etapa-2). O app solicita nova projeção ao voltar ao primeiro plano, mudar de dia ou fuso e receber alterações. Ao entrar em segundo plano, tenta concluir a atualização imediatamente. A tarefa de sincronização existente também pode publicar uma leitura. Uma falha do widget não interrompe a fila de gravações.
+
+O [provedor](../apps/mobile/modules/habits-widget/android/src/main/java/expo/modules/habitswidget/HabitsWidgetProvider.java) grava apenas os campos permitidos em arquivo atômico privado, fora de backups. O agendamento de 30 minutos solicita ao Android o redesenho da última leitura, sem rede nem inicialização do JavaScript. A validade é conferida a cada leitura. O toque usa uma intenção explícita imutável para a rota protegida `/widget-today`. A última instância removida descarta o cache. Ver [comportamento e limites](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#3-widget-na-tela-inicial).
 
 ## Insights por intervalo
 

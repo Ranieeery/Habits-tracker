@@ -216,6 +216,8 @@ No PowerShell: use `$REPO = "<voce>/<repo>"` e `$ME = gh api user --jq .id`, e t
 
 ### Mobile: builds e updates (EAS)
 
+A integração do [widget Android](ARCHITECTURE.md#widget-android) na 2.44.0 altera o fingerprint. Para disponibilizá-la, gerar e instalar um APK com o módulo nativo. Uma OTA para o runtime anterior não registra o provedor. Antes da distribuição, executar o [roteiro no launcher](MANUAL-CHECKS.md#2440-widget-android).
+
 Perfis em `apps/mobile/eas.json`:
 
 | Perfil        | Para quê                     | Distribuição                                     | Canal OTA    | Ambiente EAS                              |

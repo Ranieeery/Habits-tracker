@@ -138,13 +138,19 @@ export function useSession() {
 			if (session.status === "signed_in") {
 				if (session.user) {
 					await prepareLocalData(services, session.user.id);
-				} else if (await services.local.getMeta("user_id")) {
+				} else {
+					const localUser = await services.local.getMeta("user_id");
+					if (!localUser) {
+						services.widget.clear();
+						return session;
+					}
+					services.widget.start(localUser);
 					// Offline with a stored session: the data on the device is
 					// that session's user's (sign-in checked it).
 					await services.sync.refresh();
 					services.sync.start();
 				}
-			}
+			} else services.widget.clear();
 			return session;
 		},
 		// Checked once per launch; any 401 afterwards signs out.
@@ -189,6 +195,7 @@ export function useSignOut() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: async () => {
+			services.widget.clear();
 			await services.sync.stop();
 			await unregisterBackgroundSync();
 			// While the session exists: this device stops receiving reminders.
@@ -198,7 +205,10 @@ export function useSignOut() {
 			await services.local.wipe();
 		},
 		networkMode: "always",
-		onSettled: () => resetToSignedOut(queryClient),
+		onSettled: () => {
+			services.widget.clear();
+			resetToSignedOut(queryClient);
+		},
 	});
 }
 

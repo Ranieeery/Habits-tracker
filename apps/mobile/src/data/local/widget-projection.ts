@@ -69,36 +69,92 @@ export async function projectWidget(
 	};
 }
 
-/** Session-scoped publisher for the prototype. Discard late reads, including
- * logout without a DB wipe or a second refresh in the same account. */
+/** Optional on APKs predating the provider. A ticket belongs to one read
+ * across both the foreground and headless JS runtimes in the Android process. */
+export interface WidgetBridge {
+	begin(): string;
+	publish(ticket: string, payload: string): void;
+	clear(): void;
+}
+
 export function createWidgetPublisher(
 	store: Pick<LocalStore, "readWidget">,
 	now: () => number,
-	publish: (value: WidgetSnapshot | null) => void
+	bridge: WidgetBridge | null
 ) {
-	let generation = 0;
 	let account: string | null = null;
-	return {
-		clear() {
-			generation++;
-			account = null;
-			publish(null);
-		},
-		async refresh(user: string) {
-			const request = ++generation;
-			if (account !== user) publish(null);
-			account = user;
-			let value: WidgetSnapshot | null;
-			try {
-				value = user ? await store.readWidget(user, now()) : null;
-			} catch {
-				value = null;
+	let generation = 0;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	function cancel() {
+		generation++;
+		if (timer !== undefined) clearTimeout(timer);
+		timer = undefined;
+	}
+	function clear() {
+		cancel();
+		account = null;
+		try {
+			bridge?.clear();
+		} catch {
+			// An unavailable launcher must never prevent local sign-out.
+		}
+	}
+
+	// Reserve before any async work. A logout in another JS context invalidates
+	// this ticket even if the same account signs in again before the read ends.
+	function reserve() {
+		let ticket = "";
+		try {
+			ticket = bridge?.begin() ?? "";
+		} catch {
+			return null;
+		}
+		if (!ticket) return null;
+		const request = generation;
+		return async (user: string | null) => {
+			if (request !== generation) return;
+			let value: WidgetSnapshot | null = null;
+			if (user) {
+				try {
+					value = await store.readWidget(user, now());
+				} catch {
+					// Never render an incomplete database as zero pending.
+				}
 			}
 			if (request !== generation) return;
 			const at = now();
-			publish(
-				value && value.calculatedAt <= at && at < value.expiresAt ? value : null
-			);
-		},
-	};
+			try {
+				bridge?.publish(
+					ticket,
+					value && value.calculatedAt <= at && at < value.expiresAt
+						? JSON.stringify(value)
+						: ""
+				);
+			} catch {
+				// A widget failure must not fail the write or the background task.
+			}
+		};
+	}
+	function flush() {
+		cancel();
+		if (account) return reserve()?.(account);
+	}
+	function schedule() {
+		if (!account || !bridge) return;
+		cancel();
+		timer = setTimeout(() => {
+			void flush();
+		}, 150);
+	}
+	function start(user: string) {
+		if (!user) {
+			clear();
+			return;
+		}
+		if (account && account !== user) clear();
+		account = user;
+		schedule();
+	}
+	return { start, clear, schedule, flush, reserve };
 }
