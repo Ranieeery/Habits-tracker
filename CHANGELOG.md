@@ -10,6 +10,11 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ### Added
 
+- Version 2.41.0 lets you compare the selected map month, quarter or year with an earlier year on web and Android. Review which habits contributed, see changes in rates and comparable amounts, and keep the original map selection when you close the comparison.
+- Version 2.40.0 adds interactive charts to habit details on web and Android. Select a period to filter its records, compare on-time completion with actual amounts, and see historical targets, averages and coverage. Changes of unit start a separate series.
+- Version 2.39.0 adds Weekly Review to Insights on web and Android. Check your last completed week or browse earlier weeks, open individual days and see which missed obligations were recovered. The current week separates today’s activity from closed days and shows remaining weekly goals.
+- Version 2.38.0 lets you search for a habit and open its history from Insights, Habits or a single-habit map on web and Android. Compare periods, trace results back to individual days or weeks and review a task’s timeline. Android also works offline after the first sync.
+- Version 2.37.0 adds the data layer for longer Insights reports and offline comparisons on Android. The existing Insights screen still compares the last 4 or 12 weeks through yesterday.
 - Version 2.36.0 shows a separate weekly goal count in the morning digest. The daily reminder includes weekly goals on Saturday or when every remaining available day is needed. Weekly names, units and amounts stay private. On Android, tapping either notification now returns to today even after browsing another date.
 - Version 2.35.0 lets you create flexible weekly routines on web and Android. Count distinct days, sessions, quantities or time. Record progress from Today or Active habits, review each day's subtotal and undo or correct entries. The weekly map filter highlights days with progress without affecting daily scores or streaks.
 
@@ -19,6 +24,7 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ### Fixed
 
+- Version 2.41.1 refreshes Android reports after queued weekly progress syncs and clarifies screen reader labels in Weekly Review. On web, habit details keep the current period available when the previous period fails to load and let you retry. Reports follow account changes.
 - Version 2.32.1 lets web users retry the same progress entry when the server reports a temporary write conflict. Retrying keeps the original identifier so it cannot count twice.
 
 ### Added

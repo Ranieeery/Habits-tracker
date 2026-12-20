@@ -23,3 +23,4 @@ export * from "./sync.ts";
 export * from "./syncable.ts";
 export * from "./weekly-goal.ts";
 export * from "./weekly-sync.ts";
+export * from "./insight-range.ts";

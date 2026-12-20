@@ -20,7 +20,7 @@ const STRIP_DAYS = 30;
  * "Por hábito" (2.7.0): how each habit is doing, in one quiet panel. Each
  * row has the name, its month so far and current run (core's
  * `overviewStats` over that habit alone: a "strong" day is a done day) and
- * a strip of its last 30 days. A tap filters the heatmap by that habit.
+ * a strip of its last 30 days. A tap opens the habit detail.
  * Shows the first five and "Ver todos" for the rest.
  */
 export function PerHabitSection({
@@ -159,7 +159,7 @@ const HabitRow = memo(function HabitRow({
 		<Pressable
 			accessibilityRole="button"
 			accessibilityLabel={`${habit.name}: ${!days ? "carregando" : monthText}${runText ? `, ${runText}` : ""}, últimos 30 dias`}
-			accessibilityHint="Mostra o mapa só deste hábito"
+			accessibilityHint="Ver evolução do hábito"
 			onPress={() => onSelect(habit.id)}
 			className={`min-h-touch gap-2 px-4 py-3 active:bg-night-surface-raised ${divider ? "border-t border-night-border" : ""}`}
 		>

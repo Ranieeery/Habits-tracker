@@ -21,21 +21,21 @@ As cinco etapas foram implementadas e publicadas até a [2.32.1](https://github.
 
 ## P3 · Metas semanais flexíveis
 
-**Em andamento.** A [etapa 1](P3-METAS-SEMANAIS.md#etapa-1-implementada) definiu as regras de dias distintos, sessões, quantidade e duração. A [etapa 2](P3-METAS-SEMANAIS.md#etapa-2-implementada) acrescentou persistência, API e espelho SQLite. A [etapa 3](P3-METAS-SEMANAIS.md#etapa-3-implementada) integrou a fila offline e a revisão de conflitos no Android. A [etapa 4](P3-METAS-SEMANAIS.md#etapa-4-implementada) acrescentou as telas nas duas plataformas. A [etapa 5](P3-METAS-SEMANAIS.md#etapa-5-integração-local) integrou os avisos e passou pelos ensaios locais. Faltam as verificações manuais e a publicação autorizada.
+As cinco etapas foram implementadas e publicadas até a [2.36.0](https://github.com/Ranieeery/Habits-tracker/actions/runs/50486605157). Ver [plano funcional e validações](P3-METAS-SEMANAIS.md#matriz-mínima-de-aceite).
 
-- [x] **1. Regras e contratos.** Definir semana, vigência, contagem, semanas parciais, pausas e dispensas.
-- [x] **2. Persistência e API.** Versionar metas e registros por conta, proteger escritas concorrentes e manter compatibilidade.
-- [x] **3. Android offline.** Integrar espelho, fila, reconexão e revisão de conflitos.
-- [x] **4. Interfaces.** Criar, editar e acompanhar metas na web e no Android, incluindo Hoje, Ativos, detalhe e mapa.
-- [x] **5. Integração local.** Validar indicadores, lembretes, restauração, reenvio e versões mistas com dados sintéticos.
-- [ ] **Fechamento da etapa 5.** Concluir [validação em aparelho e navegador](MANUAL-CHECKS.md#2360-avisos-semanais), incluindo acessibilidade e entrega real dos avisos. Publicar após autorização, com a API antes dos clientes.
+- [ ] Concluir as [verificações das metas semanais](MANUAL-CHECKS.md#2350-metas-semanais) e dos [avisos](MANUAL-CHECKS.md#2360-avisos-semanais) no Android e na web, incluindo acessibilidade, reconexão e entrega real das notificações.
 
 ## P4 · Insights aprofundados
 
-- [ ] Criar uma página por hábito com gráficos de evolução e detalhes das ocorrências.
-- [ ] Oferecer uma revisão semanal que compare o planejado, o concluído e as recuperações.
-- [ ] Comparar períodos equivalentes de anos diferentes, respeitando o filtro do mapa.
-- [ ] Mostrar evolução dos valores, médias por unidade e frequência de cumprimento das metas por ocorrência e por semana.
+**Em andamento.** A 2.41.1 passou pela [integração local](P4-INSIGHTS-APROFUNDADOS.md#etapa-6-integração-local). Restam as verificações em aparelho e a publicação autorizada. Ver [matriz de aceite](P4-INSIGHTS-APROFUNDADOS.md#matriz-mínima-de-aceite).
+
+- [x] **1. Regras e dados.** Métricas compartilhadas, consulta paginada na API, leitura na web e projeção offline no Android.
+- [x] **2. Detalhe por hábito.** Busca, comparação, linha do tempo, filtros e navegação entre detalhe, dia, semana e mapa.
+- [x] **3. Revisão semanal.** Planejado por dia, faltas, recuperações e metas semanais, com Hoje separado.
+- [x] **4. Evolução e valores.** Mostrar gráficos acessíveis, médias por unidade, cobertura e frequência de cumprimento por ocorrência e por semana.
+- [x] **5. Comparação anual.** Períodos equivalentes, filtros do mapa, composição das amostras e diferenças entre anos.
+- [x] **6. Integração local.** Medir custos e validar sincronização, compatibilidade, privacidade e acessibilidade na web.
+- [ ] **6. Aparelho e publicação.** Concluir o [roteiro manual](MANUAL-CHECKS.md#2411-integração-de-insights) e conferir a entrega da API, web e Android após autorização.
 
 ## P5 · Acesso rápido e portabilidade
 

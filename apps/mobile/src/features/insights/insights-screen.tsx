@@ -1,13 +1,25 @@
+import { useWeeklyUser } from "../weekly/use-weeklies.ts";
+import { useInsightReport } from "@/data/insight-hooks.ts";
+import { TextField } from "@/ui/text-field.tsx";
+import { Button } from "@/ui/button.tsx";
+import { detailHref, matchingRows } from "./detail-model.ts";
 import {
+	insightWeeklyRows,
+	managementLists,
+	managementLabels,
 	percentagePointChange,
 	insightPeriods,
 	parseCalendarDate,
 	trendNeedsPreviousYear,
 } from "@habits/core";
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import { memo, useCallback, useMemo, useState } from "react";
 import { FlatList, Text, View } from "react-native";
 import {
+	useTaskFirsts,
+	useDay,
+	useScheduleOptions,
+	useDesktopOrganization,
 	isSettled,
 	useHabits,
 	useInsights,
@@ -27,7 +39,6 @@ import { PerHabitSection } from "@/features/heatmap/per-habit-section.tsx";
 import { TrendSection } from "@/features/heatmap/trend-section.tsx";
 import { TimezoneBanner } from "@/features/settings/timezone-banner.tsx";
 import { TabHeader } from "@/features/shell/tab-header.tsx";
-import { useTodayState } from "@/features/today/today-state.tsx";
 import { Backdrop } from "@/ui/backdrop.tsx";
 import { DisplayText } from "@/ui/display-text.tsx";
 import { PressableScale } from "@/ui/pressable-scale.tsx";
@@ -52,8 +63,44 @@ export function InsightsScreen() {
 	const today = useToday();
 	const [weeks, setWeeks] = useState<4 | 12>(4);
 	const insights = useInsights(weeks);
+	const [search, setSearch] = useState("");
+	const weekly = useInsightReport(useWeeklyUser(), today, weeks);
+	const weeklyRows = useMemo(() => {
+		const data = weekly.data;
+		if (data?.status !== "ready") return [];
+		const entries = new Map(
+			[
+				...(data.previousFacts?.weeklyEntries ?? []),
+				...data.facts.weeklyEntries,
+			].map((e) => [e.mutation.mutation_id, e])
+		);
+		return insightWeeklyRows(
+			data.facts.weeklyRoutines,
+			[...entries.values()],
+			today,
+			weeks
+		);
+	}, [weekly.data, today, weeks]);
+	const organization = useDesktopOrganization();
+	const firsts = useTaskFirsts();
+	const options = useScheduleOptions();
+	const day = useDay(today);
+	const statuses = useMemo(() => {
+		const { active, history } = managementLists({
+			habits: insights.data?.rows.map((r) => r.habit) ?? [],
+			today,
+			firsts: firsts.data ?? {},
+			organization: organization.data,
+			day: day.data,
+			options,
+		});
+		return new Map(
+			[...active, ...history]
+				.flatMap((item) => [item, ...item.occurrences])
+				.map((i) => [i.habit.id, managementLabels[i.status]])
+		);
+	}, [insights.data, firsts.data, today, day.data, organization.data, options]);
 	const habits = useHabits();
-	const { openHabitInHistory } = useTodayState();
 	const { refresh, refreshing } = useRefreshAll();
 	useHideSplashWhen(isSettled(insights));
 
@@ -80,12 +127,9 @@ export function InsightsScreen() {
 		[habits.data]
 	);
 	const noHabits = habits.data?.length === 0;
-	const handleSelectHabit = useCallback(
-		(habitId: string) => {
-			openHabitInHistory(habitId, currentYear);
-			router.navigate("/");
-		},
-		[openHabitInHistory, currentYear, router]
+	const open = useCallback(
+		(id: string) => router.push(detailHref(id, weeks)),
+		[router, weeks]
 	);
 
 	return (
@@ -154,31 +198,139 @@ export function InsightsScreen() {
 				>
 					{formatInsightsPeriodRange(period)}
 				</Text>
+				<Button
+					label="Revisão semanal"
+					variant="secondary"
+					icon="calendar-week"
+					onPress={() => router.push("/weekly-review" as Href)}
+				/>
 			</View>
 
+			<View className="gap-1">
+				<TextField
+					label="Buscar por hábito"
+					value={search}
+					onChangeText={setSearch}
+					placeholder="Rotinas, tarefas e metas semanais"
+					autoCorrect={false}
+					returnKeyType="search"
+				/>
+				{search ? (
+					<Button
+						variant="ghost"
+						label="Limpar busca"
+						onPress={() => setSearch("")}
+					/>
+				) : null}
+			</View>
 			<QueryState query={insights} loadingLabel="Carregando insights…">
-				{(data) => (
-					<View className="gap-8">
-						<InsightGroup title="Rotinas" rows={data.routines} />
-						<InsightGroup title="Tarefas" rows={data.tasks} />
-						{data.unknown.length > 0 ? (
-							<InsightGroup title="Sem classificação" rows={data.unknown} />
-						) : null}
-						<Text className="text-sm text-night-muted">
-							A taxa segue a contagem do mapa. Uma conclusão atrasada conta no
-							dia do registro e mantém a falta no dia previsto. As tarefas ficam
-							fora da taxa das rotinas.
-						</Text>
-					</View>
-				)}
+				{(data) => {
+					const visibleWeeks = matchingRows(weeklyRows, search);
+					const props = { search, onOpen: open, statuses };
+					return (
+						<View className="gap-8">
+							{search.trim() &&
+							!matchingRows(data.rows, search).length &&
+							!visibleWeeks.length ? (
+								<Text
+									accessibilityLiveRegion="polite"
+									className="text-base text-night-muted"
+								>
+									Nenhum resultado para essa busca.
+								</Text>
+							) : null}
+							<InsightGroup title="Rotinas" rows={data.routines} {...props} />
+							<InsightGroup title="Tarefas" rows={data.tasks} {...props} />
+							{data.unknown.length ? (
+								<InsightGroup
+									title="Sem classificação"
+									rows={data.unknown}
+									{...props}
+								/>
+							) : null}
+							{weekly.data?.status === "ready" ? (
+								visibleWeeks.length ? (
+									<View className="gap-3">
+										<DisplayText
+											accessibilityRole="header"
+											weight="semibold"
+											className="text-xl text-night-foreground"
+										>
+											Metas semanais
+										</DisplayText>
+										<Text className="text-sm text-night-muted">
+											Somente semanas completas encerradas até ontem.
+										</Text>
+										{visibleWeeks.map(
+											({ habit, status, current, previous }) => {
+												const rate = (r: typeof current) =>
+													r.ratio === null
+														? "Sem dados"
+														: Math.round(r.ratio * 100) +
+															"% · " +
+															r.completed +
+															"/" +
+															r.possible;
+												const change = comparisonLabel(
+													percentagePointChange(
+														current.ratio === null
+															? null
+															: Math.round(current.ratio * 100),
+														previous.ratio === null
+															? null
+															: Math.round(previous.ratio * 100)
+													)
+												);
+												return (
+													<PressableScale
+														key={habit.id}
+														accessibilityRole="button"
+														accessibilityHint="Ver evolução"
+														className="min-h-touch gap-1 rounded-xl border border-night-border bg-night-surface p-4 active:bg-night-surface-raised"
+														onPress={() => open(habit.id)}
+													>
+														<Text className="text-base font-semibold text-night-foreground">
+															{habit.name} · {status}
+														</Text>
+														<Text className="text-sm text-night-foreground">
+															Atual · {rate(current)}
+														</Text>
+														<Text className="text-sm text-night-muted">
+															Anterior · {rate(previous)}
+														</Text>
+														{change ? (
+															<Text className="text-sm text-night-accent-text">
+																{change}
+															</Text>
+														) : null}
+													</PressableScale>
+												);
+											}
+										)}
+									</View>
+								) : null
+							) : weekly.isPending ? null : (
+								<Text className="text-sm text-night-muted">
+									Histórico semanal indisponível. Sincronize para atualizar.
+								</Text>
+							)}
+							<Text className="text-sm text-night-muted">
+								A taxa segue a contagem do mapa. Uma conclusão atrasada conta no
+								dia do registro e mantém a falta no dia previsto. As tarefas
+								ficam fora da taxa das rotinas.
+							</Text>
+						</View>
+					);
+				}}
 			</QueryState>
 
-			{noHabits ||
+			{search.trim() ||
+			noHabits ||
 			!currentSummary.data ||
 			(needsPreviousYear && previousSummary.data === undefined) ? null : (
 				<TrendSection days={trendDays} today={today} />
 			)}
-			{noHabits || !currentSummary.data ? null : (
+			{search.trim() || noHabits || !currentSummary.data ? null : (
 				<HighlightsSection
 					days={currentSummary.data}
 					today={today}
@@ -186,12 +338,8 @@ export function InsightsScreen() {
 					currentYear
 				/>
 			)}
-			{noHabits ? null : (
-				<PerHabitSection
-					habits={activeHabits}
-					today={today}
-					onSelect={handleSelectHabit}
-				/>
+			{search.trim() || noHabits ? null : (
+				<PerHabitSection habits={activeHabits} today={today} onSelect={open} />
 			)}
 		</Screen>
 	);
@@ -200,17 +348,25 @@ export function InsightsScreen() {
 function InsightGroup({
 	title,
 	rows,
+	search,
+	onOpen,
+	statuses,
 }: {
 	title: string;
 	rows: readonly InsightHabitRow[];
+	search: string;
+	onOpen: (id: string) => void;
+	statuses: ReadonlyMap<string, string>;
 }) {
+	const visible = matchingRows(rows, search);
 	const { current, previous } = useMemo(
-		() => summarizeInsightGroup(rows),
-		[rows]
+		() => summarizeInsightGroup(visible),
+		[visible]
 	);
 	const change = comparisonLabel(
 		percentagePointChange(current.percent, previous.percent)
 	);
+	if (search.trim() && !visible.length) return null;
 
 	return (
 		<View className="gap-3">
@@ -294,14 +450,19 @@ function InsightGroup({
 			{rows.length > 0 ? (
 				<View className="overflow-hidden rounded-xl border border-night-border bg-night-surface">
 					<FlatList
-						data={rows}
+						data={visible}
 						keyExtractor={(row) => row.habit.id}
 						scrollEnabled={false}
 						initialNumToRender={12}
 						maxToRenderPerBatch={12}
 						windowSize={5}
 						renderItem={({ item, index }) => (
-							<InsightHabitItem row={item} divider={index > 0} />
+							<InsightHabitItem
+								onOpen={onOpen}
+								status={statuses.get(item.habit.id)}
+								row={item}
+								divider={index > 0}
+							/>
 						)}
 					/>
 				</View>
@@ -313,12 +474,18 @@ function InsightGroup({
 const InsightHabitItem = memo(function InsightHabitItem({
 	row,
 	divider,
+	onOpen,
+	status,
 }: {
 	row: InsightHabitRow;
 	divider: boolean;
+	onOpen: (id: string) => void;
+	status?: string;
 }) {
 	const { habit, current, previous } = row;
-	const subtitle = habitPeriodSubtitle(habit);
+	const subtitle = [status, habitPeriodSubtitle(habit)]
+		.filter(Boolean)
+		.join(" · ");
 	const change = comparisonLabel(
 		percentagePointChange(
 			current.possible ? Math.round(current.ratio * 100) : null,
@@ -335,8 +502,10 @@ const InsightHabitItem = memo(function InsightHabitItem({
 			: "Sem dados no período anterior";
 
 	return (
-		<View
-			accessible
+		<PressableScale
+			accessibilityRole="button"
+			accessibilityHint="Ver evolução"
+			onPress={() => onOpen(habit.id)}
 			accessibilityLabel={`${habit.name}${subtitle ? `, ${subtitle}` : ""}. Atual: ${currentText}. ${previousText}${change ? ". " + change : ""}`}
 			className={`gap-1.5 px-4 py-3.5 ${divider ? "border-t border-night-border" : ""}`}
 		>
@@ -365,6 +534,6 @@ const InsightHabitItem = memo(function InsightHabitItem({
 					<Text className="text-sm text-night-accent-text">{change}</Text>
 				) : null}
 			</View>
-		</View>
+		</PressableScale>
 	);
 });

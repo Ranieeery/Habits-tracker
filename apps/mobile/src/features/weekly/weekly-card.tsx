@@ -47,14 +47,19 @@ export function WeeklyCard({
 	today,
 	date,
 	management = false,
-}: { date: string; management?: boolean } & WeeklyProps) {
+	onDismissDetail,
+}: {
+	date: string;
+	management?: boolean;
+	onDismissDetail?: () => void;
+} & WeeklyProps) {
 	const { newId, now } = useServices();
 	const zone = useUserTimeZone();
 	const record = useRecordWeekly();
 	const busy = useRef(false);
 	const lastQuick = useRef<number | null>(null);
 	const [openedDay, setOpenedDay] = useState(today);
-	const [open, setOpen] = useState(false);
+	const [open, setOpen] = useState(!!onDismissDetail);
 	const [editing, setEditing] = useState(false);
 	const [dirty, setDirty] = useState(false);
 	const [selected, select] = useState(date);
@@ -124,7 +129,8 @@ export function WeeklyCard({
 					accept: dismiss,
 				});
 			else dismiss();
-		} else setOpen(false);
+		} else if (onDismissDetail) onDismissDetail();
+		else setOpen(false);
 	};
 	const save = async (ops: WeeklyMutation[], success: () => void) => {
 		if (busy.current) return;
@@ -373,56 +379,66 @@ export function WeeklyCard({
 		);
 	const input = weeklyInput(goal, amount, hours);
 	return (
-		<View className="gap-2 rounded-xl border border-night-border bg-night-surface p-3">
-			<Button
-				variant="ghost"
-				label={r.name}
-				accessibilityHint="Abrir detalhe semanal"
-				onPress={begin}
-			/>
-			{!open ? info : null}
-			{!open && goal.type === "days" ? (
-				<View className="flex-row flex-wrap gap-1">
-					{s.days.map((d, i) => (
-						<View
-							key={d.date}
-							accessible
-							accessibilityLabel={
-								fmt(d.date) + " · " + weeklyDayLabel(r, d, today, goal)
-							}
-							className={
-								d.date === today
-									? "items-center rounded-md border border-night-accent-text px-1 py-1"
-									: "items-center px-1 py-1"
-							}
-						>
-							<Text className="text-sm text-night-muted">
-								{["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][i]}
-							</Text>
-							<Text className="text-base font-bold text-night-accent-text">
-								{d.total ? "✓" : !d.active ? "∕" : d.date > today ? "·" : "—"}
-							</Text>
+		<>
+			{!onDismissDetail ? (
+				<View className="gap-2 rounded-xl border border-night-border bg-night-surface p-3">
+					<Button
+						variant="ghost"
+						label={r.name}
+						accessibilityHint="Abrir detalhe semanal"
+						onPress={begin}
+					/>
+					{!open ? info : null}
+					{!open && goal.type === "days" ? (
+						<View className="flex-row flex-wrap gap-1">
+							{s.days.map((d, i) => (
+								<View
+									key={d.date}
+									accessible
+									accessibilityLabel={
+										fmt(d.date) + " · " + weeklyDayLabel(r, d, today, goal)
+									}
+									className={
+										d.date === today
+											? "items-center rounded-md border border-night-accent-text px-1 py-1"
+											: "items-center px-1 py-1"
+									}
+								>
+									<Text className="text-sm text-night-muted">
+										{["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][i]}
+									</Text>
+									<Text className="text-base font-bold text-night-accent-text">
+										{d.total
+											? "✓"
+											: !d.active
+												? "∕"
+												: d.date > today
+													? "·"
+													: "—"}
+									</Text>
+								</View>
+							))}
 						</View>
-					))}
+					) : null}
+					{!open && date !== today && date < today ? (
+						<Text className="text-sm text-night-muted">
+							Neste dia · {value(day.total)}
+						</Text>
+					) : null}
+					{!open && editable && !s.completedOn ? (
+						<Button
+							label={quick}
+							disabled={disabled}
+							onPress={() => act("quick", activeDate, true)}
+						/>
+					) : null}
+					{!open ? (
+						<>
+							{feedback}
+							{popup}
+						</>
+					) : null}
 				</View>
-			) : null}
-			{!open && date !== today && date < today ? (
-				<Text className="text-sm text-night-muted">
-					Neste dia · {value(day.total)}
-				</Text>
-			) : null}
-			{!open && editable && !s.completedOn ? (
-				<Button
-					label={quick}
-					disabled={disabled}
-					onPress={() => act("quick", activeDate, true)}
-				/>
-			) : null}
-			{!open ? (
-				<>
-					{feedback}
-					{popup}
-				</>
 			) : null}
 			{open ? (
 				<BottomSheet
@@ -706,6 +722,6 @@ export function WeeklyCard({
 					{feedback}
 				</BottomSheet>
 			) : null}
-		</View>
+		</>
 	);
 }

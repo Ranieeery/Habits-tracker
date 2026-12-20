@@ -115,3 +115,15 @@ SQLite v11 stores the [weekly mirror](../../docs/ARCHITECTURE.md#metas-semanais)
 Use `features/weekly` for [weekly UI](../../docs/P3-METAS-SEMANAIS.md#etapa-4-implementada). Keep active ordering independent of completion. Apply `weeklyMapGrid` only to the display grid and keep weekly IDs out of daily summary queries.
 
 Resolve push taps with `notificationDestination`. Reset the selected day with the account's current date before navigating to Hoje. Preserve legacy history links.
+
+For [range insights](../../docs/ARCHITECTURE.md#insights-por-intervalo), pass both windows to `store.readInsightRange` together. Read only ready snapshots and refresh after sync, even if the weekly ledger did not change.
+
+Use `useInsightReport` for individual habit details. Keep the selected window and filters on the detail screen while opening a day or week. Invalidate `queryKeys.insights` after local writes.
+
+Weekly Review reads the selected week through `useReviewReport`. Use `reviewPeriod` to follow the account's calendar and `weeklyReview` to project the local snapshot. Keep the week selected when opening a day or a weekly routine.
+
+Pass the map kind through `evolution` navigation with the local dates. Render `InsightDetail.chart` from the same offline snapshot as the rows. Resolve the selected bounds against the latest series after sync.
+
+Use `useInsightWindows` to read both annual comparison windows together. Keep the year and filter override inside the sheet. Require a ready local snapshot and previous facts before showing a comparison.
+
+After a weekly push, reconcile a newer account sequence once in the same sync cycle. Keep the report snapshot checks in place even after reconciliation.

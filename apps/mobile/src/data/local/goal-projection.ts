@@ -26,7 +26,7 @@ export interface GoalView {
 	history: GoalHistory;
 	entries: GoalProgressEntry[];
 }
-function replay(
+export function replayGoal(
 	state: SyncState,
 	view: GoalView,
 	m: GoalMutation,
@@ -138,7 +138,7 @@ export async function projectGoals(
 			// Offline proposals keep their original account day while waiting for the server.
 			if (
 				item.state === "failed" ||
-				!replay(
+				!replayGoal(
 					state,
 					view,
 					item.mutation,
@@ -158,7 +158,7 @@ export async function projectGoals(
 		if (selected) {
 			if (
 				candidate &&
-				!replay(state, view, candidate, settings.timezone, rollout, now)
+				!replayGoal(state, view, candidate, settings.timezone, rollout, now)
 			)
 				throw new DataError(
 					"conflict",

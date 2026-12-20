@@ -1,3 +1,4 @@
+import { EvolutionTrigger } from "../insights/evolution-trigger.tsx";
 import { GoalControls } from "../habits/goal-controls.tsx";
 import {
 	type CalendarDate,
@@ -186,6 +187,12 @@ export function HabitCard({
 				)}
 			</div>
 			<div className="ml-auto flex max-w-full flex-wrap items-center justify-end">
+				{supported && (
+					<EvolutionTrigger
+						id={management?.primaryId ?? habit.id}
+						name={habit.name}
+					/>
+				)}
 				{actions}
 			</div>
 			{!overdueActions && supported && (

@@ -4,6 +4,42 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.41.1 Integração de Insights
+
+- [ ] Em aparelho Android sincronizado, desligar a rede, concluir uma tarefa e registrar progresso diário e semanal. Reiniciar o app e conferir os saldos locais. Reconectar e verificar se o primeiro ciclo de sincronização já restabelece os relatórios sem duplicar os valores.
+- [ ] Com TalkBack, fonte ampliada e movimento reduzido, navegar na revisão por um dia sem previsão, um com zero conclusões, Hoje e uma data futura. Verificar o retorno do foco no detalhe, na composição e no mapa. Repetir nos dois temas.
+- [ ] Em ambiente de teste, interromper a leitura da referência do detalhe. Conferir o período atual, usar **Tentar novamente** e trocar de conta. Nenhum resultado da conta anterior deve reaparecer.
+- [ ] Após autorização de publicação, acompanhar o workflow, conferir as versões ativas, a consulta de relatórios na web e a atualização no aparelho. Ver [runbook](DEPLOYMENT.md).
+
+## 2.41.0 Comparação entre anos
+
+- [ ] No mapa, selecionar um dia e dois hábitos diários. Abrir **Comparar com outro ano**, mudar o ano, abrir a composição e limpar o filtro dentro do relatório. Fechar e conferir o foco, o dia, o período e a seleção originais.
+- [ ] Conferir mês, trimestre e ano em curso, fevereiro bissexto, primeiro dia do intervalo e ausência de ano anterior. Comparar itens de mesmo nome com IDs distintos e valores de unidades diferentes.
+- [ ] Com uma meta semanal, conferir um registro no último dia do mês cujo sábado caia no mês seguinte. O registro aparece no mês de origem e a semana conta no mês de fechamento.
+- [ ] No Android sincronizado, repetir offline antes e depois de uma correção. Conferir pendências, conflitos e histórico incompleto. Usar TalkBack e fonte ampliada. Na web, testar o teclado e o retorno do foco. Repetir nos dois temas.
+
+## 2.40.0 Evolução e valores
+
+- [ ] Em **Ver evolução**, alternar Cumprimento e Valores, selecionar uma barra e combinar com **Não cumpridas**. Abrir um registro, corrigir e voltar. Conferir trecho, resumo e foco ao limpar a seleção.
+- [ ] Comparar as barras com os textos da [amostra de páginas e minutos](P4-INSIGHTS-APROFUNDADOS.md#5-valores-médias-e-frequência). Conferir ausência de dados, zero, excedente, estorno e recuperação posterior ao período. Trocar o alvo e depois a unidade.
+- [ ] Abrir pelo mapa em mês, trimestre e ano. Conferir limites de calendário, semanas parciais e seleção de metas semanais pelo sábado.
+- [ ] No Android, expandir uma série longa com TalkBack e fonte ampliada. Corrigir offline, reabrir e sincronizar. Conferir que o valor entra uma vez. Na web, navegar com teclado. Repetir nos dois temas.
+
+## 2.39.0 Revisão semanal
+
+- [ ] Em Insights, abrir **Revisão semanal** e somar os sete dias da última semana encerrada. Comparar a soma com Planejado. Abrir um dia, corrigir um registro permitido e voltar à mesma semana.
+- [ ] Ir para **Semana atual** e conferir Hoje separado e avanço bloqueado. Acompanhar a virada de sábado para domingo no fuso da conta. No domingo, conferir “Ainda não há dias encerrados”.
+- [ ] Conferir uma falta, uma dispensa e um adiamento para outra semana. Recuperar um atraso e verificar o vínculo na origem e um único crédito na semana da recuperação.
+- [ ] Consultar uma semana apenas com metas flexíveis. Conferir o saldo, os dias disponíveis, as exclusões e o acesso aos sete subtotais. Abrir também uma semana vazia.
+- [ ] No Android, alterar um registro offline e reabrir a revisão antes e depois de sincronizar. Com TalkBack e fonte ampliada, conferir datas, resultados e destinos. Repetir a navegação na web por teclado em ambos os temas.
+
+## 2.38.0 Evolução por hábito
+
+- [ ] Com TalkBack e fonte ampliada, buscar uma rotina com nome longo em Insights. Alternar entre 4 e 12 semanas e distinguir ausência de dados, 0% e pendências. Repetir com teclado na web nos dois temas.
+- [ ] Abrir pelo mapa com seleção única e por Hábitos. Conferir a linha do tempo de uma tarefa adiada, as mudanças de meta de uma rotina e uma recuperação fora da janela. Filtrar a lista e conferir que o resumo permanece igual.
+- [ ] Abrir dia e semana, corrigir um lançamento permitido e voltar. Conferir recálculo, filtro, foco e posição. Verificar também uma data bloqueada.
+- [ ] No Android sincronizado, registrar progresso em modo avião, reabrir o aplicativo e conferir o detalhe. Reconectar e verificar pendências e conflitos. Trocar de conta e conferir que a primeira sincronização incompleta não mostra dados da conta anterior.
+
 ## 2.36.0 Avisos semanais
 
 Usar conta de teste e completar também os [cenários de interface](#2350-metas-semanais).

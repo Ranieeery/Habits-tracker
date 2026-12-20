@@ -68,6 +68,10 @@ export default function AppLayout() {
 							<Stack.Screen name="(tabs)" options={{ headerShown: false }} />
 							<Stack.Screen name="day/[date]" options={{ title: "" }} />
 							<Stack.Screen
+								name="weekly-review"
+								options={{ title: "Revisão semanal" }}
+							/>
+							<Stack.Screen
 								name="habit/new"
 								options={{ title: "Novo hábito", presentation: "modal" }}
 							/>
@@ -78,6 +82,10 @@ export default function AppLayout() {
 							<Stack.Screen
 								name="habit/about/[id]"
 								options={{ title: "Hábito" }}
+							/>
+							<Stack.Screen
+								name="habit/evolution/[id]"
+								options={{ title: "Evolução" }}
 							/>
 							<Stack.Screen name="settings" options={{ title: "Ajustes" }} />
 							<Stack.Screen

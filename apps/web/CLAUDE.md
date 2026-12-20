@@ -95,3 +95,13 @@ Use `useHabitGoals` and `useWriteGoal` from `lib/goals.ts`. Resolve the version 
 ## Weekly routines
 
 Use `useWeeklyRange` and `useRecordWeekly` in `features/weekly` for the [account-scoped feed](../../docs/ARCHITECTURE.md#leitura-semanal-nas-interfaces). Preserve mutation IDs on network retries. Weekly filters are exclusive and never change daily counts.
+
+Use `insightReportQuery` for [range reports](../../docs/ARCHITECTURE.md#insights-por-intervalo). Supply the signed-in account, time zone and local date. Keep the daily overview on `insightsFactsQuery`. Open `EvolutionTrigger` in place so closing the dialog restores the originating search, filter and focus.
+
+Weekly Review uses `reviewPeriod` for navigation and `weeklyReview` for counts. Request only `current` through `insightReportQuery` and reuse the day and week dialogs for edits.
+
+Render the detail chart from `InsightDetail.chart`. Keep the map kind on the detail period and use `insightDetailWindows` for the API request. Restore keyboard focus to the selected bar when clearing a segment.
+
+Load annual comparisons only when opened. Use `annualPeriods` and pass both windows to `insightReportQuery`. Scope the filter override to the dialog so the underlying map stays intact.
+
+Observe session changes in every report. Only habit detail may request a current-only fallback on reference transport failure. Never apply it to context, authorization or revision errors.

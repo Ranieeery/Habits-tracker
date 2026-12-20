@@ -1,6 +1,14 @@
+import { EvolutionTrigger } from "./evolution-trigger.tsx";
+import { useWeeklyRange } from "../weekly/use-weekly.ts";
+import { Input } from "@/components/ui/input.tsx";
+import { managementHabitsQuery } from "@/lib/queries.ts";
 import { type Habit, isSupportedSchedule } from "@habits/contracts";
 import {
 	percentagePointChange,
+	matchesHabitName,
+	managementLabels,
+	managementLists,
+	insightWeeklyRows,
 	addDays,
 	formatDayMonthYear,
 	parseCalendarDate,
@@ -8,7 +16,13 @@ import {
 	summarizeMergedYear,
 } from "@habits/core";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
+import {
+	Dialog,
+	DialogContent,
+	DialogTitle,
+	DialogTrigger,
+} from "@/components/ui/dialog.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Progress } from "@/components/ui/progress.tsx";
 import {
@@ -20,10 +34,21 @@ import { useServices } from "@/lib/services.ts";
 import { useToday, useUserTimeZone } from "@/lib/use-today.ts";
 import { insightPeriods } from "./insights-data.ts";
 
+const WeeklyReview = lazy(() => import("./weekly-review.tsx"));
+
 export function InsightsPage() {
 	const { api } = useServices();
 	const today = useToday();
 	const [weeks, setWeeks] = useState<4 | 12>(4);
+	const [search, setSearch] = useState("");
+	const management = useQuery(managementHabitsQuery(api));
+	const period = insightPeriods([], today, weeks);
+	const weekly = useWeeklyRange(
+		period.previousFrom,
+		period.to,
+		undefined,
+		true
+	);
 	const facts = useQuery(insightsFactsQuery(api, today));
 	const timeZone = useUserTimeZone();
 	const organization = useQuery(organizationQuery(api));
@@ -45,6 +70,19 @@ export function InsightsPage() {
 			group.push(completion);
 			byHabit.set(completion.habit_id, group);
 		}
+		const lists = managementLists({
+			habits: data.habits,
+			firsts: management.data?.firsts ?? {},
+			today,
+			organization: organization.data,
+			options: { timeZone, reschedules: index },
+		});
+		const status = new Map(
+			[...lists.active, ...lists.history].map((item) => [
+				item.habit.id,
+				managementLabels[item.status],
+			])
+		);
 		const hidden = mergedSourceIds(data.habits, organization.data);
 		const byId = new Map(data.habits.map((h) => [h.id, h]));
 		const merges = new Map(
@@ -61,6 +99,7 @@ export function InsightsPage() {
 				const records = participants.flatMap((h) => byHabit.get(h.id) ?? []);
 				return {
 					habit,
+					status: status.get(habit.id),
 					...insightPeriods(
 						years.flatMap((year) =>
 							summarizeMergedYear(
@@ -80,17 +119,32 @@ export function InsightsPage() {
 					),
 				};
 			});
-	}, [organization.data, facts.data, today, timeZone, weeks]);
+	}, [organization.data, facts.data, today, timeZone, weeks, management.data]);
 	const routines: Row[] = [];
 	const tasks: Row[] = [];
 	const unknown: Row[] = [];
 	for (const row of rows) {
+		if (!matchesHabitName(row.habit.name, search)) continue;
 		const category = habitClassification(row.habit, organization.data);
 		if (category === "routine") routines.push(row);
 		else if (category === "task") tasks.push(row);
 		else unknown.push(row);
 	}
-	const period = insightPeriods([], today, weeks);
+	const weeklyRows = useMemo(
+		() =>
+			weekly.data
+				? insightWeeklyRows(
+						weekly.data.routines,
+						weekly.data.entries,
+						today,
+						weeks
+					)
+				: [],
+		[weekly.data, today, weeks]
+	);
+	const weeklies = weeklyRows.filter((row) =>
+		matchesHabitName(row.habit.name, search)
+	);
 	const format = (date: string) => date.split("-").reverse().join("/");
 	return (
 		<section
@@ -125,6 +179,20 @@ export function InsightsPage() {
 					>
 						12 semanas
 					</Button>
+					<Dialog>
+						<DialogTrigger asChild>
+							<Button variant="outline">Revisão semanal</Button>
+						</DialogTrigger>
+						<DialogContent
+							className="grid-cols-[minmax(0,1fr)] gap-5 p-4 sm:max-w-2xl sm:p-6"
+							aria-describedby={undefined}
+						>
+							<DialogTitle className="pr-10">Revisão semanal</DialogTitle>
+							<Suspense fallback={<p role="status">Carregando revisão…</p>}>
+								<WeeklyReview />
+							</Suspense>
+						</DialogContent>
+					</Dialog>
 				</div>
 			</header>
 			<p aria-live="polite" className="text-sm text-night-muted">
@@ -148,10 +216,52 @@ export function InsightsPage() {
 				</div>
 			) : (
 				<>
-					<InsightGroup title="Rotinas" rows={routines} />
-					<InsightGroup title="Tarefas" rows={tasks} />
+					<div className="flex flex-wrap items-center gap-2">
+						<label htmlFor="insight-search" className="font-semibold">
+							Buscar por hábito
+						</label>
+						<Input
+							id="insight-search"
+							type="search"
+							value={search}
+							onChange={(event) => setSearch(event.target.value)}
+							placeholder="Rotina, tarefa ou meta semanal"
+						/>
+						{search && (
+							<Button variant="ghost" onClick={() => setSearch("")}>
+								Limpar busca
+							</Button>
+						)}
+					</div>
+					{search &&
+						!routines.length &&
+						!tasks.length &&
+						!unknown.length &&
+						!weeklies.length && <p role="status">Nenhum hábito encontrado.</p>}
+					{(!search || routines.length > 0) && (
+						<InsightGroup weeks={weeks} title="Rotinas" rows={routines} />
+					)}
+					{(!search || tasks.length > 0) && (
+						<InsightGroup weeks={weeks} title="Tarefas" rows={tasks} />
+					)}
+					{weeklies.length > 0 && (
+						<InsightGroup
+							weeks={weeks}
+							title="Metas semanais"
+							rows={weeklies}
+						/>
+					)}
+					{weekly.isError && (
+						<Button variant="outline" onClick={() => void weekly.refetch()}>
+							Recarregar metas semanais
+						</Button>
+					)}
 					{unknown.length > 0 && (
-						<InsightGroup title="Sem classificação" rows={unknown} />
+						<InsightGroup
+							weeks={weeks}
+							title="Sem classificação"
+							rows={unknown}
+						/>
 					)}
 					<p className="text-sm text-night-muted">
 						A taxa segue a contagem do mapa. Uma conclusão atrasada conta no dia
@@ -165,11 +275,20 @@ export function InsightsPage() {
 }
 
 type Row = {
-	habit: Habit;
-	current: { completed: number; possible: number; ratio: number };
-	previous: { completed: number; possible: number; ratio: number };
+	habit: Habit | { id: string; name: string };
+	status?: string;
+	current: { completed: number; possible: number; ratio: number | null };
+	previous: { completed: number; possible: number; ratio: number | null };
 };
-function InsightGroup({ title, rows }: { title: string; rows: Row[] }) {
+function InsightGroup({
+	title,
+	rows,
+	weeks,
+}: {
+	title: string;
+	rows: Row[];
+	weeks: 4 | 12;
+}) {
 	const total = (key: "current" | "previous") => {
 		const completed = rows.reduce((n, row) => n + row[key].completed, 0);
 		const possible = rows.reduce((n, row) => n + row[key].possible, 0);
@@ -210,7 +329,7 @@ function InsightGroup({ title, rows }: { title: string; rows: Row[] }) {
 				<p className="text-night-muted">Nenhum dado para mostrar.</p>
 			) : (
 				<div className="overflow-hidden rounded-xl border border-night-border bg-night-surface">
-					{rows.map(({ habit, current, previous }) => (
+					{rows.map(({ habit, current, previous, status }) => (
 						<div
 							key={habit.id}
 							className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,auto)] sm:items-center sm:gap-5 border-b border-night-border px-4 py-4 last:border-0"
@@ -218,31 +337,37 @@ function InsightGroup({ title, rows }: { title: string; rows: Row[] }) {
 							<span className="min-w-0 [overflow-wrap:anywhere] font-medium">
 								{habit.name}
 								<span className="block text-sm font-normal text-night-muted">
-									{isSupportedSchedule(habit.schedule) &&
+									{"schedule" in habit &&
+										isSupportedSchedule(habit.schedule) &&
 										(habit.schedule.type === "once"
 											? "Em " + formatDayMonthYear(habit.schedule.date)
 											: habit.schedule.type === "deadline"
 												? "Até " + formatDayMonthYear(habit.schedule.due_date)
 												: null)}
-									{habit.archived_at !== null && " (arquivado)"}
+									{status && <span className="block">{status}</span>}
 								</span>
+								<EvolutionTrigger
+									id={habit.id}
+									name={habit.name}
+									period={weeks}
+								/>
 							</span>
 							<div className="min-w-0 tabular-nums sm:text-right">
 								<p>
 									{current.possible
-										? `${Math.round(current.ratio * 100)}% · ${current.completed} de ${current.possible}`
+										? `${Math.round((current.ratio ?? 0) * 100)}% · ${current.completed} de ${current.possible}`
 										: "Nada previsto no período"}
 								</p>
 								<p className="text-sm text-night-muted">
 									{previous.possible
-										? `Anterior: ${Math.round(previous.ratio * 100)}% · ${previous.completed} de ${previous.possible}`
+										? `Anterior: ${Math.round((previous.ratio ?? 0) * 100)}% · ${previous.completed} de ${previous.possible}`
 										: "Sem dados no período anterior"}
 								</p>
 								{current.possible > 0 && previous.possible > 0 && (
 									<p className="text-sm font-medium text-night-accent-text">
 										{variation(
-											Math.round(current.ratio * 100),
-											Math.round(previous.ratio * 100)
+											Math.round((current.ratio ?? 0) * 100),
+											Math.round((previous.ratio ?? 0) * 100)
 										)}
 									</p>
 								)}

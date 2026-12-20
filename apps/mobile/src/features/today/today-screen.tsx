@@ -28,6 +28,7 @@ import {
 import { useToday } from "@/data/today.ts";
 import { DayView } from "@/features/day/day-screen.tsx";
 import { HabitFilter } from "@/features/heatmap/habit-filter.tsx";
+import { AnnualComparisonSheet } from "@/features/heatmap/annual-comparison-sheet.tsx";
 import { HeatmapGrid } from "@/features/heatmap/heatmap-grid.tsx";
 import { HeatmapLegend } from "@/features/heatmap/heatmap-legend.tsx";
 import {
@@ -39,7 +40,8 @@ import { OverviewStrip } from "@/features/heatmap/overview-strip.tsx";
 import { TimezoneBanner } from "@/features/settings/timezone-banner.tsx";
 import { TabHeader } from "@/features/shell/tab-header.tsx";
 import { usePalette } from "@/ui/theme.tsx";
-import { IconButton } from "@/ui/button.tsx";
+import { detailHref } from "../insights/detail-model.ts";
+import { Button, IconButton } from "@/ui/button.tsx";
 import { FocusPressable } from "@/ui/focus-pressable.tsx";
 import { DisplayText } from "@/ui/display-text.tsx";
 import { useTodayState } from "./today-state.tsx";
@@ -363,6 +365,30 @@ export function TodayScreen() {
 											/>
 										) : null}
 									</View>
+									<AnnualComparisonSheet
+										kind={period}
+										anchor={interval.start}
+										today={today}
+										firstYear={range.first}
+										habitIds={filterIds}
+									/>
+									{filterIds.length === 1 &&
+									(map.routine || validFilterIds.length === 1) ? (
+										<Button
+											label="Ver evolução"
+											icon="chart-line"
+											variant="secondary"
+											onPress={() =>
+												router.push(
+													detailHref(filterIds[0]!, {
+														kind: period,
+														from: interval.start,
+														to: interval.end > today ? today : interval.end,
+													})
+												)
+											}
+										/>
+									) : null}
 								</>
 							)}
 							{summary.isError && !summary.data ? (
