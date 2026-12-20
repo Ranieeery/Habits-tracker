@@ -33,9 +33,9 @@ As seis etapas foram implementadas e publicadas até a 2.41.1. Ver [validações
 
 ## P5 · Acesso rápido e portabilidade
 
-**Próxima prioridade.** [Plano funcional para revisão](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md). Implementação pendente.
+**Em andamento.** [Plano funcional e critérios de aceite](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md). Conferir a [reordenação em aparelho](MANUAL-CHECKS.md#2420-ordem-manual-no-android).
 
-- [ ] **1. Ordem manual no Android.** Arrastar em Ativos e manter as setas acessíveis nas duas listas.
+- [x] **1. Ordem manual no Android.** A 2.42.0 permite arrastar em Ativos e mantém as setas acessíveis nas duas listas.
 - [ ] **2. Pendências e viabilidade nativa.** Conferir a paridade com Hoje e validar atualização, privacidade e compatibilidade do widget.
 - [ ] **3. Widget Android.** Consultar o resumo ou a lista na tela inicial e abrir Hoje.
 - [ ] **4. Dados e formatos.** Definir e testar a leitura por conta, o JSON completo e as tabelas CSV.

@@ -461,7 +461,7 @@ export function useReorderHabit(onError?: (error: Error) => void) {
 				withSortKeys(previous, changes)
 			);
 		}
-		mutation.mutate({ changes, previous });
+		return mutation.mutateAsync({ changes, previous });
 	};
 
 	return { move };

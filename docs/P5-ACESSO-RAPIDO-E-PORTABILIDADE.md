@@ -1,6 +1,6 @@
 # P5 · Acesso rápido e portabilidade
 
-**Plano funcional para revisão.** As seis etapas do [roadmap](ROADMAP.md#p5--acesso-rápido-e-portabilidade) estão pendentes. As escolhas de interface, formatos e comportamento abaixo são propostas. A implementação, as mudanças de contrato e a publicação dependem de aprovação nas respectivas etapas.
+**Etapa 1 implementada na 2.42.0.** O [roadmap](ROADMAP.md#p5--acesso-rápido-e-portabilidade) acompanha as cinco etapas restantes. As escolhas de interface, formatos e comportamento das etapas 2 a 6 são propostas. A implementação, as mudanças de contrato e a publicação dependem de aprovação nas respectivas etapas.
 
 ## Resultado esperado
 
@@ -14,6 +14,10 @@
 O P5 preserva as regras de conclusão, sequência, recuperação e metas semanais. Ações pelas notificações e reconciliação de lembretes ficam no [P6](ROADMAP.md#p6--notificações-e-experiência-offline). Importação, restauração por arquivo, compartilhamento automático e exportações agendadas ficam fora deste plano.
 
 ## 1. Ordem manual no Android
+
+O modo de reordenação mostra linhas compactas com nomes e controles. A lista normal continua virtualizada. O modo compacto mede as linhas para posicionar o marcador mesmo com nomes em várias linhas. As setas e o arraste usam as mesmas operações locais de cada seção. **Concluir** também fica no rodapé para encerrar o modo sem voltar ao topo.
+
+A validação automática cobre posições, limites, revisões, rolagem e persistência semanal após reabrir a base local. A interação física, a leitura pelo TalkBack e a conferência entre clientes continuam no [roteiro manual](MANUAL-CHECKS.md#2420-ordem-manual-no-android).
 
 ### Entrar, mover e sair
 

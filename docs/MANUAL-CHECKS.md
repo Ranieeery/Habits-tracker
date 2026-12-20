@@ -4,6 +4,13 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.42.0 Ordem manual no Android
+
+- [ ] Em Hábitos → Ativos, confirmar que duas metas semanais sozinhas habilitam Reordenar. Uma rotina e uma meta semanal não permitem troca entre seções. Verificar que Histórico continua sem arraste.
+- [ ] Com nomes longos, fonte ampliada e os dois temas, segurar a alça e arrastar do fim ao início em cada seção. Conferir rolagem nas bordas e marcador de inserção. Rolar fora da alça, soltar fora da seção, voltar durante o gesto e mudar de aba sem gravar uma nova posição.
+- [ ] Usar as setas com TalkBack e movimento reduzido. Conferir extremos desativados, posição anunciada e foco no item movido. Encerrar por Concluir no rodapé.
+- [ ] Sem rede, mover uma tarefa e uma meta semanal, reiniciar e conferir a ordem em Ativos e Hoje sem alterar o progresso. Reconectar e comparar com a web. Testar uma edição concorrente durante o arraste e a revisão de conflitos semanais.
+
 ## 2.41.1 Integração de Insights
 
 - [ ] Em aparelho Android sincronizado, desligar a rede, concluir uma tarefa e registrar progresso diário e semanal. Reiniciar o app e conferir os saldos locais. Reconectar e verificar se o primeiro ciclo de sincronização já restabelece os relatórios sem duplicar os valores.

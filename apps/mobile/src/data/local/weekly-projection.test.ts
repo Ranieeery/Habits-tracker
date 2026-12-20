@@ -1,5 +1,9 @@
 import { it, expect } from "vitest";
-import { weeklyProgress, createWeeklyRoutine } from "@habits/core";
+import {
+	weeklyReorder,
+	weeklyProgress,
+	createWeeklyRoutine,
+} from "@habits/core";
 import type { WeeklyMutation } from "@habits/contracts";
 import type { WeeklyOutboxEntry } from "./weekly-outbox.ts";
 import { createLocalStore } from "./store.ts";
@@ -85,6 +89,39 @@ async function setup() {
 	]);
 	return { store, open };
 }
+
+it("retains a weekly reorder and its progress across an offline restart", async () => {
+	const { store, open } = await setup();
+	const other = {
+		...create,
+		habit_id: id(11),
+		mutation_id: id(12),
+		name: "Ler",
+		version: { ...version, id: id(13) },
+	};
+	for (const m of [create, add, other])
+		await localWeekly(store, "alice", sat, sat, late, m.habit_id, m);
+	const before = await localWeekly(store, "alice", sat, sat, late);
+	const target = before.routines[1]!;
+	let seq = 20;
+	const changes = weeklyReorder(
+		before.routines,
+		target.id,
+		0,
+		() => id(seq++),
+		late
+	);
+	for (const op of changes)
+		await localWeekly(store, "alice", sat, sat, late, op.habit_id, op);
+	const after = await localWeekly(open(), "alice", sat, sat, late);
+	expect(after.routines.map((r) => r.id)).toEqual([
+		target.id,
+		before.routines[0]!.id,
+	]);
+	expect(after.entries).toEqual(before.entries);
+	expect(after.pending).toHaveLength(3 + changes.length);
+	expect(after.blocked).toEqual([]);
+});
 
 it("projects offline creation, progress and a version change across restart and local Sunday", async () => {
 	const { store, open } = await setup();
