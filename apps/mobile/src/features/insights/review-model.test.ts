@@ -1,7 +1,17 @@
 import { describe, it, expect } from "vitest";
 import { reviewPeriod } from "@habits/core";
+import { reviewDayLabel } from "./review-label.ts";
 
 describe("weekly review on device", () => {
+	it("distinguishes a real zero from unscheduled, current and future days for TalkBack", () => {
+		const today = "2026-12-15";
+		expect(reviewDayLabel("2026-12-13", today, "0/2")).toContain("0 de 2");
+		expect(reviewDayLabel("2026-12-14", today, "—")).toContain("Sem previsão");
+		expect(reviewDayLabel(today, today, "—")).toContain(
+			"Hoje, fora do balanço"
+		);
+		expect(reviewDayLabel("2026-12-16", today, "—")).toContain("Dia futuro");
+	});
 	it("opens the last closed week and only reads through today on the live page", () => {
 		const today = "2026-12-15";
 		const last = reviewPeriod(today);

@@ -118,4 +118,5 @@ export async function syncWeekly(
 		pages.some((p) => p.reset || p.routines.length || p.entries.length)
 	)
 		changed();
+	return sent ? pages[pages.length - 1]!.facts_seq : undefined;
 }

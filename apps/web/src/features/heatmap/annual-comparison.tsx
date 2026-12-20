@@ -4,12 +4,15 @@ import {
 	type AnnualSide,
 	type HeatmapPeriod,
 } from "@habits/core";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Select } from "@/components/ui/select.tsx";
-import { insightReportQuery } from "@/lib/insight-range.ts";
-import { queryKeys } from "@/lib/queries.ts";
+import {
+	insightReportQuery,
+	isReportInterruption,
+} from "@/lib/insight-range.ts";
+import { sessionQuery } from "@/lib/queries.ts";
 import { useServices } from "@/lib/services.ts";
 import { useToday, useUserTimeZone } from "@/lib/use-today.ts";
 
@@ -75,9 +78,9 @@ function Report({
 	today: string;
 	ids: readonly string[];
 }) {
-	const { api } = useServices();
+	const { api, auth } = useServices();
 	const timeZone = useUserTimeZone();
-	const user = useQueryClient().getQueryData<{ id: string }>(queryKeys.session);
+	const { data: user } = useQuery({ ...sessionQuery(auth), enabled: false });
 	const query = useQuery({
 		...insightReportQuery(
 			api,
@@ -91,14 +94,15 @@ function Report({
 	});
 	const result = useMemo(() => {
 		const data = query.data;
-		return data?.previous
+		return data?.previous &&
+			(!query.isError || isReportInterruption(query.error))
 			? annualComparison(
 					{ current: data.current, previous: data.previous },
 					windows,
 					{ today, timeZone, habitIds: ids }
 				)
 			: null;
-	}, [query.data, windows, today, timeZone, ids]);
+	}, [query.data, query.error, query.isError, windows, today, timeZone, ids]);
 	if (!user) return <p role="alert">Entre novamente para comparar os anos.</p>;
 	if (query.isPending)
 		return (

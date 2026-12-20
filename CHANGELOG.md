@@ -24,6 +24,7 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ### Fixed
 
+- Version 2.41.1 refreshes Android reports after queued weekly progress syncs and clarifies screen reader labels in Weekly Review. On web, habit details keep the current period available when the previous period fails to load and let you retry. Reports follow account changes.
 - Version 2.32.1 lets web users retry the same progress entry when the server reports a temporary write conflict. Retrying keeps the original identifier so it cannot count twice.
 
 ### Added

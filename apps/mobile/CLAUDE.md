@@ -125,3 +125,5 @@ Weekly Review reads the selected week through `useReviewReport`. Use `reviewPeri
 Pass the map kind through `evolution` navigation with the local dates. Render `InsightDetail.chart` from the same offline snapshot as the rows. Resolve the selected bounds against the latest series after sync.
 
 Use `useInsightWindows` to read both annual comparison windows together. Keep the year and filter override inside the sheet. Require a ready local snapshot and previous facts before showing a comparison.
+
+After a weekly push, reconcile a newer account sequence once in the same sync cycle. Keep the report snapshot checks in place even after reconciliation.

@@ -830,10 +830,22 @@ it("projects offline daily, goal and weekly queues in one account snapshot and r
 	});
 	const entries: WeeklyProgressEntry[] = [];
 	const flags = { protocol: 1, weekly_version: 1 } as const;
+	// A weekly entry and its updated routine each advance sync_state.seq.
+	// The first daily pull happens before weekly.push.
+	const dailyPull = server.pull;
+	const goalPull = server.goals!.pull;
+	server.pull = async (...args) => {
+		const page = await dailyPull(...args);
+		return { ...page, facts_seq: page.facts_seq! + 2 * entries.length };
+	};
+	server.goals!.pull = async (...args) => {
+		const page = await goalPull(...args);
+		return { ...page, facts_seq: page.facts_seq + 2 * entries.length };
+	};
 	server.weekly = {
 		pull: async () => ({
 			...flags,
-			facts_seq: 1 + accepted.length,
+			facts_seq: 1 + accepted.length + 2 * entries.length,
 			has_more: false,
 			cursor: "w" + entries.length,
 			routines: [{ ...weekly, revision: 1 + entries.length }],
@@ -947,6 +959,8 @@ it("projects offline daily, goal and weekly queues in one account snapshot and r
 			{ from: date, to: date, ratio: 1 },
 		]);
 		expect(chart?.values).toHaveLength(1);
+		expect(chart?.compliance.summary).toBe("1/1 · 100%");
+		expect(chart?.values[0]?.summary).toBe("60 min");
 		expect(chart?.values[0]?.points).toMatchObject([
 			{ from: date, to: date, ratio: 1 },
 		]);

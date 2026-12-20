@@ -17,6 +17,7 @@ import { PressableScale } from "@/ui/pressable-scale.tsx";
 import { Screen } from "@/ui/screen.tsx";
 import { EmptyState, QueryState } from "@/ui/states.tsx";
 import { WeeklyOccurrence } from "./detail-screen.tsx";
+import { reviewDayLabel } from "./review-label.ts";
 
 function Results({
 	title,
@@ -205,7 +206,12 @@ export function WeeklyReviewScreen() {
 												disabled={future}
 												accessibilityState={{ disabled: future }}
 												accessibilityRole="button"
-												accessibilityHint={future ? "Dia futuro" : "Abrir dia"}
+												accessibilityLabel={reviewDayLabel(
+													d.date,
+													today,
+													d.score
+												)}
+												accessibilityHint={future ? undefined : "Abrir dia"}
 												className="min-h-touch flex-row flex-wrap items-center justify-between gap-2 border-b border-night-border py-3 active:bg-night-surface-raised"
 												onPress={() => day(d.date)}
 											>

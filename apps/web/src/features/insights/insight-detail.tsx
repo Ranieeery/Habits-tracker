@@ -17,7 +17,7 @@ import {
 	type InsightDetailPeriod,
 	type InsightDetailRow,
 } from "@habits/core";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import {
@@ -27,7 +27,7 @@ import {
 	DialogTrigger,
 } from "@/components/ui/dialog.tsx";
 import { insightReportQuery } from "@/lib/insight-range.ts";
-import { organizationQuery, queryKeys } from "@/lib/queries.ts";
+import { organizationQuery, sessionQuery } from "@/lib/queries.ts";
 import { useServices } from "@/lib/services.ts";
 import { useToday, useUserTimeZone } from "@/lib/use-today.ts";
 import { DayView } from "../day/day-view.tsx";
@@ -47,8 +47,8 @@ export default function InsightDetail({
 	id: string;
 	initial: InsightDetailPeriod;
 }) {
-	const { api } = useServices();
-	const user = useQueryClient().getQueryData<{ id: string }>(queryKeys.session);
+	const { api, auth } = useServices();
+	const { data: user } = useQuery({ ...sessionQuery(auth), enabled: false });
 	const today = useToday(),
 		timeZone = useUserTimeZone();
 	const [period, setPeriod] = useState(initial);
@@ -63,7 +63,8 @@ export default function InsightDetail({
 			timeZone,
 			today,
 			current,
-			previous ?? undefined
+			previous ?? undefined,
+			true
 		),
 		enabled: !!user,
 	});
@@ -170,7 +171,19 @@ export default function InsightDetail({
 								? "Ainda não há dias encerrados"
 								: rangeLabel({ ...current, to: through })}
 						</p>
-						{previous && (
+						{previous && !report.data.previous && (
+							<div role="alert" className="mt-3 text-sm">
+								<p>Não foi possível carregar o período anterior.</p>
+								<Button
+									variant="link"
+									disabled={report.isFetching}
+									onClick={() => void report.refetch()}
+								>
+									Tentar novamente
+								</Button>
+							</div>
+						)}
+						{previous && report.data.previous && (
 							<div className="mt-3 border-t border-night-border-strong pt-3 text-sm">
 								<p>
 									Anterior · {model.previous}

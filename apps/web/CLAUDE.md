@@ -103,3 +103,5 @@ Weekly Review uses `reviewPeriod` for navigation and `weeklyReview` for counts. 
 Render the detail chart from `InsightDetail.chart`. Keep the map kind on the detail period and use `insightDetailWindows` for the API request. Restore keyboard focus to the selected bar when clearing a segment.
 
 Load annual comparisons only when opened. Use `annualPeriods` and pass both windows to `insightReportQuery`. Scope the filter override to the dialog so the underlying map stays intact.
+
+Observe session changes in every report. Only habit detail may request a current-only fallback on reference transport failure. Never apply it to context, authorization or revision errors.

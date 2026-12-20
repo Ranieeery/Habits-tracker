@@ -1,6 +1,6 @@
 # P4 · Insights aprofundados
 
-**Etapas 1 a 5 implementadas.** O [roadmap](ROADMAP.md) acompanha as entregas. A [base dos relatórios](#etapa-1-implementada) alimenta o [detalhe por hábito](#etapa-2-implementada).
+**Etapas 1 a 5 implementadas e integração local da etapa 6 concluída.** O [roadmap](ROADMAP.md) acompanha as entregas. A [base dos relatórios](#etapa-1-implementada) alimenta o [detalhe por hábito](#etapa-2-implementada).
 
 ## Objetivo
 
@@ -150,7 +150,7 @@ A 2.37.0 prepara os relatórios sem alterar a aba Insights. O [contrato e as gar
 
 - [Períodos](../packages/core/src/insight-periods.test.ts) e [comparações](../packages/core/src/insight-comparison.test.ts) cobrem janelas adjacentes, virada de domingo em fusos distintos, corte de ano bissexto, seleção por ID e unidades incompatíveis.
 - [Métricas](../packages/core/src/insight-metrics.test.ts) conferem 4/5 no planejado, 5/6 no mapa e treino 3/3, além de pausas, faltas, dispensa, prazo antecipado, união, recuperação e estorno. O resumo fechado vai até ontem. A linha de hoje fica disponível separadamente.
-- [API](../apps/api/test/insight-range.test.ts), [web](../apps/web/src/lib/insight-range.test.ts) e [Android](../apps/mobile/src/data/sync/goal-sync.test.ts) verificam leitura paginada, isolamento, projeção e reconciliação. A etapa 6 ainda precisa conferir a experiência nas duas telas, o custo com volume alto e o uso em aparelho.
+- [API](../apps/api/test/insight-range.test.ts), [web](../apps/web/src/lib/insight-range.test.ts) e [Android](../apps/mobile/src/data/sync/goal-sync.test.ts) verificam leitura paginada, isolamento, projeção e reconciliação. Ver a [integração local](#etapa-6-integração-local) e os limites de validação em aparelho.
 
 ## Etapa 2 implementada
 
@@ -184,15 +184,42 @@ O [modelo compartilhado](../packages/core/src/annual-comparison.ts) usa uma leit
 
 Os [testes do core](../packages/core/src/annual-comparison.test.ts) cobrem anos bissextos, composição, filtros e semanas entre anos. Os testes da web verificam a troca de referência, o retorno ao mapa e o servidor antigo. No Android, o teste SQLite compara a projeção local antes e depois da sincronização e verifica a indisponibilidade de uma referência incompleta. A [lista manual](MANUAL-CHECKS.md#2410-comparação-entre-anos) inclui o uso em aparelho.
 
+## Etapa 6. Integração local
+
+Na 2.41.1, o detalhe web preserva o intervalo atual completo se a leitura do período anterior for interrompida pelo transporte e oferece **Tentar novamente**. O Android reconcilia a sequência da conta após o envio de progresso semanal no mesmo ciclo. As [garantias de leitura](ARCHITECTURE.md#insights-por-intervalo) permanecem válidas quando a conta muda ou há outra gravação concorrente.
+
+- O cenário de 60 minutos sobre uma meta de 60 produz 1/1 e 100% na [API com D1 temporário](../apps/api/test/insight-range.test.ts), na [leitura paginada web](../apps/web/src/lib/insight-range.test.ts) e no [SQLite antes e depois da sincronização](../apps/mobile/src/data/sync/goal-sync.test.ts). São cenários equivalentes em ambientes isolados.
+- O [teste de métricas](../packages/core/src/insight-metrics.test.ts) confere a recomposição do mapa, da revisão e da comparação ao desfazer uma união e reaproveitar uma tarefa. Também cobre recuperação entre dezembro e janeiro, inclusive após desfazer.
+- A leitura web envia somente datas e cursor na consulta de intervalo. O filtro é aplicado localmente. A rota interna do Android usa ID, período e datas. Os testes de custo registram apenas contagens. A revisão dos caminhos de relatório não encontrou envio de nomes, termos de busca ou justificativas para logs ou telemetria.
+- No navegador com dados simulados, o detalhe e a revisão ficaram sem rolagem horizontal a 390 px no tema escuro e 1366 px no claro, com fonte a 125% e movimento reduzido. A seleção por teclado devolveu o foco à barra ao limpar e ao botão de origem após fechar. A revisão no Android distingue dias sem previsão, zero, Hoje e futuro nos rótulos acessíveis.
+- A compilação da web, a exportação Android pelo Metro e a simulação local dos dois Workers passaram. O verificador de migrações conferiu as 18 existentes. Não houve migração nova nem publicação.
+- **Pendente**. Não havia aparelho no ADB. Executar o [roteiro em aparelho](MANUAL-CHECKS.md#2411-integração-de-insights) e, após autorização, publicar pelo workflow normal e conferir as três entregas.
+
+### Custo local dos relatórios
+
+O [teste de D1](../apps/api/test/insight-cost.test.ts) usa 120 rotinas diárias e 1.200 conclusões entre 2022 e 2026. A data simulada é 10/01/2027. A leitura inclui as margens para vínculos de recuperação, autenticação e configurações. O teste conta chamadas a `bind`, inclusive as de cada instrução em lote. Não detectaria instruções sem parâmetros. Os bytes representam o JSON sem compressão.
+
+| Leitura          | Requisições | Consultas no total | Máximo por requisição | Máximo de parâmetros por instrução |  Bytes |
+| ---------------- | ----------: | -----------------: | --------------------: | ---------------------------------: | -----: |
+| Lista de hábitos |           1 |                  3 |                     3 |                                  1 | 29.456 |
+| Ano de 2026      |           6 |                 72 |                    12 |                                  9 | 75.264 |
+| Ano de 2025      |           9 |                108 |                    12 |                                  9 | 98.233 |
+
+A comparação consumiu 15 requisições e 173.497 bytes. A paginação limita o trabalho por invocação, mas o custo total cresce com a quantidade de registros. A lista acima mede somente a leitura de hábitos. O teste não mede CPU de produção nem latência de rede.
+
+Em outro cenário, o [perfil de cálculo](../scripts/profile-insights.mjs) usou 100 rotinas com 80% de conclusões. A mediana de cinco execuções após aquecimento no Node 24 local foi de 205 ms para comparar dois anos com 58.400 conclusões e 28 ms para projetar os dois períodos de 12 semanas da lista com 13.440 conclusões. Esses tempos excluem renderização, banco e rede. O desempenho em aparelho ainda precisa ser medido. Ver [como reproduzir](DEVELOPMENT.md#testes-e-qualidade).
+
 ## Matriz mínima de aceite
 
+Os itens marcados têm cobertura local combinando testes de regra, integração e interface. As verificações físicas seguem no [roteiro manual](MANUAL-CHECKS.md#2411-integração-de-insights).
+
 - [x] Validar 28 e 84 dias até ontem, períodos anteriores adjacentes, virada de ano, mudança de fuso e horário de verão. Confirmar 0/5, 0/0 e +20 p.p.
-- [ ] Conferir o exemplo de 4/5, uma recuperação e treino 3/3. Abrir os registros que explicam 5/6 no mapa e 4/5 no planejado.
-- [ ] Testar prazo antecipado, adiamento para outra semana, recuperação que atravessa o ano, pausa, dispensa, falta e alteração retroativa. Desfazer e conferir a recomposição.
-- [ ] Consultar tarefa unida, desfazer união, reaproveitar com outro ID e mover entre Geral e Arquivados. Conferir ausência de dupla contagem.
-- [ ] Abrir a revisão no domingo, no sábado e com somente metas semanais. De quatro semanas com duas cumpridas, uma abaixo e uma dispensada, obter 2/3. Repetir com semana parcial e sem amostra.
-- [ ] Reproduzir 0, 10 e 30 páginas, valor decimal, excesso, estorno e recuperação tardia. Trocar unidade e modo sem conectar séries incompatíveis.
+- [x] Conferir o exemplo de 4/5, uma recuperação e treino 3/3. Abrir os registros que explicam 5/6 no mapa e 4/5 no planejado.
+- [x] Testar prazo antecipado, adiamento para outra semana, recuperação que atravessa o ano, pausa, dispensa, falta e alteração retroativa. Desfazer e conferir a recomposição.
+- [x] Consultar tarefa unida, desfazer união, reaproveitar com outro ID e mover entre Geral e Arquivados. Conferir ausência de dupla contagem.
+- [x] Abrir a revisão no domingo, no sábado e com somente metas semanais. De quatro semanas com duas cumpridas, uma abaixo e uma dispensada, obter 2/3. Repetir com semana parcial e sem amostra.
+- [x] Reproduzir 0, 10 e 30 páginas, valor decimal, excesso, estorno e recuperação tardia. Trocar unidade e modo sem conectar séries incompatíveis.
 - [x] Comparar mês, trimestre e ano, incluindo fevereiro de 2024 e 2023, primeiro dia do período, semana que cruza dezembro e janeiro, filtro múltiplo e hábito ausente em um ano.
-- [ ] Confirmar paridade entre API, web e Android com os mesmos fatos. Simular paginação interrompida, API antiga, conta trocada, reenvio, conflito, reinício offline e reconexão.
+- [x] Confirmar paridade entre API, web e Android com os mesmos fatos. Simular paginação interrompida, API antiga, conta trocada, reenvio, conflito, reinício offline e reconexão.
 - [ ] Verificar telas estreitas e largas, ambos os temas, nomes longos, teclado, TalkBack, fonte ampliada, movimento reduzido e retorno de foco após abrir um registro.
-- [ ] Documentar custos da leitura anual e da lista de hábitos com histórico extenso. Conferir ausência de consultas por item e de dados pessoais em URLs, telemetria e logs.
+- [x] Documentar custos da leitura anual e da lista de hábitos com histórico extenso. Conferir ausência de consultas por item e de dados pessoais em URLs, telemetria e logs.

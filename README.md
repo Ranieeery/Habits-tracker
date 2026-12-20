@@ -21,7 +21,9 @@ Rastreador de hábitos pessoal com heatmap no estilo das contribuições do GitH
 - **Repetições flexíveis:** dias da semana, a cada N dias, dias do mês, data única, todo ano e **tarefas com prazo** ("Até uma data").
 - **Hoje** com ordem personalizada, opção de desfazer e grupos Com prazo e Próximos. No desktop, selecione um dia da semana abaixo do mapa e consulte a agenda dos próximos 14 dias. Em telas estreitas, a faixa dos últimos sete dias permite consultar o histórico sem abrir o mapa anual.
 - **Editar dias passados** até 30 dias atrás, depois de uma confirmação.
-- **Insights** com comparação de períodos, filtros no mapa e organização de tarefas em grupos. Ao reutilizar uma tarefa anterior, o histórico fica reunido.
+- **Insights** permite buscar um hábito, abrir **Ver evolução**, filtrar uma barra e conferir os registros do período. **Revisão semanal** separa o planejado das recuperações e das metas semanais.
+- **Hoje → Mapa → Comparar com outro ano** compara o mês, trimestre ou ano com a mesma seleção. Abra **Composição** para conferir os resultados.
+- **Hábitos** permite agrupar tarefas e consultar o histórico de execuções anteriores.
 - **Exceções por ocorrência** com dispensa, falta justificada ou sem justificativa e opção de desfazer.
 - **Adiamentos** de data única, dias do mês, dias da semana, intervalos e repetição anual, sem alterar as demais datas.
 - **Menu de ações** em cada linha (editar, adiar, dispensar, registrar falta, ver descrição, arquivar), **descrições** com [Markdown](DESIGN.md#descrições), ordem personalizada, arquivar e apagar com "Desfazer".

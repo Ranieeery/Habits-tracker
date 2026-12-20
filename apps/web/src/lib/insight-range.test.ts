@@ -4,7 +4,7 @@ import {
 	WEEKLY_VERSION_HEADER,
 	type InsightFacts,
 } from "@habits/contracts";
-import { insightMetrics } from "@habits/core";
+import { insightMetrics, insightDetail } from "@habits/core";
 import { describe, expect, it } from "vitest";
 import {
 	apiError,
@@ -150,4 +150,97 @@ describe("range reads", () => {
 			keys.length
 		);
 	});
+});
+
+it("never downgrades a context switch or cancellation to a transport failure", async () => {
+	for (const response of [
+		json({ ...page, ...older, user_id: "other" }),
+		apiError(401, "unauthorized"),
+		json({ ...page, ...older, timezone: "UTC" }),
+	]) {
+		const { api } = client(json(page), response);
+		await expect(
+			readInsightReport(api, context, range, older, undefined, true)
+		).rejects.toThrow();
+	}
+});
+it("discards partial reference pages and never sends names or filters in request URLs", async () => {
+	const { api, requests } = client(
+		json(page),
+		json({ ...more, ...older }),
+		apiError(503, "internal_error")
+	);
+	expect(
+		await readInsightReport(api, context, range, older, undefined, true)
+	).toEqual({ current: facts, previous: null });
+	expect(requests).toHaveLength(3);
+	for (const request of requests) {
+		const url = new URL(request.url);
+		expect([...url.searchParams.keys()].sort()).toEqual(
+			url.searchParams.has("cursor") ? ["cursor", "from", "to"] : ["from", "to"]
+		);
+		expect(url.href).not.toContain("Ler");
+		expect(url.href).not.toContain(id);
+	}
+});
+
+it("projects the same 60/60-minute result from paginated facts as D1 and offline SQLite", async () => {
+	const date = range.from;
+	const interval = { from: date, to: date };
+	const version = "00000000-0000-4000-8000-000000000003";
+	const { api } = client(
+		json({
+			...more,
+			...interval,
+			facts: {
+				...facts,
+				goalStates: [
+					{
+						habit_id: id,
+						revision: 2,
+						history: [
+							{
+								id: version,
+								effective_date: date,
+								goal: { type: "duration", target: 60, step: 15 },
+							},
+						],
+					},
+				],
+			},
+		}),
+		json({
+			...page,
+			...interval,
+			facts: {
+				...facts,
+				habits: [],
+				completions: [{ habit_id: id, date, deleted_at: null }],
+				goalEntries: [
+					{
+						mutation: {
+							type: "progress.add",
+							date,
+							origin_date: date,
+							habit_id: id,
+							amount: 60,
+							mutation_id: "00000000-0000-4000-8000-000000000004",
+							goal_version_id: version,
+							created_at: 1,
+						},
+						delta: 60,
+					},
+				],
+			},
+		})
+	);
+	const report = await readInsightReport(api, context, interval);
+	const chart = insightDetail(report!, {
+		habitId: id,
+		period: { ...interval, kind: "month" },
+		today: context.today,
+		timeZone: context.timeZone,
+	})?.chart;
+	expect(chart?.compliance.summary).toBe("1/1 · 100%");
+	expect(chart?.values[0]?.summary).toBe("60 min");
 });

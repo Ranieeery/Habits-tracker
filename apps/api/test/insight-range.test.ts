@@ -7,6 +7,7 @@ import {
 	type WeeklyMutation,
 	type Habit,
 } from "@habits/contracts";
+import { insightDetail } from "@habits/core";
 import { it, expect, beforeEach } from "vitest";
 import {
 	bearerOf,
@@ -154,6 +155,18 @@ it("paginates P2, P3 and daily facts together without duplicating receipts or dr
 	});
 	api.setNow("2027-01-04T15:00:00Z");
 	const full = await read();
+	// Same 60/60-minute case as the paginated web and offline Android reads.
+	const detail = insightDetail(
+		{ current: full.facts, previous: null },
+		{
+			habitId: daily.habit_id,
+			period: { from: date, to: date, kind: "month" },
+			today: full.today,
+			timeZone: full.timezone,
+		}
+	);
+	expect(detail?.chart?.compliance.summary).toBe("1/1 · 100%");
+	expect(detail?.chart?.values[0]?.summary).toBe("60 min");
 	expect(full.facts).toMatchObject({
 		completions: [{ date }],
 		goalEntries: [{ delta: 60 }],

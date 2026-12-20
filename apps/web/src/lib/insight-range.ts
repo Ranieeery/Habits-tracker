@@ -56,6 +56,15 @@ function assemble(pages: InsightFacts[]): InsightFacts {
 
 class StaleSnapshot extends Error {}
 
+/** A transport failure can leave the last complete snapshot usable. An
+ * account, clock, contract or revision mismatch cannot. */
+export function isReportInterruption(error: unknown) {
+	return (
+		error instanceof TypeError ||
+		(error instanceof ApiClientError && error.status >= 500)
+	);
+}
+
 async function readSnapshot(
 	api: ApiClient,
 	{ from, to }: DateWindow,
@@ -112,20 +121,29 @@ async function readSnapshot(
 	}
 }
 
-/** Publish both windows together. A concurrent edit invalidates both. */
+/** A concurrent edit invalidates both windows. A detail view may still show
+ * the complete current period when transport fails on the reference. */
 export async function readInsightReport(
 	api: ApiClient,
 	context: ReportContext,
 	current: DateWindow,
 	previous?: DateWindow,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	allowCurrentOnly = false
 ) {
 	for (let attempt = 0; ; attempt++) {
 		try {
 			const a = await readSnapshot(api, current, context, signal);
-			const b = previous
-				? await readSnapshot(api, previous, context, signal)
-				: null;
+			let b: Snapshot | null = null;
+			if (previous) {
+				try {
+					b = await readSnapshot(api, previous, context, signal);
+				} catch (error) {
+					signal?.throwIfAborted();
+					if (!allowCurrentOnly || !isReportInterruption(error)) throw error;
+					return { current: a.facts, previous: null };
+				}
+			}
 			if (
 				b &&
 				(a.facts_seq !== b.facts_seq ||
@@ -155,7 +173,8 @@ export function insightReportQuery(
 	timeZone: string,
 	today: string,
 	current: DateWindow,
-	previous?: DateWindow
+	previous?: DateWindow,
+	allowCurrentOnly = false
 ) {
 	return queryOptions({
 		queryKey: [
@@ -166,6 +185,7 @@ export function insightReportQuery(
 			today,
 			current,
 			previous ?? null,
+			allowCurrentOnly,
 		],
 		queryFn: ({ signal }) =>
 			readInsightReport(
@@ -173,7 +193,8 @@ export function insightReportQuery(
 				{ userId, today, timeZone },
 				current,
 				previous,
-				signal
+				signal,
+				allowCurrentOnly
 			),
 		retry: false,
 	});

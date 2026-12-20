@@ -1,5 +1,9 @@
 import type { Habit, InsightFacts, WeeklyGoal } from "@habits/contracts";
 import { it, expect } from "vitest";
+import { rescheduleIndex } from "./reschedule-index.ts";
+import { annualComparison } from "./annual-comparison.ts";
+import { weeklyReview } from "./weekly-review.ts";
+import { summarizeMergedYear } from "./merged-history.ts";
 import { insightMetrics } from "./insight-metrics.ts";
 const sun = "2026-12-06",
 	mon = "2026-12-07",
@@ -330,4 +334,77 @@ it("does not mark today's recovered obligation actionable or create an extra pen
 		{ status: "recovered", actionable: false },
 		{ actionable: false, recoveredOn: mon },
 	]);
+});
+
+it("reconciles the map, annual comparison and review after undoing a task merge or reusing the task", () => {
+	const task = (id: string) =>
+		habit(id, { name: "Relatório", schedule: { type: "once", date: sun } });
+	const f = facts(task("primary"), task("source"));
+	f.completions = [done("primary", sun), done("source", sun)];
+	f.merges = [
+		{
+			id: "m",
+			primaryId: "primary",
+			sourceIds: ["source"],
+			effectiveDate: mon,
+			startDate: sun,
+		},
+	];
+	const check = (expected: number) => {
+		const current = { from: sun, to: sat };
+		const map = summarizeMergedYear(
+			f.habits,
+			f.completions,
+			{
+				year: 2026,
+				today: sat,
+				timeZone: span.timeZone,
+				reschedules: rescheduleIndex(f.reschedules, f.completions),
+			},
+			f.merges
+		);
+		expect(map.find((day) => day.date === sun)).toMatchObject({
+			completed: expected,
+			possible: expected,
+		});
+		const annual = annualComparison(
+			{ current: f, previous: facts() },
+			{ current, previous: { from: "2025-12-06", to: "2025-12-12" } },
+			{ ...span, habitIds: [] }
+		);
+		expect(annual.sections[0]?.current.summary).toBe(
+			expected + "/" + expected + " · 100%"
+		);
+		expect(weeklyReview(f, span).days[0]?.score).toBe(
+			expected + "/" + expected
+		);
+	};
+	check(1);
+	f.merges = [];
+	check(2);
+	f.habits.push(task("new"));
+	f.completions.push(done("new", sun));
+	check(3);
+});
+it("keeps a recovery across New Year out of both planned numerators and removes its link on undo", () => {
+	const due = "2026-12-31",
+		date = "2027-01-01";
+	const f = facts(habit("task", { schedule: { type: "once", date: due } }));
+	f.completions = [done("task", date)];
+	const read = (day: string) =>
+		insightMetrics(f, {
+			from: day,
+			to: day,
+			today: "2027-01-02",
+			timeZone: span.timeZone,
+		});
+	expect(read(due).occurrences[0]).toMatchObject({
+		done: false,
+		recoveredOn: date,
+	});
+	expect(read(date).recoveries).toMatchObject([{ dueDate: due }]);
+	expect(read(date).planned.possible).toBe(0);
+	f.completions = [];
+	expect(read(due).occurrences[0]?.recoveredOn).toBeNull();
+	expect(read(date).recoveries).toEqual([]);
 });

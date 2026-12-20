@@ -4,12 +4,12 @@ import {
 	weeklyReview,
 	type ReviewRow,
 } from "@habits/core";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { insightReportQuery } from "@/lib/insight-range.ts";
-import { queryKeys } from "@/lib/queries.ts";
+import { sessionQuery } from "@/lib/queries.ts";
 import { useServices } from "@/lib/services.ts";
 import { useToday, useUserTimeZone } from "@/lib/use-today.ts";
 import { DayDialog, WeekLink } from "./insight-detail.tsx";
@@ -21,8 +21,8 @@ export default function WeeklyReview() {
 		timeZone = useUserTimeZone();
 	const [selection, select] = useState<string>();
 	const { week, previous, next, current } = reviewPeriod(today, selection);
-	const { api } = useServices();
-	const user = useQueryClient().getQueryData<{ id: string }>(queryKeys.session);
+	const { api, auth } = useServices();
+	const { data: user } = useQuery({ ...sessionQuery(auth), enabled: false });
 	const report = useQuery({
 		...insightReportQuery(api, user?.id ?? "", timeZone, today, current),
 		enabled: !!user,

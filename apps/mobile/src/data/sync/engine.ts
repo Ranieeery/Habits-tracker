@@ -494,9 +494,32 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 			if (!goals && (await store.readGoalOutbox(user)).length)
 				throw new Error("Goal API unavailable");
 			await refreshSettings(user);
-			await syncWeekly(store, transport, user, PULL_PAGE_SIZE, () => {
-				changed = true;
-			});
+			const weeklySeq = await syncWeekly(
+				store,
+				transport,
+				user,
+				PULL_PAGE_SIZE,
+				() => {
+					changed = true;
+				}
+			);
+			// A weekly write can advance the account sequence after pullAll.
+			// Reconcile once from the committed cursor. Concurrent writes can
+			// still overtake us, so reports retain their snapshot checks.
+			if (
+				goals &&
+				weeklySeq !== undefined &&
+				(await store.getGoalCursor(user))?.facts_seq !== weeklySeq
+			) {
+				const latest = await negotiateGoals(
+					store,
+					transport,
+					user,
+					PULL_PAGE_SIZE
+				);
+				if (!latest) throw new Error("Goal API unavailable");
+				changed = (await pullAll(user, latest)) || changed;
+			}
 			const at = now();
 			await store.setMeta("initial_sync_done", "1");
 			await store.setMeta("last_synced_at", String(at));

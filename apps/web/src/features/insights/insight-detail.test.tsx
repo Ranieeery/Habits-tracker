@@ -35,7 +35,12 @@ const weekly = {
 		{ id: USER.id, effective_date: sunday, goal: { type: "days", target: 3 } },
 	],
 };
-function setup(path = "/insights", old = false, withHistory = false) {
+function setup(
+	path = "/insights",
+	old = false,
+	withHistory = false,
+	interruptReference = false
+) {
 	const weeklyStart = withHistory ? "2026-09-06" : sunday;
 	const weeklyRoutine = {
 		...weekly,
@@ -68,6 +73,10 @@ function setup(path = "/insights", old = false, withHistory = false) {
 				}),
 			"GET /v1/insights/range": (request) => {
 				const params = new URL(request.url).searchParams;
+				if (interruptReference && params.get("to") === "2026-09-10") {
+					interruptReference = false;
+					return json({}, 503);
+				}
 				return old
 					? json({}, 404)
 					: json({
@@ -249,4 +258,20 @@ it("switches weekly goals to values with textual bars and resets selection when 
 	await user.click(detail.getByRole("button", { name: "12 semanas" }));
 	await detail.findByRole("region", { name: "Evolução" });
 	expect(detail.queryByRole("button", { name: "Limpar seleção" })).toBeNull();
+});
+
+it("preserves complete current results when the reference fails and retries both windows", async () => {
+	const { user } = setup("/insights", false, false, true);
+	await user.click(
+		await screen.findByRole("button", { name: "Ver evolução de Meditação" })
+	);
+	const dialog = within(
+		await screen.findByRole("dialog", { name: "Meditação" })
+	);
+	await dialog.findByText("Não foi possível carregar o período anterior.");
+	expect(dialog.getByText("4% · 1/28")).toBeVisible();
+	expect(dialog.queryByText(/Anterior ·/)).toBeNull();
+	await user.click(dialog.getByRole("button", { name: "Tentar novamente" }));
+	expect(await dialog.findByText(/Anterior ·/)).toBeVisible();
+	expect(dialog.queryByRole("alert")).toBeNull();
 });
