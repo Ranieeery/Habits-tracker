@@ -1,4 +1,5 @@
 import { NotificationNotice } from "@habits/contracts";
+import { notificationRevision } from "../../data/notification-revision.ts";
 import {
 	notificationSession,
 	readNotificationBinding,
@@ -19,15 +20,21 @@ const generic = {
 };
 
 /** The OS delivery and its default tap are independent of this in-app toast. */
-export async function foregroundNotice(services: Context, content: Content) {
+export async function foregroundNotice(
+	services: Context,
+	content: Content,
+	showTitles = true
+) {
 	const { local, auth } = services;
 	const session = notificationSession(local);
+	const revision = notificationRevision(local);
 	const data = content.data ?? {};
 	try {
 		if (session.aborted || !(await auth.getCookie())) return null;
 		const owner = await local.getMeta("user_id");
 		if (!owner || session.aborted) return null;
-		let allowText = false;
+		let message: Content = data.kind === "test" ? content : generic;
+		let expiresAt: number | undefined;
 		if ("notice" in data) {
 			if (
 				typeof data.notice !== "string" ||
@@ -42,32 +49,34 @@ export async function foregroundNotice(services: Context, content: Content) {
 				session.aborted
 			)
 				return null;
-			const mode = await local.claimPushNotice(owner, notice, services.now());
+			const result = await local.claimPushNotice(owner, notice, services.now());
 			if (
-				!mode ||
+				!result ||
 				(await readNotificationBinding(services)) !== notice.binding ||
 				session.aborted ||
 				services.now() >= notice.expires_at
 			)
 				return null;
-			allowText =
-				mode === "content" &&
-				(await local.getSettings())?.show_titles_in_notifications === true;
-		} else {
-			// Legacy digests have no owner proof. Keep their text out of a new session.
-			allowText = data.kind === "test" || data.kind === "reminder";
+			expiresAt = notice.expires_at;
+			if (
+				showTitles &&
+				result !== "generic" &&
+				(await local.getSettings())?.show_titles_in_notifications === true
+			)
+				message = result;
 		}
 		if ((await local.getMeta("user_id")) !== owner || session.aborted)
 			return null;
 		if (
-			!allowText ||
-			(content.body?.length ?? 0) > 240 ||
-			(content.title?.length ?? 0) > 120
+			expiresAt !== undefined &&
+			(notificationRevision(local) !== revision || services.now() >= expiresAt)
 		)
+			return null;
+		if ((message.body?.length ?? 0) > 240 || (message.title?.length ?? 0) > 120)
 			return generic;
 		return {
-			title: content.title ?? "Habits",
-			body: content.body ?? undefined,
+			title: message.title ?? "Habits",
+			body: message.body ?? undefined,
 		};
 	} catch {
 		// Unknown envelopes and unavailable storage must not expose a stale title.

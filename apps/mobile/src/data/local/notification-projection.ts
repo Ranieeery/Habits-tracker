@@ -10,7 +10,9 @@ export type LocalNotificationInput = Pick<
 	NotificationInput,
 	"kind" | "date" | "nowMs" | "allowCompletion"
 >;
-export type LocalNotification = ReturnType<typeof notificationDecision>;
+export type LocalNotification = ReturnType<typeof notificationDecision> & {
+	pending?: boolean;
+};
 
 function forbidden(): never {
 	throw new Error("Notification projection cannot allocate IDs");
@@ -43,10 +45,13 @@ export async function projectNotification(
 			state: snapshot.status === "ready" ? "conflict" : "incomplete",
 		});
 	}
-	return notificationDecision({
-		...input,
-		settings,
-		state: snapshot.pending ? "pending" : "ready",
-		facts: snapshot.facts,
-	});
+	return {
+		pending: snapshot.pending,
+		...notificationDecision({
+			...input,
+			settings,
+			state: snapshot.pending ? "pending" : "ready",
+			facts: snapshot.facts,
+		}),
+	};
 }

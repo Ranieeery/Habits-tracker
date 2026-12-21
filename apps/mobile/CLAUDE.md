@@ -135,4 +135,6 @@ Keep prepared files out of SQLite and query caches. The settings workflow in `sr
 
 ## Notification decisions
 
+Refresh the in-app day summary after local writes, applied sync changes and foreground transitions. Keep it independent of push permissions and server delivery claims. Do not schedule a parallel local alert or modify native tray entries before the [device checks](../../docs/MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android).
+
 LocalStore.readNotification projects the signed-in account's local facts without network calls or writes. Verify the session before consuming it. Preserve unknown counts on incomplete sync and conflicts. Eligibility alone must never trigger a completion. Keep foreground receipt claims separate from default taps and native tray delivery. Invalidate registration on session changes. See [notification rules](../../docs/ARCHITECTURE.md#notificações-push-e-cron).

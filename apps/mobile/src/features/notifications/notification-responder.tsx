@@ -1,3 +1,8 @@
+import {
+	notificationRevision,
+	observeNotifications,
+	refreshNotifications,
+} from "@/data/notification-revision.ts";
 import { foregroundNotice } from "./foreground.ts";
 import { useServices } from "@/data/services.ts";
 import { notificationSession } from "@/data/push-registration.ts";
@@ -6,9 +11,9 @@ import { usePathname, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { useSyncPushRegistration } from "@/data/push-hooks.ts";
 import { notificationDestination } from "@/data/push-logic.ts";
-import { useToday } from "@/data/today.ts";
+import { useLoadedSettings, useToday } from "@/data/today.ts";
 import { useTodayState } from "@/features/today/today-state.tsx";
-import { useToast } from "@/ui/toast.tsx";
+import { useDismissToast, useToast } from "@/ui/toast.tsx";
 
 // With the app open, a reminder only lands in the notification list (no
 // banner, no sound); the app shows a discreet toast instead.
@@ -34,6 +39,13 @@ export function NotificationResponder() {
 	const router = useRouter();
 	const openingWidget = usePathname() === "/widget-today";
 	const toast = useToast();
+	const dismiss = useDismissToast();
+	const {
+		morning_digest_enabled,
+		reminder_time,
+		show_titles_in_notifications,
+		timezone,
+	} = useLoadedSettings();
 	const { openExpandedHistory, returnToToday } = useTodayState();
 	const today = useToday();
 	useSyncPushRegistration();
@@ -70,24 +82,60 @@ export function NotificationResponder() {
 		const responses =
 			Notifications.addNotificationResponseReceivedListener(open);
 		let mounted = true;
+		const session = notificationSession(services.local);
+		let visible: { id: number; revision: number } | null = null;
+		const clearNotice = () => {
+			if (visible) dismiss(visible.id);
+			visible = null;
+		};
+		const unsubscribe = observeNotifications(services.local, () => {
+			if (visible && notificationRevision(services.local) !== visible.revision)
+				clearNotice();
+		});
+		session.addEventListener("abort", clearNotice);
 		const received = Notifications.addNotificationReceivedListener(
 			(notification) => {
-				const session = notificationSession(services.local);
-				void foregroundNotice(services, notification.request.content).then(
-					(message) => {
-						if (mounted && !session.aborted && message)
-							toast("info", message.title, message.body);
-					}
-				);
+				refreshNotifications(services.local);
+				const revision = notificationRevision(services.local);
+				const content = notification.request.content;
+				const kind = content.data?.kind;
+				if (
+					(kind === "digest" && !morning_digest_enabled) ||
+					(kind === "reminder" && !reminder_time)
+				)
+					return;
+				void foregroundNotice(
+					services,
+					content,
+					show_titles_in_notifications
+				).then((message) => {
+					if (
+						!mounted ||
+						session.aborted ||
+						!message ||
+						revision !== notificationRevision(services.local)
+					)
+						return;
+					const id = toast("info", message.title, message.body);
+					visible = kind === "test" ? null : { id, revision };
+				});
 			}
 		);
 		return () => {
 			mounted = false;
+			unsubscribe();
+			session.removeEventListener("abort", clearNotice);
+			clearNotice();
 			responses.remove();
 			received.remove();
 		};
 	}, [
 		services,
+		dismiss,
+		morning_digest_enabled,
+		reminder_time,
+		show_titles_in_notifications,
+		timezone,
 		openingWidget,
 		openExpandedHistory,
 		returnToToday,

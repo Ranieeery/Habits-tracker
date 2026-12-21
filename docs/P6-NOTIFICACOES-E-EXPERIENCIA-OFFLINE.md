@@ -1,6 +1,6 @@
 # P6 · Notificações e experiência offline
 
-**Etapas 1 e 3 implementadas localmente nas versões 2.47.0 e 2.48.0. Etapa 2 com ensaio local concluído e validação física pendente.** A referência para os ensaios físicos é a 2.46.1, build 16. Acompanhar o [roadmap](ROADMAP.md#p6--notificações-e-experiência-offline). Os textos, ações e critérios abaixo descrevem o comportamento pretendido.
+**Etapas 1 e 3 implementadas localmente. A 2.49.0 inclui a parte da etapa 4 que funciona dentro do app. Etapa 2 com ensaio local concluído e validação física pendente.** A referência para os ensaios físicos é a 2.46.1, build 16. Acompanhar o [roadmap](ROADMAP.md#p6--notificações-e-experiência-offline). Os textos, ações e critérios abaixo descrevem o comportamento pretendido.
 
 ## Resultado esperado
 
@@ -112,6 +112,12 @@ No [ensaio com D1 isolado](../apps/api/test/digest.test.ts), dois registros Expo
 **Aceite.** Duas instalações Android de versões diferentes e um navegador recebem o formato compatível no mesmo ciclo. Uma repetição do cron não duplica o envio. Trocar a conta do aparelho invalida a associação antiga. Medir consultas, tamanho das mensagens e envios sem criar uma consulta por hábito.
 
 ## 4. Reconciliação local e resumo da manhã
+
+**Resultado local da 2.49.0.** O Android oferece o resumo em Hoje mesmo sem receber push. Os [testes da consulta](../apps/mobile/src/features/notifications/day-summary.test.ts) cobrem a janela no fuso da conta, alteração offline, virada para o meio-dia, sessão, preferências e leituras concorrentes. Nos [testes de recebimento](../apps/mobile/src/features/notifications/foreground.test.ts), a conclusão da última pendência offline suprimiu o lembrete interno e preservou o resumo com vencimento amanhã. Dados remotos mais novos ou espelho incompleto preservaram uma indicação genérica.
+
+O [roteiro em aparelho](MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android) continua pendente. A bandeja permanece sob controle do sistema. Com o app fechado, em segundo plano ou sem uma oportunidade de execução, o Android pode mostrar o texto enviado pelo servidor antes de conhecer a edição local. Abrir Hoje permite consultar o estado atualizado. Não há agendamento paralelo, substituição ou cancelamento na bandeja nesta versão.
+
+**Critérios da etapa**
 
 Reavaliar ao receber o aviso se houver execução, após uma gravação local relevante, ao retomar o app, após sincronizar ou resolver conflito, ao alterar preferências e na primeira oportunidade após mudança de data ou fuso. Agrupar eventos simultâneos. Ignorar resultados iniciados antes de uma troca de sessão ou de uma gravação mais recente.
 

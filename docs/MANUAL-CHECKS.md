@@ -6,6 +6,13 @@ To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>
 
 ## P6 Viabilidade das notificações no Android
 
+**2.49.0 · Resumo do dia**
+
+- [ ] Com resumo habilitado, criar uma tarefa offline às 08h50 no fuso da conta. Às 09h, em Hoje, abrir o ícone de amanhecer ao lado de Exibir histórico. Conferir contagens, texto, indicação de sincronização pendente e ausência de um segundo alerta. Verificar também sem permissão de push.
+- [ ] Testar os dois temas, tela estreita e fonte ampliada. Com TalkBack, conferir o nome do botão, foco no título ao abrir e retorno ao botão ao fechar. Conferir que a lista e a meta diária mantêm a posição e os totais.
+- [ ] Reconectar, verificar que a indicação de pendência desaparece e concluir a última ocorrência offline. Com vencimento amanhã, manter o resumo. Sem conteúdo, retirar o acesso. Desfazer deve atualizar a consulta sem repetir o aviso.
+- [ ] Ocultar títulos, desligar o resumo, trocar fuso e conta, retomar após meio-dia e consultar um dia anterior. Conferir que nenhum título antigo reaparece. Comparar o aviso dentro do app com a bandeja, que pode conservar o texto do servidor.
+
 Na 2.48.0, testar com dois aparelhos (atual e anterior) e um navegador na mesma conta. Programar resumo e lembrete às 09h. Conferir os dois tipos, repetir a entrega em primeiro plano e reabrir o app. O aviso interno com vínculo só deve aparecer uma vez por tipo no dia. Verificar toque em Hoje com app fechado, troca de conta com entrega atrasada, títulos ocultos, sessão expirada e API anterior. Registrar separadamente o que o sistema exibiu antes da execução do app, sem capturar nomes ou tokens reais.
 
 Usar conta sintética e o [roteiro de medição](../prototypes/android-notifications/README.md#repetir-no-aparelho). Manter separados o build 16 de referência, o protótipo local e o futuro cliente instrumentado.

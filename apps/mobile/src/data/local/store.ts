@@ -1,3 +1,4 @@
+import { invalidateNotifications } from "../notification-revision.ts";
 import {
 	fullHistoryIds,
 	readInsightSnapshot,
@@ -355,7 +356,7 @@ export interface LocalStore
 		user: string,
 		notice: NotificationNotice,
 		now: number
-	): Promise<"generic" | "content" | null>;
+	): Promise<"generic" | LocalNotification["message"]>;
 	getMeta(key: MetaKey): Promise<string | null>;
 	setMeta(key: MetaKey, value: string | null): Promise<void>;
 	/**
@@ -457,7 +458,8 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 		return ready;
 	};
 
-	return bindStore(db);
+	const local: LocalStore = bindStore(db, () => invalidateNotifications(local));
+	return local;
 }
 
 // Reuse getDay and localWeekly on a single transaction. Their usual nested
@@ -475,7 +477,10 @@ function readOnlyDatabase(tx: SqlExecutor): SqlDatabase {
 	};
 }
 
-function bindStore(db: () => Promise<SqlDatabase>): LocalStore {
+function bindStore(
+	db: () => Promise<SqlDatabase>,
+	onPreferencesChanged?: () => void
+): LocalStore {
 	const readOutboxWith = async (tx: SqlExecutor) =>
 		(
 			await tx.all<OutboxRow>(
@@ -565,8 +570,29 @@ function bindStore(db: () => Promise<SqlDatabase>): LocalStore {
 				)
 					return null;
 				await setMetaIn(tx, key, notice.date);
+				// Local edits can supersede the server text only on a matching
+				// snapshot. Consume empty slots too so undo never revives them.
+				if (
+					notice.kind === "digest"
+						? !settings.data.morning_digest_enabled
+						: settings.data.reminder_time === null
+				)
+					return null;
+				if (
+					notice.facts_seq !== row.seq ||
+					notice.organization_version !== row.version
+				)
+					return "generic";
+				const decision = await projectNotification(snapshot, user, {
+					kind: notice.kind,
+					date: notice.date,
+					nowMs: now,
+					allowCompletion: false,
+				});
+				if (!decision || decision.status === "preserve") return "generic";
+				if (decision.status === "remove") return null;
 				return notice.show_titles && settings.data.show_titles_in_notifications
-					? "content"
+					? decision.message
 					: "generic";
 			});
 		},
@@ -956,6 +982,7 @@ function bindStore(db: () => Promise<SqlDatabase>): LocalStore {
 				const userId = await currentUserIdIn(tx);
 				await writeDesktopOrganizationIn(tx, userId, org, options);
 			});
+			onPreferencesChanged?.();
 		},
 		async getRecurringOverdueFrom() {
 			const value = await getMeta("recurring_overdue_from");
@@ -973,6 +1000,7 @@ function bindStore(db: () => Promise<SqlDatabase>): LocalStore {
 		},
 		async setSettings(settings) {
 			await setMetaIn(await db(), "settings", JSON.stringify(settings));
+			onPreferencesChanged?.();
 		},
 
 		async acquireLease(owner, now, ttlMs) {

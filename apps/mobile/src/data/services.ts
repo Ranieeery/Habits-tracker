@@ -1,5 +1,6 @@
 // Everything the UI needs from the outside world, created once per JS context
 // (the app, or the background sync task when the app is not running).
+import { invalidateNotifications } from "./notification-revision.ts";
 import type { ExportDestination } from "./account-export.ts";
 import type { UserSettings } from "@habits/contracts";
 import { uuidV7 } from "@habits/core";
@@ -114,7 +115,10 @@ function createServices(): Services {
 		requireOptionalNativeModule<WidgetBridge>("HabitsWidget")
 	);
 	const engine = createSyncEngine({
-		onLocalWrite: widget.schedule,
+		onLocalWrite: () => {
+			invalidateNotifications(local);
+			widget.schedule();
+		},
 		store: local,
 		transport: createSyncTransport(syncApi, sync.observer),
 		now: systemClock,
@@ -130,6 +134,7 @@ function createServices(): Services {
 			handlers.onUnauthorized();
 		},
 		onDataChanged: () => {
+			invalidateNotifications(local);
 			widget.schedule();
 			handlers.onDataChanged();
 		},
