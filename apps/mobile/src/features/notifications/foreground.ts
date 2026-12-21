@@ -1,3 +1,4 @@
+import type { ReminderPreview } from "../../data/local/store.ts";
 import { NotificationNotice } from "@habits/contracts";
 import { notificationRevision } from "../../data/notification-revision.ts";
 import {
@@ -24,7 +25,7 @@ export async function foregroundNotice(
 	services: Context,
 	content: Content,
 	showTitles = true
-) {
+): Promise<{ title: string; body?: string; preview?: ReminderPreview } | null> {
 	const { local, auth } = services;
 	const session = notificationSession(local);
 	const revision = notificationRevision(local);
@@ -35,6 +36,7 @@ export async function foregroundNotice(
 		if (!owner || session.aborted) return null;
 		let message: Content = data.kind === "test" ? content : generic;
 		let expiresAt: number | undefined;
+		let preview: ReminderPreview | null = null;
 		if ("notice" in data) {
 			if (
 				typeof data.notice !== "string" ||
@@ -62,8 +64,15 @@ export async function foregroundNotice(
 				showTitles &&
 				result !== "generic" &&
 				(await local.getSettings())?.show_titles_in_notifications === true
-			)
+			) {
 				message = result;
+				// Capture the target on receipt, never derive one later from a collective alert.
+				if (notice.kind === "reminder" && notice.show_titles) {
+					preview = await local
+						.previewReminder(owner, notice, services.now())
+						.catch(() => null);
+				}
+			}
 		}
 		if ((await local.getMeta("user_id")) !== owner || session.aborted)
 			return null;
@@ -77,6 +86,7 @@ export async function foregroundNotice(
 		return {
 			title: message.title ?? "Habits",
 			body: message.body ?? undefined,
+			...(preview && { preview }),
 		};
 	} catch {
 		// Unknown envelopes and unavailable storage must not expose a stale title.

@@ -10,6 +10,7 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ### Added
 
+- Version 2.50.0 adds Review to reminders received while the Android app is open. Enable in-app confirmation in notification settings to complete one eligible item after reviewing its name. Offline changes can be undone while still pending. Tapping a system notification continues to open Today.
 - Version 2.49.0 adds a morning summary to Today on Android, including offline edits and a pending sync indicator. In-app reminders check local progress before asking you to complete something. Android may still show the original push before the app runs.
 - Version 2.48.0 filters repeated, expired and previous-account summaries and reminders inside the open Android app when paired with a compatible server. Tapping a notification still opens Today.
 - Version 2.47.0 prepares Android to calculate morning summaries and reminders from the same rules as the server, including unsynced changes on the device. Delivery and notification buttons remain unchanged.

@@ -297,6 +297,12 @@ Regras:
 
 ## Notificações push e cron
 
+Na 2.50.0, o Android oferece **Revisar** no lembrete recebido em primeiro plano. A [prévia local](../apps/mobile/src/data/local/reminder-actions.ts) só existe com a preferência local ativa, vínculo da sessão, nomes visíveis, janela válida, versões coincidentes e espelho completo sem alterações pendentes. O app identifica uma única ocorrência binária ao receber o aviso e volta a conferir o nome, o hábito, a origem e a data efetiva antes da confirmação. O comando só nasce no diálogo do app. A notificação do sistema mantém a navegação padrão.
+
+A mesma transação SQLite usa o caminho de Hoje para enfileirar `completion.set` e registra em `meta` a data consumida e o identificador da mutação. O último dia consumido sobrevive ao reinício e ao desfazer. Se a sessão mudar durante a escrita ou a gravação falhar, a transação reverte. O app só atualiza a interface e o widget após a gravação. A preferência `reminder_confirmation` e os marcadores são locais e acompanham a limpeza da base da conta.
+
+**Desfazer** fica disponível por 6 segundos. Só grava o inverso enquanto a conclusão original é a única alteração pendente e ainda corresponde à ocorrência. Uma reconexão, uma atualização manual ou outro ciclo de sincronização pode antecipar o envio. Após a confirmação do servidor, o registro pode ser equivalente a uma conclusão de outro aparelho. Nesse caso, ou se houve outra edição, Desfazer abre Hoje para revisão.
+
 Na 2.48.0, cada instalação Expo pode informar `notification_version: 1` no registro. A API devolve um `notification_binding` opaco, mantido ao renovar o mesmo token na conta. Transferir o token gera outro vínculo. Registrar uma versão antiga remove a capacidade. O vínculo não concede acesso à conta.
 
 Para essa instalação, resumo e lembrete mantêm o texto visível e o caminho `/day/hoje`. O [contrato](../packages/contracts/src/push.ts) acrescenta `data.notice` em JSON com versão, vínculo, tipo, data da conta, geração, validade, sequência dos fatos, versão da organização e preferência de títulos. O cron confere novamente os fatos, a organização e as configurações antes da reserva. Se mudaram durante a leitura, deixa o envio disponível para a próxima execução dentro da janela. A validade termina no primeiro limite entre a virada local do dia e o prazo de entrega de 6 horas para o resumo ou 12 para o lembrete. Web, Expo antigo e teste mantêm o formato anterior.
@@ -414,7 +420,7 @@ Regras compartilhadas em `packages/core/src/sync.ts` (`applyMutation`, `material
 - **Retenção:** tombstones e mutations processadas por 90 dias (`TOMBSTONE_RETENTION_DAYS`, `PROCESSED_MUTATION_RETENTION_DAYS`).
 - **No aparelho** (`apps/mobile/src/data/local/`): um espelho do servidor (escrito só pelos pulls) mais um outbox; as telas leem `materialize(espelho, outbox)`. Uma mutation rejeitada para de ser reaplicada (a tela volta ao estado do servidor) e fica em "Falhas" até "Tentar de novo" ou "Descartar".
 - **Motor** (`apps/mobile/src/data/sync/`): push (ordem de dependência), pull página a página (cursor gravado na transação da página), ajustes. Uma execução por vez (trava em memória + lease de 60 s no banco). Offline e erros transitórios: backoff exponencial com jitter (base 5 s, teto 15 min, respeita `Retry-After`). 401 encerra a sessão mantendo o banco do mesmo usuário.
-- **Gatilhos:** abrir o app, voltar ao primeiro plano, rede de volta, 2 s depois de cada escrita local, a cada 5 min ativo, puxar para atualizar e `expo-background-task` (pelo menos a cada 15 min, decidido pelo sistema).
+- **Gatilhos:** abrir o app, voltar ao primeiro plano, rede de volta, 2 s após uma escrita local (8 s ao confirmar um lembrete dentro do app para dar tempo de desfazer), a cada 5 min ativo, puxar para atualizar e `expo-background-task` (pelo menos a cada 15 min, decidido pelo sistema).
 - "Sair" apaga o banco do aparelho depois de avisar sobre pendências; outro usuário entrando apaga antes.
 
 ## Clientes

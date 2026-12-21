@@ -3,6 +3,7 @@ import {
 	observeNotifications,
 	refreshNotifications,
 } from "@/data/notification-revision.ts";
+import { useReminderReview } from "./use-reminder-review.tsx";
 import { foregroundNotice } from "./foreground.ts";
 import { useServices } from "@/data/services.ts";
 import { notificationSession } from "@/data/push-registration.ts";
@@ -36,6 +37,7 @@ const handled = new Set<string>();
  */
 export function NotificationResponder() {
 	const services = useServices();
+	const { start, dialog } = useReminderReview();
 	const router = useRouter();
 	const openingWidget = usePathname() === "/widget-today";
 	const toast = useToast();
@@ -116,7 +118,27 @@ export function NotificationResponder() {
 						revision !== notificationRevision(services.local)
 					)
 						return;
-					const id = toast("info", message.title, message.body);
+					const id = toast(
+						"info",
+						message.title,
+						message.body,
+						kind === "reminder"
+							? {
+									action: {
+										label: "Revisar",
+										onPress: () => {
+											if (!mounted || session.aborted) return;
+											start(
+												revision === notificationRevision(services.local) &&
+													show_titles_in_notifications
+													? message.preview
+													: undefined
+											);
+										},
+									},
+								}
+							: undefined
+					);
 					visible = kind === "test" ? null : { id, revision };
 				});
 			}
@@ -131,6 +153,7 @@ export function NotificationResponder() {
 		};
 	}, [
 		services,
+		start,
 		dismiss,
 		morning_digest_enabled,
 		reminder_time,
@@ -144,5 +167,5 @@ export function NotificationResponder() {
 		toast,
 	]);
 
-	return null;
+	return dialog;
 }

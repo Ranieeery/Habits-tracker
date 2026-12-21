@@ -21,6 +21,12 @@ import { useLoadedSettings } from "@/data/today.ts";
 import { Button } from "@/ui/button.tsx";
 import { QuarterTimePicker } from "@/ui/time-picker.tsx";
 import { useToast } from "@/ui/toast.tsx";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useServices } from "@/data/services.ts";
+import {
+	reminderPreference,
+	saveReminderPreference,
+} from "@/data/reminder-preference.ts";
 
 const DEVICE_STATUS: Record<PushPermission | EnableOutcome, string | null> = {
 	granted: "O Android permite notificações neste aparelho.",
@@ -79,8 +85,51 @@ function SwitchRow({
 	);
 }
 
+function ReminderConfirmationSwitch() {
+	const { local } = useServices();
+	const toast = useToast();
+	const preference = useQuery({
+		queryKey: ["reminder-confirmation"],
+		queryFn: () => reminderPreference(local),
+		gcTime: 0,
+	});
+	const save = useMutation({
+		mutationFn: ({ owner, enabled }: { owner: string; enabled: boolean }) =>
+			saveReminderPreference(local, owner, enabled),
+	});
+	return (
+		<SwitchRow
+			icon="check-circle-outline"
+			title="Confirmar conclusão no app"
+			description={
+				preference.isError
+					? "Não foi possível ler a preferência deste aparelho."
+					: "Só neste aparelho, para lembretes com uma única pendência simples de hoje e nome visível. Você precisa confirmar no app para concluir."
+			}
+			value={preference.data?.enabled ?? false}
+			disabled={
+				!preference.data ||
+				preference.isError ||
+				save.isPending ||
+				preference.isFetching
+			}
+			onChange={(enabled) => {
+				if (!preference.data) return;
+				save.mutate(
+					{ owner: preference.data.owner, enabled },
+					{
+						onSuccess: () => void preference.refetch(),
+						onError: () =>
+							toast("error", "Não foi possível salvar a preferência"),
+					}
+				);
+			}}
+		/>
+	);
+}
+
 /**
- * Notifications (account-wide): the morning digest at the fixed 09:00, the
+ * Notifications: the morning digest at the fixed 09:00, the
  * daily reminder on/off and time in 15-minute steps, hiding habit names, plus
  * this device's status.
  */
@@ -253,6 +302,8 @@ export function RemindersSection() {
 					)
 				}
 			/>
+
+			<ReminderConfirmationSwitch />
 
 			{state === "denied" ? (
 				<Text className="text-sm text-night-muted">

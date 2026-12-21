@@ -8,6 +8,8 @@ import {
 } from "../../data/local/testing/projection.ts";
 import { notificationPath } from "../../data/push-logic.ts";
 import { invalidateNotifications } from "../../data/notification-revision.ts";
+import { createReminderReview } from "./reminder-review.ts";
+import { invalidatePushRegistration } from "../../data/push-registration.ts";
 import { foregroundNotice } from "./foreground.ts";
 
 async function fixture() {
@@ -48,6 +50,88 @@ async function fixture() {
 	});
 	return { services, message, binding, newId, open, repo, habit };
 }
+async function delivered() {
+	const { services, habit, message, newId, open } = await fixture();
+	const local = services.local;
+	const queue = await local.readOutbox();
+	await local.applyPushResults(queue, [
+		{
+			mutation_id: queue[0]!.mutation.mutation_id,
+			status: "applied",
+			canonical_id: habit.id,
+		},
+	]);
+	await local.applyPullPage({
+		changes: { habits: [habit], completions: [] },
+		cursor: "c2",
+		has_more: false,
+	});
+	await local.setReminderConfirmation(user, true);
+	const notice = message({}, "reminder");
+	const result = await foregroundNotice(services, notice);
+	if (!result?.preview) throw Error("Expected a reviewable reminder");
+	let active = true;
+	const review = createReminderReview(
+		{ ...services, newId },
+		result.preview,
+		() => active
+	);
+	return {
+		services,
+		local,
+		review,
+		notice,
+		open,
+		background: () => {
+			active = false;
+		},
+	};
+}
+describe("in-app review", () => {
+	it("does not write on delivery, confirms once and leaves undo in order even if a push reappears", async () => {
+		const { local, review, notice, services, open } = await delivered();
+		expect(await local.readOutbox()).toEqual([]);
+		expect(review.preview.name).toBe("Ler");
+		const undo = await review.confirm();
+		if (!undo) throw Error("Expected an undo");
+		expect(await review.confirm()).toBeNull();
+		expect(await undo()).toBe(true);
+		expect(await undo()).toBe(false);
+		expect(
+			await foregroundNotice({ ...services, local: open() }, notice)
+		).toBeNull();
+		expect((await local.readOutbox()).map((e) => e.mutation)).toMatchObject([
+			{ type: "completion.set", completed: true },
+			{ type: "completion.set", completed: false },
+		]);
+	});
+	it.each(["background", "logout", "write", "cookie", "preference"])(
+		"rejects the captured action after %s",
+		async (reason) => {
+			const { local, review, services, background } = await delivered();
+			if (reason === "background") background();
+			if (reason === "logout") await invalidatePushRegistration(local);
+			if (reason === "write") invalidateNotifications(local);
+			if (reason === "cookie") services.auth.getCookie = async () => "";
+			if (reason === "preference")
+				await local.setReminderConfirmation(user, false);
+			expect(await review.confirm()).toBeNull();
+			expect(await local.readOutbox()).toEqual([]);
+		}
+	);
+	it("keeps a local queue or newer remote snapshot navigation-only", async () => {
+		for (const facts_seq of [5, 6]) {
+			const { services, message } = await fixture();
+			await services.local.setReminderConfirmation(user, true);
+			const result = await foregroundNotice(
+				services,
+				message({ facts_seq }, "reminder")
+			);
+			expect(result).toBeTruthy();
+			expect(result?.preview).toBeUndefined();
+		}
+	});
+});
 describe("foreground notifications", () => {
 	it("respects a switch to hidden titles before the preference is saved", async () => {
 		const { services, message } = await fixture();

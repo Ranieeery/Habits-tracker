@@ -1,4 +1,6 @@
 import { invalidateNotifications } from "../notification-revision.ts";
+import { createReminderActions } from "./reminder-actions.ts";
+export type { ReminderPreview } from "./reminder-actions.ts";
 import {
 	fullHistoryIds,
 	readInsightSnapshot,
@@ -100,6 +102,9 @@ export interface CommitSyncPullInput {
 }
 
 type MetaKey =
+	| "reminder_confirmation"
+	| "confirmed_reminder_date"
+	| "confirmed_reminder_mutation"
 	| "notification_binding"
 	| "notice_digest"
 	| "notice_reminder"
@@ -333,6 +338,7 @@ export interface LocalStore
 		ReturnType<typeof createWeeklyOutbox>,
 		GoalMirror,
 		WeeklyMirror,
+		ReturnType<typeof createReminderActions>,
 		ReturnType<typeof createGoalOutbox> {
 	readNotification(
 		user: string,
@@ -513,6 +519,17 @@ function bindStore(
 	};
 
 	return {
+		...createReminderActions(async (task) =>
+			(await db()).transaction((tx) => {
+				// Keep all nested repository calls in this single exclusive transaction.
+				const connection: SqlDatabase = {
+					...readOnlyDatabase(tx),
+					run: tx.run,
+					transaction: (fn) => fn(tx),
+				};
+				return task(bindStore(async () => connection));
+			})
+		),
 		...createGoalMirror(db, currentUserIdIn),
 		...createWeeklyMirror(db, currentUserIdIn),
 		...createWeeklyOutbox(db, currentUserIdIn),

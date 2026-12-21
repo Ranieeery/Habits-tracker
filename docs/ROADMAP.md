@@ -47,7 +47,8 @@ As seis etapas foram implementadas e publicadas na [2.46.1](P5-ACESSO-RAPIDO-E-P
 - [x] **3. Entrega compatível.** A 2.48.0 identifica avisos por instalação, tipo e dia e evita repetições no app aberto. [Teste com versões mistas](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#3-entrega-compatível) concluído localmente.
 - [x] **4. Reconciliação no app.** A 2.49.0 inclui [Resumo do dia em Hoje e revisão dos avisos internos](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#4-reconciliação-local-e-resumo-da-manhã) com alterações offline no Android.
 - [ ] **4. Bandeja do Android.** Após a validação física da etapa 2, confirmar a identificação de cada aviso antes de retirar ou substituir os que continuam presentes.
-- [ ] **5. Ações no Android.** Concluir uma única ocorrência elegível ou revisar as pendências em Hoje. Preservar o desfazer e a fila offline.
+- [x] **5. Revisão dentro do app.** A 2.50.0 oferece [Revisar e confirmação opcional](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#5-ações-na-notificação-android) nos lembretes em primeiro plano, com fila offline e Desfazer.
+- [ ] **5. Ação direta na bandeja.** Depende da validação de desbloqueio, identidade e execução segura no Android. Manter o toque padrão até essa decisão.
 - [ ] **6. Integração e entrega.** Validar contas, versões, aparelhos e consumo de recursos. Documentar limites e preparar a publicação mediante autorização.
 
 ## Monitoramento e atualizações condicionais

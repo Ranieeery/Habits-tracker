@@ -105,7 +105,7 @@ export interface SyncEngine {
 	/** Runs a sync now (or joins the one running); never throws. */
 	sync(reason: SyncReason): Promise<SyncOutcome>;
 	/** A local write happened: refresh the counts and sync soon (debounced). */
-	notifyLocalWrite(): void;
+	notifyLocalWrite(undoWindowMs?: number): void;
 	/** Network state from the OS; regaining it syncs at once. */
 	setOnline(online: boolean): void;
 	/** Loads counts and flags from the database (call once per user). */
@@ -597,14 +597,17 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 			});
 			return await running;
 		},
-		notifyLocalWrite() {
+		notifyLocalWrite(undoWindowMs = 0) {
 			deps.onLocalWrite?.();
 			void refreshCounts().catch(() => undefined);
 			clearTimer(writeTimer);
 			writeTimer = timers.setTimeout(() => {
 				writeTimer = null;
 				void engine.sync("write");
-			}, WRITE_DEBOUNCE_MS);
+				// A confirmed reminder can only be safely undone while its mutation
+				// is pending. Give the toast its full window before this automatic push.
+				// Manual refresh and reconnect remain independent.
+			}, WRITE_DEBOUNCE_MS + undoWindowMs);
 		},
 		setOnline(next) {
 			const regained = next && !online;

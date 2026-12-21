@@ -16,6 +16,7 @@ import {
 } from "../local/testing/fake-server.ts";
 import { openNodeDatabase } from "../local/testing/node-sql.ts";
 import {
+	WRITE_DEBOUNCE_MS,
 	BACKOFF_BASE_MS,
 	backoffDelay,
 	createSyncEngine,
@@ -117,6 +118,16 @@ function serverHabit(server: FakeServer, name = "Ler"): string {
 }
 
 describe("sync engine", () => {
+	it("leaves room for reminder undo, then returns to normal sync timing", async () => {
+		const { engine, pending } = await setup();
+		engine.notifyLocalWrite(6000);
+		expect(pending.map((timer) => timer.ms)).toEqual([
+			WRITE_DEBOUNCE_MS + 6000,
+		]);
+		engine.notifyLocalWrite();
+		expect(pending.map((timer) => timer.ms)).toEqual([WRITE_DEBOUNCE_MS]);
+		await engine.stop();
+	});
 	it("replays a last-to-first drag after restart without overwriting a remote rename or completion", async () => {
 		const db = openNodeDatabase();
 		const open = () => createLocalStore(async () => db);

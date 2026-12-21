@@ -6,6 +6,13 @@ To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>
 
 ## P6 Viabilidade das notificações no Android
 
+**2.50.0 · Revisar lembrete no app**
+
+- [ ] Com uma conta de teste, habilitar lembrete, exibição de nomes e notificações. Receber o aviso com o app aberto e a preferência de confirmação desligada. Revisar deve abrir Hoje na data atual, sem filtros e sem alterar a contagem.
+- [ ] Em outro ciclo, ativar **Ajustes → Notificações → Confirmar conclusão no app**. Sincronizar uma única tarefa binária de hoje antes do envio. Conferir nome, Cancelar, botão Voltar, TalkBack e foco com fonte ampliada. Bloquear ou minimizar o app deve descartar o diálogo.
+- [ ] Desconectar após a entrega e antes de confirmar. Tocar duas vezes em Concluir. Conferir 1/1 em Hoje e no widget. Desfazer antes de reconectar e conferir 0/1 nos dois aparelhos após a sincronização. Repetir a entrega e reiniciar sem reaplicar a ação.
+- [ ] Com várias pendências, meta quantitativa, nomes ocultos ou fila anterior, verificar que Revisar só navega. Testar expiração, pausa, adiamento, troca de conta e sincronização antes de desfazer. O toque na bandeja nunca grava nem apresenta automaticamente o diálogo.
+
 **2.49.0 · Resumo do dia**
 
 - [ ] Com resumo habilitado, criar uma tarefa offline às 08h50 no fuso da conta. Às 09h, em Hoje, abrir o ícone de amanhecer ao lado de Exibir histórico. Conferir contagens, texto, indicação de sincronização pendente e ausência de um segundo alerta. Verificar também sem permissão de push.

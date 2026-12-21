@@ -1,6 +1,6 @@
 # P6 · Notificações e experiência offline
 
-**Etapas 1 e 3 implementadas localmente. A 2.49.0 inclui a parte da etapa 4 que funciona dentro do app. Etapa 2 com ensaio local concluído e validação física pendente.** A referência para os ensaios físicos é a 2.46.1, build 16. Acompanhar o [roadmap](ROADMAP.md#p6--notificações-e-experiência-offline). Os textos, ações e critérios abaixo descrevem o comportamento pretendido.
+**Etapas 1 e 3 implementadas localmente. As versões 2.49.0 e 2.50.0 incluem as partes das etapas 4 e 5 que funcionam dentro do app. Etapa 2 com ensaio local concluído e validação física pendente.** A referência para os ensaios físicos é a 2.46.1, build 16. Acompanhar o [roadmap](ROADMAP.md#p6--notificações-e-experiência-offline). Os textos, ações e critérios abaixo descrevem o comportamento pretendido.
 
 ## Resultado esperado
 
@@ -138,6 +138,12 @@ Reavaliar ao receber o aviso se houver execução, após uma gravação local re
 **Aceite.** Com a última ocorrência concluída offline, não mostrar uma nova mensagem interna pedindo a mesma conclusão. Demonstrar que uma pendência remota legítima não desaparece por falta de dados no aparelho. Documentar os casos em que o sistema já mostrou um alerta antes da reconciliação.
 
 ## 5. Ações na notificação Android
+
+**Resultado local da 2.50.0.** Quando o lembrete chega com o app aberto, **Revisar** abre Hoje sem filtros. A opção **Ajustes → Notificações → Confirmar conclusão no app** começa desligada e vale apenas para essa conta no aparelho. Se estiver ligada e houver uma única ocorrência binária identificada com segurança, o app apresenta o nome e pede confirmação. Cancelar mantém Hoje aberto. Com dados incompletos, edições pendentes ou identificação incerta, a pessoa revisa os itens manualmente.
+
+Os [testes com SQLite](../apps/mobile/src/data/local/reminder-actions.test.ts) cobrem dois receptores, reinício, mudança de sessão durante a gravação e reenvio após perda da resposta. Depois de concluir e desfazer offline, os dois clientes de teste ficaram sem conclusão e o aviso repetido não alterou o resultado. A [gravação local](ARCHITECTURE.md#notificações-push-e-cron) mantém a ordem das alterações.
+
+O toque na notificação do sistema continua abrindo Hoje. A ação direta, o desbloqueio e a execução com o app fechado permanecem condicionados à [validação em aparelho](MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android). A tabela a seguir descreve o objetivo para a bandeja.
 
 ### Regra de elegibilidade
 
