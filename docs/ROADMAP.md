@@ -33,22 +33,20 @@ As seis etapas foram implementadas e publicadas até a 2.41.1. Ver [validações
 
 ## P5 · Acesso rápido e portabilidade
 
-**Em andamento.** [Plano funcional e critérios de aceite](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md). Conferir a [reordenação em aparelho](MANUAL-CHECKS.md#2420-ordem-manual-no-android).
+As seis etapas foram implementadas e publicadas na [2.46.1](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#publicação-da-2461). O APK de produção é o build 16. Ver [resultados locais](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#validação-local-da-2461).
 
-- [x] **1. Ordem manual no Android.** A 2.42.0 permite arrastar em Ativos e mantém as setas acessíveis nas duas listas.
-- [x] **2. Projeção local e protótipo isolado.** A 2.43.0 calcula pendências e contém os [resultados da avaliação nativa](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#resultado-da-etapa-2).
-- [ ] **2. Verificação em aparelho.** Compilar e testar o [protótipo](../prototypes/android-widget/README.md#testar-com-aparelho) no launcher, incluindo encerramento do processo, troca de conta e privacidade.
-- [x] **3. Widget Android.** A 2.44.0 integra [totais redimensionáveis e abertura de Hoje](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#3-widget-na-tela-inicial). A exibição de nomes fica adiada por privacidade.
-- [ ] **3. Validação nativa.** Gerar um APK após autorização e [conferir o widget no launcher](MANUAL-CHECKS.md#2440-widget-android).
-- [x] **4. Dados e formatos.** A 2.45.0 implementa a [leitura por conta e a geração de arquivos](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#4-dados-e-formatos-de-exportação) em JSON e três tabelas CSV.
-- [x] **5. Exportação na web e no Android.** A 2.46.0 adiciona [Ajustes → Dados → Exportar](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#5-exportar-na-web-e-no-android). Falta [validar o seletor em aparelho](MANUAL-CHECKS.md#2460-exportação-de-dados) com um novo APK.
-- [x] **6. Integração local.** A 2.46.1 inclui [correções, medições e validação no Edge e no Excel](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#validação-local-da-2461).
-- [ ] **Aceite e entrega.** Concluir os [testes físicos e no LibreOffice](MANUAL-CHECKS.md#2460-exportação-de-dados). A publicação e o novo APK dependem de autorização.
+- [ ] Atualizar sobre a instalação anterior e conferir [arraste e acessibilidade](MANUAL-CHECKS.md#2420-ordem-manual-no-android), [widget no launcher](MANUAL-CHECKS.md#2440-widget-android), [salvamento no Android e leitura no LibreOffice](MANUAL-CHECKS.md#2460-exportação-de-dados).
 
 ## P6 · Notificações e experiência offline
 
-- [ ] Reduzir lembretes de ocorrências já concluídas offline e evitar que hábitos recém-criados fiquem de fora do resumo da manhã. Verificar o que o aparelho consegue reconciliar antes da sincronização com a API.
-- [ ] Permitir concluir hábitos pela notificação no Android. Decidir entre uma ação coletiva e ações por hábito. Testar com o app fechado e sem rede antes de definir se será necessária uma tarefa em segundo plano ou um novo build. Manter o toque padrão para clientes antigos.
+**Próxima prioridade.** [Plano funcional proposto](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md). Reduzir avisos desatualizados e permitir concluir uma ocorrência pelo Android com segurança, mesmo sem rede. Preservar o toque habitual e as preferências de privacidade.
+
+- [ ] **1. Regras e paridade.** Calcular o conteúdo, a validade e as ações possíveis com os mesmos fatos no servidor e no aparelho.
+- [ ] **2. Viabilidade no Android.** Medir o que o sistema permite fazer antes e depois da entrega, inclusive com o app fechado. Definir o caminho de execução e a necessidade de APK.
+- [ ] **3. Entrega compatível.** Identificar o aviso e a assinatura do aparelho sem expor dados pessoais. Preservar o envio atual na web e em versões anteriores.
+- [ ] **4. Reconciliação local.** Atualizar ou retirar avisos desatualizados e incluir criações offline no resumo quando houver oportunidade de execução.
+- [ ] **5. Ações no Android.** Concluir uma única ocorrência elegível ou revisar as pendências em Hoje. Preservar o desfazer e a fila offline.
+- [ ] **6. Integração e entrega.** Validar contas, versões, aparelhos e consumo de recursos. Documentar limites e preparar a publicação mediante autorização.
 
 ## Monitoramento e atualizações condicionais
 

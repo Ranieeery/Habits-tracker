@@ -1,0 +1,136 @@
+# P6 · Notificações e experiência offline
+
+**Proposta funcional para revisão.** Nenhuma etapa implementada. A referência é a 2.46.1, build 16. Acompanhar o [roadmap](ROADMAP.md#p6--notificações-e-experiência-offline). Os textos, ações e critérios abaixo descrevem o comportamento pretendido.
+
+## Resultado esperado
+
+| Situação                                       | O que a pessoa percebe                                                                                               |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Concluí a última pendência no metrô, sem sinal | Hoje e o widget refletem a conclusão. O app retira o lembrete que perdeu o sentido assim que puder conferir a lista. |
+| Criei uma tarefa para hoje às 08:50 offline    | O resumo consultado no aparelho inclui a tarefa. Se sincronizar a tempo, o servidor também a considera.              |
+| Só falta ler e o aviso identifica a ocorrência | Vejo **Concluir** e **Abrir Hoje**. Concluir grava uma vez, inclusive offline.                                       |
+| Tenho vários itens ou uma meta parcial         | Vejo **Revisar**. Hoje mostra os itens atuais e permite escolher o que registrar.                                    |
+| Abri um aviso antigo ou troquei de conta       | Nenhuma conclusão automática. Vejo o dia atual da sessão válida ou a entrada no app.                                 |
+
+### O que existe hoje
+
+O [cron](../apps/api/src/cron/reminders.ts) usa os fatos sincronizados. Ele não reserva o envio quando não há conteúdo. Uma criação que chega durante a janela ainda pode entrar no próximo ciclo. Depois da reserva, uma nova sincronização não dispara outro resumo. Manter as [janelas e a reserva por conta, tipo e dia](ARCHITECTURE.md#notificações-push-e-cron).
+
+O [envio Android](../apps/api/src/push/dispatch.ts) inclui caminho e tipo nos dados do aviso. O [receptor](../apps/mobile/src/features/notifications/notification-responder.tsx) abre a rota no toque padrão e, em primeiro plano, exibe uma mensagem discreta. Esses dados não identificam com segurança qual ocorrência concluir. A [sincronização periódica](../apps/mobile/src/data/sync/background.ts) depende de rede e de oportunidade de execução. Não contar com ela às 09:00 em ponto.
+
+### Escolhas propostas
+
+- Uma ação individual, sem **Concluir tudo**. Não escolher o primeiro item da lista, mesmo se os demais forem metas que exigem edição. Não gerar uma notificação por hábito.
+- Manter os dois horários, permissões e a opção de ocultar nomes. Propor em **Ajustes → Notificações** a opção local **Permitir concluir pela notificação**, inicialmente desligada. Explicar que exige identificação do item e aparelho desbloqueado. Desligá-la mantém a navegação.
+- A web continua recebendo avisos do servidor e abrindo Hoje. O P6 não cria fila offline na web, horários por hábito, novo canal de alertas, lembretes extras de cobrança ou ações no widget.
+- Não prometer que uma notificação remota nunca aparecerá desatualizada. Um aparelho sem rede não conhece alterações feitas em outro. Uma entrega apresentada pelo sistema pode anteceder a execução do app.
+
+## 1. Regras e paridade
+
+Construir no core uma decisão pura a partir de tipo, instante, fuso da conta, preferências, data de referência, fatos e estado da sincronização. Usar os mesmos cálculos de [resumo](../packages/core/src/digest.ts), [lembrete](../packages/core/src/reminders.ts) e [metas semanais](P3-METAS-SEMANAIS.md#5-pausas-dispensas-e-lembretes). No Android, ler uma visão coerente do SQLite que já inclua a fila da conta uma única vez. Reaproveitar as leituras do widget onde coincidirem. Seus totais isolados não explicam prazos de amanhã nem urgência semanal.
+
+| Aviso         | Conteúdo e validade                                                                                                                                 | Ação máxima          |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| Resumo do dia | Das 09:00 às 11:59 locais. Preservar destaques, total, atrasos, prazos, datas únicas de amanhã e metas semanais em andamento.                       | Revisar              |
+| Lembrete      | Horário configurado, por até 60 minutos e sem atravessar a meia-noite. Contar pendências diárias e atrasos recuperáveis. Separar semanais urgentes. | Concluir se elegível |
+| Teste         | Preservar o conteúdo e o limite atuais. Não consumir o envio diário.                                                                                | Abrir Hoje           |
+
+A janela regula a emissão. Um lembrete já entregue pode ser consultado no mesmo dia. Para a primeira versão, expirar a ação direta ao fim da janela ou antes, se os fatos mudarem. Um resumo sem pendências hoje ainda pode conter um prazo amanhã. Aplicar o critério completo de conteúdo antes de retirá-lo.
+
+| Estado local                                                                            | Decisão                                                                                                      |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Mesma conta, base completa e alterações pendentes                                       | Recalcular com criações, edições, conclusões e estornos locais. Não subtrair simplesmente o tamanho da fila. |
+| Base incompleta, fila com conflito relevante ou divergência que não se consegue ordenar | Não concluir nem inferir lista vazia. Preservar o aviso seguro sem ação direta e tentar sincronizar.         |
+| Sessão encerrada, conta divergente ou permissão revogada                                | Invalidar ações e remover avisos geridos pelo app dessa sessão. Não exibir nomes antigos.                    |
+| Aviso atual e conteúdo igual                                                            | Manter o aviso sem som, vibração ou outra gravação.                                                          |
+| Conteúdo diferente ou vazio com base confiável                                          | Substituir silenciosamente ou retirar somente o aviso correspondente.                                        |
+
+**Aceite.** Com os mesmos fatos, API e Android produzem a mesma contagem por grupo. Quatro ocorrências com uma concluída, uma falta, uma parcial e uma aberta resultam em duas pendências diárias. Dispensar a aberta deixa uma parcial que exige revisão. Um lançamento semanal não muda a taxa diária.
+
+## 2. Viabilidade no Android
+
+Fazer um ensaio isolado com conta sintética antes de fechar o contrato. Comparar o aviso visível atual com a possibilidade de receber dados e apresentar o texto localmente. Medir separadamente recepção, apresentação, execução do botão e atualização da bandeja. Usar um aparelho com o build 16 como referência e registrar versão do Android, fabricante, permissões, economia de bateria, rede e estado do processo.
+
+1. Com o app aberto, verificar se a decisão pode acontecer antes do aviso na bandeja e da mensagem interna, sem mostrar os dois textos.
+2. Em segundo plano e com o processo encerrado, testar substituição silenciosa, descarte manual, abertura a frio e botão com a rede desligada após a entrega. Distinguir encerramento normal, reinício e parada forçada.
+3. Testar desbloqueio obrigatório, categoria sem suporte, resposta repetida e armazenamento disponível antes de abrir a interface. Medir se é preciso iniciar uma tarefa ou trazer o app à frente.
+4. Simular uma criação conhecida apenas localmente e nenhum push recebido. Avaliar se é possível programar e cancelar um único resumo local sem duplicar o remoto após reconexão.
+
+**Decisão de saída.** Documentar por cenário se é possível impedir, substituir, retirar ou apenas corrigir ao abrir. Preferir o push visível existente quando a alternativa prejudicar a entrega. Só habilitar um resumo local autônomo se houver coordenação demonstrada com o servidor por aparelho. Sem essa prova, manter o resumo local consultável em Hoje e registrar a limitação de entrega. Se o botão exigir o app aberto, usar **Revisar** até validar gravação segura. Registrar se o caminho escolhido funciona por OTA ou exige novo APK. Não solicitar permissão de alarme exato por padrão.
+
+## 3. Entrega compatível
+
+- Começar pelo [contrato de push](../packages/contracts/src/push.ts). Preservar versão 1, tipos atuais, caminho de abertura e protocolo 1 da sincronização. Campos novos devem ser opcionais e validados. Registrar a capacidade por instalação, sem concluir que todos os aparelhos de uma conta têm a mesma versão.
+- Para clientes capazes, propor uma referência opaca da associação entre conta e instalação, tipo, dia local, instante de geração, expiração e referência de versão dos fatos. Para **Concluir**, incluir uma referência inequívoca ao item e à ocorrência efetiva, com origem em caso de adiamento. Definir o formato após o ensaio. Um identificador recebido nunca autoriza uma escrita sozinho.
+- Reutilizar a reserva diária da API. No aparelho, distinguir resumo e lembrete por associação, tipo e dia, inclusive se ambos chegarem às 09:00. Descartar versões antigas e entregas repetidas. Uma substituição deve conservar a identidade do aviso, sem ressuscitar um aviso dispensado pelo usuário.
+- Para clientes antigos, manter o texto e o toque padrão, inclusive o caminho legado de Hoje. Um cliente novo com API antiga ou dados desconhecidos abre Hoje sem gravar. Um push de teste nunca conclui um item.
+- Limitar o corpo a 240 caracteres. Respeitar a configuração mais restritiva entre a mensagem e a preferência local. Evitar nomes em identificadores, metadados de ação e logs. Não transmitir descrições, justificativas, saldo detalhado, conteúdo da fila ou credenciais. A categoria de ação deve ser reconhecida pelo app.
+- Se a solução exigir persistência adicional, especificar migração aditiva, escopo por conta e instalação, expiração e limpeza. Não alterar a reserva global para resolver um atraso de um aparelho.
+
+**Aceite.** Duas instalações Android de versões diferentes e um navegador recebem o formato compatível no mesmo ciclo. Uma repetição do cron não duplica o envio. Trocar a conta do aparelho invalida a associação antiga. Medir consultas, tamanho das mensagens e envios sem criar uma consulta por hábito.
+
+## 4. Reconciliação local e resumo da manhã
+
+Reavaliar ao receber o aviso se houver execução, após uma gravação local relevante, ao retomar o app, após sincronizar ou resolver conflito, ao alterar preferências e na primeira oportunidade após mudança de data ou fuso. Agrupar eventos simultâneos. Ignorar resultados iniciados antes de uma troca de sessão ou de uma gravação mais recente.
+
+### Exemplo de uma manhã no fuso da conta
+
+| Hora  | Evento                                 | Resultado esperado                                                                                                                 |
+| ----- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 08:50 | Crio uma tarefa para hoje sem rede     | Hoje e a projeção do resumo local incluem a tarefa.                                                                                |
+| 09:00 | O servidor ainda não conhece a tarefa  | Se não houver mais conteúdo, o servidor não reserva o resumo. Se houver, o aparelho compara o aviso recebido com a base local.     |
+| 09:12 | Reconecto e a tarefa sincroniza        | Sem envio anterior, o próximo ciclo elegível pode incluí-la. Com envio anterior, atualizar o conteúdo disponível sem outro alerta. |
+| 09:20 | Concluo a última pendência offline     | Retirar o lembrete que ficou vazio. Manter o resumo se ainda mencionar algo relevante, como um vencimento amanhã.                  |
+| 12:00 | Uma alteração antiga chega ao servidor | Não recuperar o horário perdido com outro alerta. Hoje continua refletindo os dados atuais.                                        |
+
+**Resumo consultável.** Quando o resumo estiver habilitado e houver conteúdo na janela, oferecer em Hoje um acesso discreto a **Resumo do dia**, com o mesmo texto e contagens do cálculo local. Mostrar **Alterações pendentes de sincronização** quando aplicável. Não deslocar a lista, abrir automaticamente ou acrescentar itens à meta do dia. Ao fechar, devolver o foco ao acionador. Não criar esse acesso se a base estiver incompleta.
+
+**Bandeja.** Atualizar apenas avisos que continuam presentes. Não recriar após descarte, desfazer ou correção retroativa. Desligar o lembrete retira o lembrete, sem apagar o resumo independente. Ocultar nomes substitui textos identificáveis já apresentados quando o app tiver acesso a eles. Ao sair da conta, cancelar também eventuais agendamentos locais. Uma resposta atrasada não pode repor o aviso anterior.
+
+**Aceite.** Com a última ocorrência concluída offline, não mostrar uma nova mensagem interna pedindo a mesma conclusão. Demonstrar que uma pendência remota legítima não desaparece por falta de dados no aparelho. Documentar os casos em que o sistema já mostrou um alerta antes da reconciliação.
+
+## 5. Ações na notificação Android
+
+### Regra de elegibilidade
+
+| Estado no recebimento e no toque                                                          | Ações propostas                                                 |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Lembrete atual com uma única pendência, binária, de hoje, identificada com segurança      | **Concluir** e **Abrir Hoje**                                   |
+| Várias pendências, mesmo que apenas uma seja binária                                      | **Revisar** abre Hoje sem pré-selecionar conclusões             |
+| Quantidade, duração, meta semanal, recuperação atrasada ou prazo futuro                   | **Revisar**. A pessoa escolhe o registro na tela adequada.      |
+| Resumo, teste, títulos ocultos, ação desligada ou aparelho sem suporte seguro             | Apenas navegação, sem alteração de dados                        |
+| Ocorrência já concluída, dispensada, com falta, movida, pausada, encerrada ou substituída | Invalidar a ação. Não migrar o toque para a próxima ocorrência. |
+
+**Concluir** exige um único item no aviso e a mesma única pendência no recálculo. Mostrar o nome legível, por exemplo **Ler 20 páginas**. Se a identificação depender de um texto truncado ou de um nome ambíguo, oferecer **Revisar**. Mesmo que o item seja o único restante, nunca transformar retroativamente um aviso coletivo em autorização para concluí-lo.
+
+### Do toque ao resultado
+
+1. O toque no corpo mantém a navegação padrão. **Revisar** volta ao dia atual no fuso da conta, remove filtros que ocultariam as pendências e oferece acesso à seção relevante. Não reaplicar uma resposta antiga ao abrir pelo widget.
+2. Antes de gravar, exigir desbloqueio, validar a sessão local e a associação do aviso, carregar o estado atual e conferir expiração, tipo de meta, data efetiva, origem, vigência e ação permitida. Sem sessão válida, abrir a entrada no app e descartar o comando. Nunca executá-lo após login.
+3. Definir a conclusão como verdadeira pelo caminho existente de Hoje. Persistir a gravação e o controle de consumo da ação de forma atômica ou equivalente. O mesmo toque, entregue por dois receptores ou após reinício, não pode duplicar a fila, desmarcar nem reaplicar uma ação já desfeita.
+4. Somente após gravar, atualizar Hoje, widget e bandeja. Com o app aberto, oferecer **Desfazer** pelo fluxo existente. Com o app fechado, propor confirmação silenciosa **Concluído neste aparelho** e acesso a Hoje. Sem rede, indicar **Sincronização pendente**. Não anunciar confirmação do servidor antes do envio.
+5. **Desfazer** atua sobre a mesma ocorrência se a conclusão ainda corresponder à ação. Em caso de edição posterior ou dúvida, abrir Hoje para revisão. Ao reconectar, preservar a ordem da fila. Uma conclusão equivalente em outro aparelho não gera nova atividade. Em conflito, usar a revisão de sincronização existente.
+6. Sem espaço, SQLite indisponível ou erro de escrita, não mostrar sucesso nem consumir definitivamente uma ação que não foi gravada. Oferecer **Abrir Hoje**. Se a execução em segundo plano não puder garantir esse comportamento, a ação abre o app para confirmar.
+
+**Aceite.** Com uma única ocorrência prevista, dois toques mudam o contador de 0/1 para 1/1 uma única vez. Desfazer antes de reconectar deixa o contador em 0/1 nos dois clientes. Uma resposta antiga após o desfazer não altera esse saldo.
+
+## 6. Integração e entrega
+
+Usar duas contas de teste e duas instalações, uma delas anterior ao P6. Registrar versão, aparelho, estado do processo, fuso, instante de envio e resultado observado, sem guardar o corpo de notificações reais. Medir atraso até a atualização visível, quantidade de alertas por tipo e dia, gravações na fila, consultas por ciclo e trabalho em segundo plano. Distinguir aceite pelo serviço de push, apresentação e execução efetiva.
+
+### Matriz mínima de aceite
+
+- [ ] **Calendário.** Testar 08:59, 09:00, 11:59 e 12:00, lembrete às 23:45, troca de fuso, domingo, mudança de horário local e relógio do aparelho divergente. Na dúvida sobre a validade, manter só a navegação.
+- [ ] **Paridade.** Comparar cron, resumo local, Hoje e widget com prazo antecipado, adiamento, pausa, falta, dispensa, recuperação, tarefa incorporada, meta parcial, estorno e semana urgente ou inviável. Explicar diferenças legítimas entre os totais.
+- [ ] **Criação offline.** Repetir o exemplo da manhã sem conteúdo remoto, com resumo já enviado, com reconexão após o meio-dia e sem qualquer oportunidade de execução.
+- [ ] **Entrega.** Testar app aberto, em segundo plano, processo encerrado, parada forçada, reinício, economia de bateria, permissão negada e aparelho bloqueado. Conferir também o recebimento da notificação de teste do P0.
+- [ ] **Concorrência.** Tocar duas vezes, reabrir pelo widget, desfazer offline, reiniciar e reconectar após conclusão, edição ou cancelamento remoto. Simular falha de escrita e interrupção entre gravação e confirmação visual.
+- [ ] **Privacidade.** Alternar contas com aviso na bandeja, revogar a sessão, ocultar nomes e repetir com o aparelho bloqueado. Inspecionar mensagem interna, histórico acessível ao app, identificadores e logs.
+- [ ] **Acessibilidade.** Testar TalkBack, fonte ampliada, temas e retorno de foco. Conferir que a ação anuncia o resultado e que o fluxo continua acessível em Hoje sem depender de gestos.
+- [ ] **Compatibilidade.** Testar API antiga, app antigo, navegador e novo Android juntos. Conferir o destino de avisos legados, a reserva única e o comportamento se o suporte a ações for desligado.
+
+### Publicação e reversão
+
+Antes de publicar, registrar os resultados e limitações em [verificações manuais](MANUAL-CHECKS.md). Manter o envio convencional disponível durante a implantação. Se houver contrato novo, publicar primeiro a API compatível, depois os clientes e por último habilitar ações somente nas instalações capazes. Confirmar o fingerprint e a necessidade de build conforme o [runbook](DEPLOYMENT.md#mobile-builds-e-updates-eas). Publicação e APK dependem de autorização específica.
+
+Se houver gravação indevida, duplicação ou exposição de nomes, desativar as ações e voltar ao aviso convencional. Invalidar também ações já entregues na próxima oportunidade de execução. Preservar a fila e as conclusões existentes para revisão. Não apagar registros nem reverter conclusões em massa.
