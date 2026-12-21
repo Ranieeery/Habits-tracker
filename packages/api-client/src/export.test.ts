@@ -105,6 +105,7 @@ it("assembles one snapshot, reports progress and strips all transport metadata",
 });
 it.each([
 	first,
+	page,
 	{ ...last, reference: "b" },
 	{ ...last, timezone: "America/Sao_Paulo" },
 	{ ...last, user_id: "other" },
@@ -136,4 +137,58 @@ it("does not give partial data to a writer after cancellation or malformed repli
 	).rejects.toMatchObject({ code: "cancelled" });
 	expect(calls).toHaveLength(1);
 	await expect(readExport(setup(first, {}).api, request)).rejects.toThrow();
+});
+
+it("restarts from page one after a network outage without duplicating records", async () => {
+	const progress: number[] = [];
+	const calls: Request[] = [];
+	const api = createApiClient({
+		baseUrl: "https://test.invalid",
+		credentials: "include",
+		fetch: async (input, init) => {
+			calls.push(new Request(input, init));
+			if (calls.length === 2) throw new TypeError("offline");
+			return Response.json(calls.length === 4 ? last : first);
+		},
+	});
+	const options = {
+		...request,
+		onProgress: ({ records }: { records: number }) => progress.push(records),
+	};
+	await expect(readExport(api, options)).rejects.toThrow("offline");
+	const data = await readExport(api, options);
+	expect(await calls[2]!.json()).toEqual({ selection: request.selection });
+	expect(calls.every((r) => r.credentials === "include")).toBe(true);
+	expect(data.facts.habits).toHaveLength(1);
+	expect(data.facts.completions).toHaveLength(1);
+	expect(progress).toEqual([1, 1, 2]);
+});
+
+it("aborts the active HTTP request and never reports a late page", async () => {
+	const controller = new AbortController();
+	const progress: number[] = [];
+	const api = createApiClient({
+		baseUrl: "https://test.invalid",
+		fetch: async (input, init) => {
+			if (!progress.length) return Response.json(first);
+			const request = new Request(input, init);
+			controller.abort();
+			expect(request.signal.aborted).toBe(true);
+			return Response.json(last);
+		},
+	});
+	await expect(
+		readExport(api, {
+			...request,
+			signal: controller.signal,
+			onProgress: (p) => progress.push(p.records),
+		})
+	).rejects.toMatchObject({ code: "cancelled" });
+	expect(progress).toEqual([1]);
+});
+
+it("does not expose the first page when the session expires", async () => {
+	await expect(
+		readExport(setup(first, 401).api, request)
+	).rejects.toMatchObject({ status: 401 });
 });

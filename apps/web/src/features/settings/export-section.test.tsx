@@ -118,3 +118,33 @@ it("requires login after a 401", async () => {
 	await user.click(screen.getByText("Gerar arquivo"));
 	await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
 });
+
+it("retains the prepared file after a blocked download and retries without rereading", async () => {
+	const revoke = vi.fn();
+	class TestURL extends URL {
+		static override createObjectURL = vi.fn(() => "blob:retry");
+		static override revokeObjectURL = revoke;
+	}
+	vi.stubGlobal("URL", TestURL);
+	const click = vi
+		.spyOn(HTMLAnchorElement.prototype, "click")
+		.mockImplementationOnce(() => {
+			throw Error("private");
+		})
+		.mockImplementation(() => {});
+	const { user, requests } = await openExport();
+	await user.selectOptions(screen.getByLabelText("Formato"), "json");
+	await user.click(screen.getByText("Gerar arquivo"));
+	await user.click(await screen.findByText("Baixar arquivo"));
+	expect(
+		await screen.findByText(/Não foi possível iniciar o download/)
+	).toBeVisible();
+	expect(screen.queryByText("Download iniciado")).toBeNull();
+	await user.click(screen.getByText("Baixar arquivo"));
+	expect(await screen.findByText("Download iniciado")).toBeVisible();
+	expect(click).toHaveBeenCalledTimes(2);
+	expect(requests.filter((r) => r.url.endsWith("/v1/exports"))).toHaveLength(1);
+	await waitFor(() => expect(revoke).toHaveBeenCalledTimes(2), {
+		timeout: 2500,
+	});
+});

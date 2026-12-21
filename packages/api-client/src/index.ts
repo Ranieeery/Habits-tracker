@@ -183,7 +183,13 @@ export async function readExport(
 			f.goalEntries.length +
 			f.weeklyRoutines.length +
 			f.weeklyEntries.length;
-		if (page.cursor && (seen.has(page.cursor) || !count)) throw invalid();
+		// A continuation is issued only after reading at least one extra fact.
+		// Accept an empty snapshot only when it fits in the very first page.
+		if (
+			(!count && (cursor || page.cursor)) ||
+			(page.cursor && seen.has(page.cursor))
+		)
+			throw invalid();
 		if (!data) {
 			if (!page.metadata) throw invalid();
 			reference = page.reference;

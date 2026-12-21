@@ -132,11 +132,6 @@ function ExportForm() {
 						disabled={busy}
 						select={(table) => change({ table })}
 					/>
-					{form.table === "weekly" ? (
-						<Text className="text-sm text-night-muted">
-							Só entram as semanas cujo sábado esteja no período escolhido.
-						</Text>
-					) : null}
 					<Options
 						label="Período"
 						options={EXPORT_PERIODS}

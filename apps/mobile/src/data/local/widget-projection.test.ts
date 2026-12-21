@@ -194,6 +194,35 @@ it("uses the offline duration ledger for partial, complete and reversed progress
 		daily: 1,
 		state: "pending",
 	});
+	// Four expected occurrences: partial, complete, missed and still open.
+	// Only the partial and open ones are actionable even after restart.
+	const make = (name: string) =>
+		repo.createHabit({
+			name,
+			description: "",
+			start_date: date,
+			schedule: { type: "weekdays", days: [6] },
+		});
+	await repo.setCompletion((await make("Complete")).id, date, true);
+	await repo.setException((await make("Missed")).id, {
+		date,
+		exception: { kind: "missed", date },
+		expected: null,
+	});
+	const openHabit = await make("Open");
+	const day = dayItems(await repo.getDay(date));
+	expect(day.progress.possible).toBe(4);
+	expect(day.items.filter((item) => !item.done)).toHaveLength(2);
+	expect(await open().readWidget(user, at)).toMatchObject({
+		daily: 2,
+		pendingSync: true,
+	});
+	await repo.setException(openHabit.id, {
+		date,
+		exception: { kind: "excused", date },
+		expected: null,
+	});
+	expect(await open().readWidget(user, at)).toMatchObject({ daily: 1 });
 });
 
 it("withholds counts for another account, incomplete sync or mixed revisions", async () => {

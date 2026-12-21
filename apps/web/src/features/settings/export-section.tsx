@@ -82,8 +82,7 @@ function ExportOptions({ userId }: { userId: string }) {
 				{csv ? (
 					<>
 						<p className="text-sm text-night-muted">
-							Sem descrições, notas ou justificativas. Textos protegidos contra
-							fórmulas podem diferir dos originais disponíveis no JSON.
+							Sem descrições, notas ou justificativas.
 						</p>
 						<Label htmlFor={id + "table"}>Tabela</Label>
 						<Select

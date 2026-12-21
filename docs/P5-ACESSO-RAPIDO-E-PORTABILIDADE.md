@@ -1,6 +1,6 @@
 # P5 · Acesso rápido e portabilidade
 
-**Etapas 1 a 5 implementadas até a 2.46.0.** A validação nativa no aparelho e a etapa 6 seguem abertas no [roadmap](ROADMAP.md#p5--acesso-rápido-e-portabilidade). Mudanças de contrato e publicação dependem de aprovação específica.
+**Integração local concluída na 2.46.1.** A validação física, a conferência no LibreOffice e a entrega seguem abertas no [roadmap](ROADMAP.md#p5--acesso-rápido-e-portabilidade). Mudanças de contrato e publicação dependem de aprovação específica.
 
 ## Resultado esperado
 
@@ -139,7 +139,7 @@ Uma tabela por arquivo. Iniciar em **Ocorrências diárias** e **Últimos 30 dia
 - Distinguir aberto, concluído, falta, dispensa e perda da janela segundo as regras do core. Identificar o dia em andamento. Excluir dias sem previsão. Não contar origens incorporadas em duplicidade. Manter referências desconhecidas vazias.
 - Para metas semanais, explicar na seleção que o filtro considera o sábado. A semana em curso só entra se o sábado já estiver no intervalo e deve ser identificada como aberta enquanto não encerrar. O JSON preserva os registros em andamento.
 - Manter métricas de unidades diferentes separadas. Quantidades com até três casas decimais e duração em minutos inteiros. Distinguir zero de campo ausente. Excluir descrições, notas e justificativas do CSV.
-- O arquivo usa UTF-8 com BOM, cabeçalhos estáveis, separador ponto e vírgula, vírgula decimal e aspas duplicadas dentro de textos. Tratar quebras de linha, separadores e campos interpretáveis como fórmulas, inclusive após espaços e caracteres de controle. Aplicar proteção apenas aos textos, preservando variações numéricas negativas. Seguir as [orientações da OWASP](https://owasp.org/www-community/attacks/CSV_Injection) e testar abertura em planilhas. Informar que textos protegidos podem diferir do original disponível no JSON.
+- O arquivo usa UTF-8 com BOM, cabeçalhos estáveis, separador ponto e vírgula, vírgula decimal e aspas duplicadas dentro de textos. Substituir quebras de linha em textos por espaços, mantendo os originais no JSON. Tratar separadores e campos interpretáveis como fórmulas, inclusive após espaços e caracteres de controle. Aplicar proteção apenas aos textos, preservando variações numéricas negativas. Seguir as [orientações da OWASP](https://owasp.org/www-community/attacks/CSV_Injection) e testar abertura em planilhas. Informar que textos protegidos podem diferir do original disponível no JSON.
 
 Exemplo de uma ocorrência parcial no dia em andamento, com as colunas da primeira tabela.
 
@@ -181,6 +181,24 @@ O módulo local HabitsExport exige um novo APK. O Android entrega ao app somente
 
 As etapas 2 e 3 dependem da projeção local. A etapa 4 pode avançar se a validação física do widget estiver bloqueada. Antes de cada etapa, revisar mudanças de pacote, contrato, esquema ou dependência. Para a entrega, seguir o [runbook](DEPLOYMENT.md) após autorização específica, com a API compatível disponível antes dos clientes.
 
+## Validação local da 2.46.1
+
+- **Android.** Os testes cobrem 250 linhas de alturas diferentes e o descarte da prévia após renomeação. Em SQLite isolado, o reinício e a reconexão preservaram uma renomeação e uma conclusão remotas. Um conflito de ordem semanal manteve saldo e revisão. A projeção do widget indicou duas pendências no exemplo de quatro ocorrências e uma após a dispensa. Passaram os testes Java de estado e gravação e a geração do pacote JavaScript. Sem aparelho no ADB ou SDK Android local, a compilação Kotlin e a interação nativa seguem pendentes.
+- **Leitura e isolamento.** Com contas sintéticas, as leituras concorrentes respeitaram a conta e a versão. Os testes cobrem expiração de sessão, interrupção, cancelamento, nova tentativa e servidor sem a rota. Uma página vazia após promessa de continuação invalida a leitura. A primeira página pode ser vazia. O protocolo de sincronização continua em 1.
+- **Arquivos.** No Edge com perfis isolados e respostas locais simuladas, os downloads reais do CSV diário e do JSON preservaram a seleção. O Excel 16 separou um nome multilinha em duas linhas mesmo entre aspas. Após o ajuste, a importação UTF-8 com ponto e vírgula produziu 12 colunas e uma ocorrência, com acento, aspas e prefixo de fórmula como texto. O JSON manteve a quebra original. Nos CSV gerados pelo core, o Excel leu 11 colunas semanais e 12 de lançamentos, com estorno de −12,501. O LibreOffice não estava instalado.
+- **Entrega.** Seguir a [ordem do runbook](DEPLOYMENT.md#mobile-builds-e-updates-eas) e concluir as [verificações manuais](MANUAL-CHECKS.md#2460-exportação-de-dados). Nenhum teste local substitui a atualização sobre um APK anterior.
+
+### Custo da geração
+
+No Windows com Node 24.22.3, o [ensaio reproduzível](DEVELOPMENT.md) usa 20 rotinas diárias de 2022 a 2026, 1.826 dias e 29.216 conclusões. Mediana de três execuções após aquecimento. O maior intervalo mede o tempo sem devolver o controle ao agendador durante a geração.
+
+| Formato    | Registros |     Bytes | Mediana | Maior intervalo |
+| ---------- | --------: | --------: | ------: | --------------: |
+| CSV diário |    36.520 | 4.174.348 |  200 ms |           24 ms |
+| JSON       |    29.236 | 7.426.834 |  242 ms |            7 ms |
+
+A medição parte dos fatos em memória e exclui rede, D1, gravação e custo do seletor. O app mantém fatos e trechos do arquivo em memória durante a geração. A velocidade e o consumo de memória no aparelho precisam de medição própria. Com o limite padrão de 100 fatos, esse volume exigiria 293 páginas, inclusive para um CSV filtrado. Pelo código dos dois lotes, são 16 instruções D1 por página além da autenticação. A latência total e o custo de CPU em produção não foram medidos.
+
 ## Matriz mínima de aceite
 
 Usar contas sintéticas distintas e registros identificáveis por conta. Anotar versão, ambiente, volume e resultado. Manter em aberto verificações que dependam de aparelho indisponível.
@@ -190,7 +208,7 @@ Usar contas sintéticas distintas e registros identificáveis por conta. Anotar 
 - [ ] **Paridade.** Conferir o exemplo das quatro ocorrências, conclusão antecipada, dispensa, estorno, pausa, adiamento, fim de vigência e mudança de semana no fuso da conta.
 - [ ] **Widget.** Testar duas instâncias em tamanhos diferentes, redimensionamento, temas, processo encerrado, economia de bateria, reinício e abertura a partir de um dia passado.
 - [ ] **Isolamento.** Trocar de conta e encerrar a sessão durante atualização e geração. Tentar reutilizar um cursor de outra conta. Conferir o launcher, os temporários, as respostas e os logs.
-- [ ] **Fidelidade.** Comparar CSV e JSON com os fatos e Insights em ano bissexto, recuperação entre períodos, meta alterada, semana aberta, arquivamento e incorporação.
+- [x] **Fidelidade.** Comparar CSV e JSON com os fatos e Insights em ano bissexto, recuperação entre períodos, meta alterada, semana aberta, arquivamento e incorporação.
 - [ ] **Arquivos.** Abrir o CSV em Excel e LibreOffice com acentos, aspas, quebras de linha, fórmulas simuladas e estornos negativos. Conferir os textos originais no JSON.
 - [ ] **Escala e falhas.** Medir histórico de vários anos, incluindo mais de 366 dias, páginas concorrentes, rede interrompida, cancelamento e falta de espaço. Documentar custos e limites observados.
 - [ ] **Compatibilidade.** Testar clientes antigos com a API nova, API antiga com cliente novo e atualização de um Android sem widget para o novo build. Registrar o que exige instalação e o que aceita OTA.

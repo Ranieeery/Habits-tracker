@@ -11,7 +11,9 @@ Usar contas de teste, navegador e um APK com HabitsExport. Conferir [o fluxo esp
 - [ ] Em Ajustes → Dados → Exportar, testar teclado, TalkBack, fonte ampliada e os dois temas. Conferir os 30 dias iniciais, 90 dias, período personalizado inválido e todo o histórico.
 - [ ] Abrir os três CSV e o JSON. Conferir cabeçalhos sem registros, datas, acentos, totais e textos privados apenas onde previstos.
 - [ ] Testar sem conexão, com fila pendente e conflito. Reconectar e tentar novamente. Cancelar durante leitura e geração, sair da conta e alternar usuários. Nenhum arquivo anterior deve ficar acessível na tela.
-- [ ] Conferir o download no navegador. No Android, cancelar o seletor e reabrir, salvar localmente e testar falha de escrita em outro destino. Verificar se restou arquivo parcial e se o sucesso só aparece após concluir a escrita.
+- [x] No Edge, baixar um CSV de ocorrências e um JSON com o mesmo nome multilinha. Ver [resultados no Excel](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#validação-local-da-2461).
+- [ ] Repetir no LibreOffice Calc com UTF-8, ponto e vírgula e vírgula decimal. Conferir as três tabelas, nomes com aspas e quebras de linha, fórmulas simuladas e estorno negativo.
+- [ ] No Android, cancelar o seletor e reabrir, salvar localmente e testar falha de escrita em outro destino. Verificar se restou arquivo parcial e se o sucesso só aparece após concluir a escrita.
 
 ## 2.44.0 Widget Android
 

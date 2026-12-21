@@ -5,6 +5,7 @@ import type {
 } from "@habits/contracts";
 import { it, expect } from "vitest";
 import { exportCsv } from "./export-csv.ts";
+import { insightMetrics } from "./insight-metrics.ts";
 const sun = "2026-12-06",
 	mon = "2026-12-07",
 	tue = "2026-12-08",
@@ -194,7 +195,7 @@ it("preserves exact scaled values, negative reversals and quoted text without ex
 		delta: 12501,
 	});
 	const partial = csv(f, "daily", mon, mon, mon)[1]!;
-	expect(partial).toContain('"\' \t=1;""a""\nB"');
+	expect(partial).toContain('"\' \t=1;""a"" B"');
 	expect(partial).toContain('aberta;20;12,501;"\'@x"');
 	expect(partial).not.toContain("privado");
 	f.goalEntries.push({
@@ -211,11 +212,152 @@ it("preserves exact scaled values, negative reversals and quoted text without ex
 		'progress.reverse;-12,501;"\'@x";1970-01-01T00:00:00.000Z;a;'
 	);
 });
-it.each(["=1", "+2", "-3", "@x", "  \r\n+5", "\u200B＝A1"])(
-	"neutralizes %s as a name",
-	(name) => {
-		expect(csv(facts(habit("h", { name })), "daily", mon, mon)[1]).toContain(
-			"\"'" + name + '"'
-		);
+it.each([
+	"=1",
+	"+2",
+	"-3",
+	"@x",
+	"  \r\n+5",
+	"\u200B＝A1",
+	"\ttexto",
+	"\rtexto",
+	" \ntexto",
+])("neutralizes %s as a name", (name) => {
+	expect(csv(facts(habit("h", { name })), "daily", mon, mon)[1]).toContain(
+		"\"'" + name.replace(/\r\n?|\n/g, " ") + '"'
+	);
+});
+
+it("counts merged tasks and early deadlines once, just like Insights", () => {
+	const task = (id: string) =>
+		habit(id, { name: "Relatório", schedule: { type: "once", date: sun } });
+	const f = facts(
+		task("a"),
+		task("b"),
+		habit("pay", { schedule: { type: "deadline", due_date: sat } })
+	);
+	f.merges = [
+		{
+			id: "m",
+			primaryId: "a",
+			sourceIds: ["b"],
+			effectiveDate: mon,
+			startDate: sun,
+		},
+	];
+	f.completions = ["a", "b", "pay"].map((habit_id) => ({
+		habit_id,
+		date: sun,
+		deleted_at: null,
+	}));
+	const report = insightMetrics(f, {
+		from: sun,
+		to: sat,
+		today: next,
+		timeZone: "America/Sao_Paulo",
+	});
+	const rows = csv(f, "daily", sun, sat).slice(1);
+	expect(report.planned).toMatchObject({ possible: 2, completed: 2 });
+	expect(rows).toHaveLength(report.planned.possible);
+	expect(rows).toContain(
+		'pay;"pay";2026-12-12;2026-12-06;concluida;;;;2026-12-06;nao;sim;nao\r\n'
+	);
+	expect(rows.some((row) => row.startsWith('a;"Relatório";'))).toBe(true);
+	f.merges = [];
+	expect(csv(f, "daily", sun, sat).slice(1)).toHaveLength(3);
+});
+
+it("preserves goal versions and units for an archived routine recovered after a period boundary", () => {
+	const f = facts(
+		habit("p", {
+			schedule: { type: "monthly_days", days: [6, 10] },
+			archived_at: Date.parse(next + "T18:00Z"),
+		})
+	);
+	const thu = "2026-12-10";
+	f.goalStates.push({
+		habit_id: "p",
+		revision: 2,
+		history: [
+			{
+				id: "v",
+				effective_date: sun,
+				goal: { type: "quantity", target: 20000, step: 1000, unit: "páginas" },
+			},
+			{
+				id: "v2",
+				effective_date: thu,
+				goal: { type: "quantity", target: 5000, step: 500, unit: "km" },
+			},
+		],
+	});
+	f.reschedules.push({
+		...base,
+		id: "move",
+		habit_id: "p",
+		original_date: sun,
+		from_date: sun,
+		to_date: mon,
+		sequence: 1,
+	});
+	function add(date: string, amount: number, origin = sun, version = "v") {
+		f.goalEntries.push({
+			mutation: {
+				type: "progress.add",
+				mutation_id: date,
+				habit_id: "p",
+				origin_date: origin,
+				goal_version_id: version,
+				date,
+				amount,
+				created_at: 1,
+			},
+			delta: amount,
+		});
 	}
-);
+	add(mon, 5000);
+	add(tue, 15000);
+	add(thu, 2500, thu, "v2");
+	f.completions.push({ habit_id: "p", date: tue, deleted_at: null });
+	const report = insightMetrics(f, {
+		from: sun,
+		to: sat,
+		today: next,
+		timeZone: "America/Sao_Paulo",
+	});
+	expect(report.planned).toMatchObject({ possible: 2, completed: 0 });
+	const rows = csv(f, "daily", sun, sat).slice(1);
+	expect(rows).toHaveLength(report.planned.possible);
+	expect(rows[0]).toContain(';5;2,5;"km";');
+	expect(rows[1]).toContain(
+		';2026-12-06;2026-12-07;recuperada;20;20;"páginas";2026-12-08;sim;sim;nao'
+	);
+	expect(csv(f, "daily", sun, mon).slice(1)).toEqual([rows[1]]);
+	expect(csv(f, "entries", tue, tue)[1]).toContain(
+		';2026-12-08;2026-12-06;progress.add;15;"páginas";'
+	);
+	expect(csv(f, "entries", thu, thu)[1]).toContain(';progress.add;2,5;"km";');
+});
+
+it("filters undated weekly adjustments by local day and preserves the UTC instant", () => {
+	const f = weekly();
+	f.weeklyRoutines[0]!.history[0]!.goal.target = 90;
+	f.weeklyEntries.push({
+		mutation: {
+			type: "weekly.excuse",
+			excused: true,
+			expected_revision: 1,
+			habit_id: "w",
+			goal_version_id: "v",
+			week_start: sun,
+			mutation_id: "2",
+			created_at: Date.parse("2026-12-08T01:00:00Z"),
+		},
+		delta: 0,
+	});
+	expect(csv(f, "entries", mon, mon)[1]).toContain(
+		";2026-12-07;2026-12-06;weekly.excuse;0;min;2026-12-08T01:00:00.000Z;;1"
+	);
+	expect(csv(f, "entries", tue, tue)).toHaveLength(1);
+	expect(csv(f, "weekly", sat, sat)[1]).toContain(";dispensada;encerrada;nao");
+});

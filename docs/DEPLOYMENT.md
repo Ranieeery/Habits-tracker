@@ -216,6 +216,8 @@ No PowerShell: use `$REPO = "<voce>/<repo>"` e `$ME = gh api user --jq .id`, e t
 
 ### Mobile: builds e updates (EAS)
 
+Para o P5, publicar a API com a rota de exportação antes da web e do Android. O seletor de documentos da 2.46.0 também altera o fingerprint. Gerar um único APK com HabitsExport e HabitsWidget e validar a atualização sobre a versão anterior com uma conta de teste. Conferir a [gravação e o cancelamento](MANUAL-CHECKS.md#2460-exportação-de-dados). Uma OTA só alcança builds de runtime compatível.
+
 A integração do [widget Android](ARCHITECTURE.md#widget-android) na 2.44.0 altera o fingerprint. Para disponibilizá-la, gerar e instalar um APK com o módulo nativo. Uma OTA para o runtime anterior não registra o provedor. Antes da distribuição, executar o [roteiro no launcher](MANUAL-CHECKS.md#2440-widget-android).
 
 Perfis em `apps/mobile/eas.json`:

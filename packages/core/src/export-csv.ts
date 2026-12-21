@@ -19,9 +19,14 @@ const yes = (flag: boolean) => (flag ? "sim" : "nao");
 
 // Quote untrusted text even when no delimiter is present. A spreadsheet
 // might trim invisible characters or normalize full-width formula prefixes.
+// Excel can split even quoted newlines on import. Keep the original in JSON.
 function text(value: string) {
-	const prefix = /^[\s\p{Cc}\p{Cf}]*[=+@\-＝＋＠－]/u.test(value) ? "'" : "";
-	return '"' + prefix + value.replaceAll('"', '""') + '"';
+	const prefix = /^[\s\p{Cc}\p{Cf}]*[\t\r\n=+@\-＝＋＠－]/u.test(value)
+		? "'"
+		: "";
+	return (
+		'"' + prefix + value.replace(/\r\n?|\n/g, " ").replaceAll('"', '""') + '"'
+	);
 }
 function line(...cells: (string | null | number)[]) {
 	return cells.join(";") + "\r\n";
@@ -124,7 +129,7 @@ function* entries(
 }
 
 /** First chunk is the BOM and header. Subsequent chunks are complete logical
- * rows, which can contain quoted newlines. Supply all facts for recovery links. */
+ * rows, including quoted separators. Supply all facts for recovery links. */
 export function* exportCsv(
 	facts: InsightFacts,
 	selection: ExportCsvSelection,

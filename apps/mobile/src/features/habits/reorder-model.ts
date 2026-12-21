@@ -11,11 +11,13 @@ export function canMoveItems(daily: number, weekly: number) {
 	return daily > 1 || weekly > 1;
 }
 
-// A sync can change the keys or expected revisions without changing the IDs.
+// A rename can wrap a row onto another line even if its timestamp hasn't
+// changed. Never keep dragging against the old row bounds after a sync.
 export function orderVersion(items: readonly OrderItem[]) {
 	return JSON.stringify(
-		items.map(({ id, sort_key, revision, updated_at }) => [
+		items.map(({ id, name, sort_key, revision, updated_at }) => [
 			id,
+			name,
 			sort_key,
 			revision,
 			updated_at,

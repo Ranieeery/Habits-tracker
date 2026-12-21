@@ -52,9 +52,22 @@ it("invalidates stale destinations when order, membership or revisions change", 
 	for (const items of [
 		[a],
 		[b, a],
+		[a, { ...b, name: "Uma descrição que muda a altura da linha" }],
 		[a, { ...b, revision: 2 }],
 		[a, { ...b, sort_key: "a0" }],
 	])
 		expect(orderVersion(items)).not.toBe(start);
 	expect(orderVersion([{ ...a }, b])).toBe(start);
+});
+it("moves from the bottom to the top across a long list of variable heights", () => {
+	let y = 200;
+	const list = Array.from({ length: 250 }, (_, i) => {
+		const row = { y, height: 60 + 20 * (i % 4) };
+		y += row.height;
+		return row;
+	});
+	expect(dropIndex(list, 249, 200)).toBe(0);
+	expect(dropIndex(list, 249, 199)).toBeNull();
+	expect(dropIndex(list, 0, y)).toBe(249);
+	expect(dropIndex(list, 0, y + 1)).toBeNull();
 });

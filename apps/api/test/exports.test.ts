@@ -176,3 +176,40 @@ it("returns only live references, keeps reuse links on the right page and omits 
 	])
 		expect(serialized).not.toContain(value);
 });
+
+it("keeps concurrent continuations independent across retry, another account's write and owner edits", async () => {
+	const { api, habit, read, send } = await setup();
+	const other = await createUser(api, "other@example.com");
+	const a = await habit("A");
+	const b = await habit("B");
+	const c = await habit("C");
+	const first = await read();
+	expect(first.facts.habits.map((h) => h.id)).toEqual([a.id]);
+	const response = await api.request(
+		"/v1/habits",
+		json(
+			{
+				name: "Private",
+				start_date: date,
+				schedule: { type: "weekdays", days: [0] },
+			},
+			{ method: "POST", headers: other.auth() }
+		)
+	);
+	expect(response.status).toBe(201);
+	const [second, retry] = await Promise.all([
+		read(first.cursor),
+		read(first.cursor),
+	]);
+	expect(retry).toEqual(second);
+	expect(second.facts.habits.map((h) => h.id)).toEqual([b.id]);
+	const last = await read(second.cursor);
+	expect(last.facts.habits.map((h) => h.id)).toEqual([c.id]);
+	expect(last.has_more).toBe(false);
+	await habit("D");
+	for (const cursor of [first.cursor, second.cursor]) {
+		const stale = await send({ ...request, cursor });
+		expect(stale.status).toBe(409);
+		expect(await stale.json()).not.toHaveProperty("facts");
+	}
+});

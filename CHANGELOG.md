@@ -8,6 +8,10 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+### Fixed
+
+- Version 2.46.1 rejects incomplete exports, keeps multiline names in one spreadsheet row and protects text starting with control characters. JSON preserves the original text. Android also drops stale drag previews when a renamed item changes its row height.
+
 ### Added
 
 - Version 2.46.0 adds Settings → Data → Export on the web and Android. Save a complete JSON history or a date-filtered CSV, track progress and cancel before saving. The Android document picker requires a new APK.

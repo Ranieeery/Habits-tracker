@@ -72,7 +72,8 @@ export function exportCoverage(form: ExportForm, today: string) {
 		interval +
 		(selection.table === "weekly"
 			? ". Inclui as semanas cujo sábado está no período."
-			: ".")
+			: ".") +
+		" O CSV troca quebras de linha por espaços e pode incluir um apóstrofo para evitar fórmulas. O JSON preserva os textos originais."
 	);
 }
 

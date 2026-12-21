@@ -145,6 +145,8 @@ O Vitest do mobile verifica a ponte com dados locais. Para conferir o provedor r
 
 ### Verificações do projeto
 
+Para repetir a [medição da exportação](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#validação-local-da-2461), rode `node scripts/profile-export.mjs` na raiz com Node 24. O script valida contagens e bytes usando apenas dados sintéticos em memória.
+
 Para reproduzir o [perfil de Insights](P4-INSIGHTS-APROFUNDADOS.md#custo-local-dos-relatórios), execute `node scripts/profile-insights.mjs` na raiz com Node 24. Para medir consultas e bytes no D1 temporário, execute `pnpm --filter api test test/insight-cost.test.ts --maxWorkers=1 --reporter=verbose --silent=false`. Ambos usam dados sintéticos.
 
 Use `pnpm audit --prod` para as dependências de produção e `pnpm audit` para incluir as ferramentas. Os `overrides` em `pnpm-workspace.yaml` fixam versões corrigidas até que as dependências diretas as aceitem. O Expo Router 57 usa `query-string` 7 (CommonJS), que precisa do [patch de interoperabilidade](../patches/query-string@7.1.3.patch) para chamar o decodificador ESM. Ao atualizar o roteador, reavalie o patch, o override e o [teste de parâmetros de links](../apps/mobile/src/lib/router-query.test.ts) juntos. Confira também a exportação Android.

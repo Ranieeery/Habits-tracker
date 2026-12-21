@@ -1,5 +1,11 @@
 import type { Mutation } from "@habits/contracts";
-import { dayItems, completionKey, scheduleEdit, uuidV7 } from "@habits/core";
+import {
+	dayItems,
+	completionKey,
+	moveHabit,
+	scheduleEdit,
+	uuidV7,
+} from "@habits/core";
 import { describe, expect, it } from "vitest";
 import { createLocalRepository } from "../local/local-repository.ts";
 import { createLocalStore, type LocalStore } from "../local/store.ts";
@@ -111,6 +117,59 @@ function serverHabit(server: FakeServer, name = "Ler"): string {
 }
 
 describe("sync engine", () => {
+	it("replays a last-to-first drag after restart without overwriting a remote rename or completion", async () => {
+		const db = openNodeDatabase();
+		const open = () => createLocalStore(async () => db);
+		const { server, engine, repository, newId } = await setup({
+			store: open(),
+		});
+		for (const name of ["A", "B", "C"]) serverHabit(server, name);
+		expect(await engine.sync("launch")).toBe("synced");
+		engine.setOnline(false);
+		const original = await repository.listHabits();
+		const last = original[2]!.id;
+		const expected = [last, original[0]!.id, original[1]!.id];
+		for (const { habit_id, sort_key } of moveHabit(original, last, 0))
+			await repository.updateHabit(habit_id, { sort_key });
+		await engine.stop();
+		server.write({
+			type: "habit.update",
+			mutation_id: newId(),
+			created_at: NOW,
+			habit_id: last,
+			changes: { name: "Renamed" },
+		});
+		server.write({
+			type: "completion.set",
+			mutation_id: newId(),
+			created_at: NOW,
+			id: newId(),
+			habit_id: last,
+			date: TODAY,
+			completed: true,
+		});
+		const restarted = await setup({ store: open(), server });
+		const order = async () =>
+			(await restarted.repository.listHabits()).map((h) => h.id);
+		expect(await order()).toEqual(expected);
+		for (const reason of ["network", "manual"] as const) {
+			expect(await restarted.engine.sync(reason)).toBe("synced");
+			expect(await order()).toEqual(expected);
+			expect((await restarted.repository.listHabits())[0]?.name).toBe(
+				"Renamed"
+			);
+			expect(
+				dayItems(await restarted.repository.getDay(TODAY)).items.filter(
+					(i) => i.done
+				)
+			).toHaveLength(1);
+			expect(await restarted.store.counts()).toMatchObject({
+				pending: 0,
+				failed: 0,
+			});
+		}
+		expect(server.state.completions.size).toBe(1);
+	});
 	it("recovers an exception rejected by an older server after upgrade", async () => {
 		const { engine, server, store, repository } = await setup();
 		const habitId = serverHabit(server);
