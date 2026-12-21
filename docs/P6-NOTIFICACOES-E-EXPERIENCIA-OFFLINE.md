@@ -1,6 +1,6 @@
 # P6 · Notificações e experiência offline
 
-**Etapa 1 implementada na 2.47.0, ainda sem publicação. Etapa 2 com ensaio local concluído e validação física pendente.** A referência para os ensaios físicos é a 2.46.1, build 16. Acompanhar o [roadmap](ROADMAP.md#p6--notificações-e-experiência-offline). Os textos, ações e critérios abaixo descrevem o comportamento pretendido.
+**Etapas 1 e 3 implementadas localmente nas versões 2.47.0 e 2.48.0. Etapa 2 com ensaio local concluído e validação física pendente.** A referência para os ensaios físicos é a 2.46.1, build 16. Acompanhar o [roadmap](ROADMAP.md#p6--notificações-e-experiência-offline). Os textos, ações e critérios abaixo descrevem o comportamento pretendido.
 
 ## Resultado esperado
 
@@ -92,9 +92,15 @@ Na versão instalada de `expo-notifications` (57.0.25), `ExpoHandlingDelegate` t
 
 Para exigir desbloqueio no próprio botão Android, planejar um novo APK com integração nativa se for adotado [setAuthenticationRequired](<https://developer.android.com/reference/android/app/Notification.Action.Builder#setAuthenticationRequired(boolean)>), disponível desde a API 31. Antes disso, sem bloqueio seguro ou sem suporte validado, usar a revisão no app. Uma tarefa em segundo plano só se justifica se o ensaio no cliente Expo demonstrar execução segura. O módulo nativo experimental não é parte do APK de produção.
 
-A etapa 3 pode planejar campos opcionais para identificar o aviso e o vínculo com a instalação. Não anunciar capacidade de escrita, substituir o transporte ou fechar o contrato de ações sem os resultados físicos.
+A etapa 3 usa campos opcionais para identificar o aviso e o vínculo com a instalação. Não anunciar capacidade de escrita, substituir o transporte ou fechar o contrato de ações sem os resultados físicos.
 
 ## 3. Entrega compatível
+
+**Resultado local da 2.48.0.** O [contrato de entrega](ARCHITECTURE.md#notificações-push-e-cron) preserva o push visível e o toque. A deduplicação no Android cobre a mensagem em primeiro plano. Reconciliação da bandeja e conclusão direta seguem nas etapas 4 e 5, condicionadas aos testes físicos.
+
+No [ensaio com D1 isolado](../apps/api/test/digest.test.ts), dois registros Expo de versões diferentes e um navegador receberam resumo e lembrete às 09h. Foram seis entregas simuladas em dois lotes Expo e duas requisições Web Push, sem novo envio ao repetir o cron. Com 3 e 12 hábitos foram 14 instruções preparadas por execução inicial. O JSON da mensagem Expo com vínculo mediu de 462 a 468 bytes em UTF-8 com token sintético e títulos ocultos. O tamanho varia com token e texto.
+
+**Critérios da etapa**
 
 - Começar pelo [contrato de push](../packages/contracts/src/push.ts). Preservar versão 1, tipos atuais, caminho de abertura e protocolo 1 da sincronização. Campos novos devem ser opcionais e validados. Registrar a capacidade por instalação, sem concluir que todos os aparelhos de uma conta têm a mesma versão.
 - Para clientes capazes, propor uma referência opaca da associação entre conta e instalação, tipo, dia local, instante de geração, expiração e referência de versão dos fatos. Para **Concluir**, incluir uma referência inequívoca ao item e à ocorrência efetiva, com origem em caso de adiamento. Definir o formato após o ensaio. Um identificador recebido nunca autoriza uma escrita sozinho.

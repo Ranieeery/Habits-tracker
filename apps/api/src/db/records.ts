@@ -154,18 +154,29 @@ export function toPushSubscriptionRow(
 	subscription: PushSubscription
 ): PushSubscriptionInsert {
 	const parsed = PushSubscription.parse(subscription);
-	const empty = { endpoint: null, p256dh: null, auth: null, token: null };
+	const empty = {
+		endpoint: null,
+		p256dh: null,
+		auth: null,
+		token: null,
+		notification_binding: null,
+	};
 	return { ...empty, ...parsed, user_id: userId };
 }
 
 export function fromPushSubscriptionRow(
 	row: PushSubscriptionRow
 ): PushSubscription {
-	const { endpoint, p256dh, auth, token, ...common } = withoutUserId(row);
+	const { endpoint, p256dh, auth, token, notification_binding, ...common } =
+		withoutUserId(row);
 	return PushSubscription.parse(
 		row.kind === "webpush"
 			? { ...common, endpoint, p256dh, auth }
-			: { ...common, token }
+			: {
+					...common,
+					token,
+					...(notification_binding !== null && { notification_binding }),
+				}
 	);
 }
 

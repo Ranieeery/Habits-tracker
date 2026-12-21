@@ -5,6 +5,7 @@
 // own time zone.
 import type { CalendarDate } from "@habits/contracts";
 import {
+	widgetExpiry,
 	startOfWeek,
 	scheduledNotifications,
 	isDigestDue,
@@ -37,6 +38,7 @@ import {
 	claimReminderDay,
 	deleteTickets,
 	listDueTickets,
+	noticeStillCurrent,
 	listReminderCandidates,
 	type PendingTicket,
 } from "../repos/reminders.ts";
@@ -197,6 +199,26 @@ export async function runReminderJob(
 			});
 		}
 
+		if (
+			outgoing.length &&
+			targets.some((t) => t.kind === "expo" && t.notification_binding)
+		) {
+			if (!(await noticeStillCurrent(db, candidate))) {
+				report.usersDeferred++;
+				continue;
+			}
+			const midnight = widgetExpiry(timeZone, now);
+			for (const { message } of outgoing) {
+				message.notice = {
+					date: today,
+					generated_at: now,
+					expires_at: Math.min(midnight, now + message.ttl * 1000),
+					facts_seq: candidate.facts_seq,
+					organization_version: candidate.organization_version,
+					show_titles: candidate.show_titles_in_notifications,
+				};
+			}
+		}
 		let notified = false;
 		for (const { claim, message } of outgoing) {
 			const cost = fetchCost(targets);

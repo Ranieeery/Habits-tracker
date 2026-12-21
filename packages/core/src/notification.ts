@@ -1,4 +1,5 @@
 import type {
+	NotificationNotice,
 	Completion,
 	DesktopTaskMerge,
 	GoalVersion,
@@ -28,6 +29,27 @@ import {
 import { weeklyNotificationCounts } from "./weekly-view.ts";
 import { sortHabits } from "./sort-key.ts";
 import { todayIn } from "./window.ts";
+
+/** A reference is valid only within its original calendar day and snapshot.
+ * A newer local snapshot takes precedence even when the push was delayed. */
+export function isCurrentNotice(
+	notice: NotificationNotice,
+	now: number,
+	local: {
+		timezone: string;
+		factsSeq: number;
+		organizationVersion: number;
+	}
+): boolean {
+	return (
+		notice.generated_at <= now &&
+		now < notice.expires_at &&
+		notice.date === todayIn(local.timezone, now) &&
+		notice.date === todayIn(local.timezone, notice.generated_at) &&
+		notice.facts_seq >= local.factsSeq &&
+		notice.organization_version >= local.organizationVersion
+	);
+}
 
 export const TEST_NOTIFICATION_MESSAGE = {
 	title: "Habits",

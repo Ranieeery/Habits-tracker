@@ -6,6 +6,8 @@ To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>
 
 ## P6 Viabilidade das notificações no Android
 
+Na 2.48.0, testar com dois aparelhos (atual e anterior) e um navegador na mesma conta. Programar resumo e lembrete às 09h. Conferir os dois tipos, repetir a entrega em primeiro plano e reabrir o app. O aviso interno com vínculo só deve aparecer uma vez por tipo no dia. Verificar toque em Hoje com app fechado, troca de conta com entrega atrasada, títulos ocultos, sessão expirada e API anterior. Registrar separadamente o que o sistema exibiu antes da execução do app, sem capturar nomes ou tokens reais.
+
 Usar conta sintética e o [roteiro de medição](../prototypes/android-notifications/README.md#repetir-no-aparelho). Manter separados o build 16 de referência, o protótipo local e o futuro cliente instrumentado.
 
 - [ ] No build 16, registrar entrega visível, mensagem interna e toque padrão com o app aberto, ao fundo e encerrado. Comparar com rede, sem rede após entrega, em economia de bateria e após parada forçada e reabertura.

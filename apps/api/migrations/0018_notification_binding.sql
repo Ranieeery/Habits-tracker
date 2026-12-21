@@ -1,0 +1,1 @@
+ALTER TABLE `push_subscriptions` ADD `notification_binding` text;

@@ -1,6 +1,8 @@
 // Morning digest (2.2.0): fixed 09:00 in the user's zone, independent of the
 // reminder, at most once a day, titles only when the user allows them.
 import {
+	NotificationNotice,
+	PushSubscriptionResponse,
 	WEEKLY_VERSION_HEADER,
 	type WeeklyMutation,
 	type WeeklyGoal,
@@ -113,6 +115,115 @@ const digestsOf = (fake: ReturnType<typeof fakePushFetch>) =>
 		.filter((m) => (m.data as { kind?: string }).kind === "digest");
 
 describe("morning digest cron", () => {
+	it("delivers each slot once to mixed installs with constant D1 cost", async () => {
+		async function measure(extra: number) {
+			const { api, user, fake } = await setup();
+			for (let i = 0; i < extra; i++) {
+				await createHabit(api, user, {
+					name: "Privado " + i,
+					schedule: { type: "once", date: TODAY },
+					start_date: TODAY,
+				});
+			}
+			await patchSettings(api, user, {
+				reminder_time: "09:00",
+				show_titles_in_notifications: false,
+			});
+			const register = async (body: unknown) => {
+				const response = await api.request(
+					"/v1/push/subscriptions",
+					json(body, { method: "POST", headers: user.auth() })
+				);
+				expect(response.status).toBe(200);
+				return PushSubscriptionResponse.parse(await response.json())
+					.subscription;
+			};
+			const token = "ExponentPushToken[new-phone]";
+			const device = await register({
+				kind: "expo",
+				token,
+				notification_version: 1,
+			});
+			await register({
+				kind: "webpush",
+				endpoint: "https://push.example.com/browser",
+				keys: await newWebPushKeys(),
+			});
+
+			// Count individual prepared statements, including those in batches.
+			let statements = 0;
+			const monitored = new Proxy(env.DB, {
+				get(target, key) {
+					if (key === "prepare")
+						return (sql: string) => {
+							statements++;
+							return target.prepare(sql);
+						};
+					const value = Reflect.get(target, key, target);
+					return typeof value === "function" ? value.bind(target) : value;
+				},
+			});
+			const now = Date.parse(AT_0900);
+			const report = await runScheduled({
+				env: { ...env, ...overrides, DB: monitored } as Env,
+				now,
+				fetch: fake.fetch,
+			});
+			expect(report).toMatchObject({ digests: 1, reminders: 1, sent: 6 });
+			expect(statements).toBeGreaterThan(0);
+			expect(statements).toBeLessThanOrEqual(50);
+			expect(await runCron(AT_0900, fake)).toMatchObject({ sent: 0 });
+			expect(fake.web().map((r) => r.headers.get("Topic"))).toEqual([
+				"digest",
+				"reminder",
+			]);
+			const messages = fake.expoSends().flat();
+			expect(messages).toHaveLength(4);
+			expect(JSON.stringify(messages)).not.toMatch(
+				/filtro|Consulta|Privado|owner@/
+			);
+			expect(JSON.stringify(messages)).not.toContain(user.id);
+			const legacy = messages.filter((m) => m.to === EXPO_TOKEN);
+			expect(legacy.map((m) => m.data)).toEqual([
+				{ kind: "digest", url: "/day/hoje" },
+				{ kind: "reminder", url: "/day/hoje" },
+			]);
+			const modern = messages.filter((m) => m.to === token);
+			expect(modern).toHaveLength(2);
+			const sizes = modern.map((message, i) => {
+				const kind = i === 0 ? "digest" : "reminder";
+				expect(message.body).toBe(legacy[i]?.body);
+				expect(String(message.body).length).toBeLessThanOrEqual(240);
+				expect(message.data).toEqual({
+					kind,
+					url: "/day/hoje",
+					notice: expect.any(String),
+				});
+				const notice = NotificationNotice.parse(
+					JSON.parse((message.data as { notice: string }).notice)
+				);
+				expect(notice).toEqual({
+					v: 1,
+					kind,
+					date: TODAY,
+					binding: device.notification_binding,
+					generated_at: now,
+					expires_at: now + (i === 0 ? 6 : 12) * 3600000,
+					facts_seq: expect.any(Number),
+					organization_version: 0,
+					show_titles: false,
+				});
+				expect(notice.facts_seq).toBeGreaterThan(0);
+				return new TextEncoder().encode(JSON.stringify(message)).byteLength;
+			});
+			expect(Math.max(...sizes)).toBeLessThan(1024);
+			return statements;
+		}
+		const baseline = await measure(0);
+		await resetDb();
+		expect(await measure(9)).toBe(baseline);
+	});
+
 	it("keeps both slots open for a late sync and sends only the legacy payload once", async () => {
 		const { api, user, fake } = await accountWithDevice();
 		api.setNow(AT_0900);

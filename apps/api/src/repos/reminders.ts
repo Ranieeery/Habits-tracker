@@ -5,13 +5,24 @@ import type { CalendarDate } from "@habits/contracts";
 import { and, eq, exists, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import {
+	syncState,
+	desktopOrganization,
 	pushSubscriptions,
 	pushTickets,
 	reminderState,
 	userSettings,
 } from "../db/schema.ts";
 
+const reference = {
+	facts_seq: sql<number>`coalesce(${syncState.seq}, 0)`,
+	organization_version: sql<number>`coalesce(${desktopOrganization.version}, 0)`,
+	settings_updated_at: userSettings.updated_at,
+};
+
 export interface ReminderCandidate {
+	facts_seq: number;
+	organization_version: number;
+	settings_updated_at: number;
 	user_id: string;
 	timezone: string;
 	reminder_time: string | null;
@@ -27,6 +38,7 @@ export async function listReminderCandidates(
 ): Promise<ReminderCandidate[]> {
 	return db
 		.select({
+			...reference,
 			user_id: userSettings.user_id,
 			timezone: userSettings.timezone,
 			reminder_time: userSettings.reminder_time,
@@ -36,6 +48,11 @@ export async function listReminderCandidates(
 			last_digest_date: reminderState.last_digest_date,
 		})
 		.from(userSettings)
+		.leftJoin(syncState, eq(syncState.user_id, userSettings.user_id))
+		.leftJoin(
+			desktopOrganization,
+			eq(desktopOrganization.user_id, userSettings.user_id)
+		)
 		.leftJoin(reminderState, eq(reminderState.user_id, userSettings.user_id))
 		.where(
 			and(
@@ -52,6 +69,31 @@ export async function listReminderCandidates(
 			)
 		)
 		.orderBy(userSettings.user_id);
+}
+
+/** Recheck once per account before claiming a versioned delivery. */
+export async function noticeStillCurrent(db: Db, candidate: ReminderCandidate) {
+	const [row] = await db
+		.select({
+			...reference,
+			timezone: userSettings.timezone,
+			titles: userSettings.show_titles_in_notifications,
+		})
+		.from(userSettings)
+		.leftJoin(syncState, eq(syncState.user_id, userSettings.user_id))
+		.leftJoin(
+			desktopOrganization,
+			eq(desktopOrganization.user_id, userSettings.user_id)
+		)
+		.where(eq(userSettings.user_id, candidate.user_id));
+	return (
+		row &&
+		row.facts_seq === candidate.facts_seq &&
+		row.organization_version === candidate.organization_version &&
+		row.settings_updated_at === candidate.settings_updated_at &&
+		row.timezone === candidate.timezone &&
+		row.titles === candidate.show_titles_in_notifications
+	);
 }
 
 /**

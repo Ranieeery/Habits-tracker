@@ -135,4 +135,4 @@ Keep prepared files out of SQLite and query caches. The settings workflow in `sr
 
 ## Notification decisions
 
-LocalStore.readNotification projects the signed-in account's local facts without network calls or writes. Verify the session before consuming it. Preserve unknown counts on incomplete sync and conflicts. Eligibility alone must never trigger a completion. See [notification rules](../../docs/ARCHITECTURE.md#notificações-push-e-cron).
+LocalStore.readNotification projects the signed-in account's local facts without network calls or writes. Verify the session before consuming it. Preserve unknown counts on incomplete sync and conflicts. Eligibility alone must never trigger a completion. Keep foreground receipt claims separate from default taps and native tray delivery. Invalidate registration on session changes. See [notification rules](../../docs/ARCHITECTURE.md#notificações-push-e-cron).

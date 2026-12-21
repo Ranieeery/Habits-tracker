@@ -162,13 +162,13 @@ export function useSendTestPush() {
  */
 export function useSyncPushRegistration() {
 	const services = useServices();
-	const { pushDevice, notifications } = services;
+	const { pushDevice } = services;
 	useEffect(() => {
 		let active = true;
 		void (async () => {
 			try {
 				await pushDevice.ensureChannel();
-				if (active) await registerThisDevice({ pushDevice, notifications });
+				if (active) await registerThisDevice(services);
 			} catch {
 				// No network or no Firebase setup yet: retried on next launch.
 			}
@@ -182,13 +182,11 @@ export function useSyncPushRegistration() {
 			if (token === lastDeviceToken) return;
 			lastDeviceToken = token;
 			// Sends nothing if the Expo token is the one already registered.
-			void registerThisDevice({ pushDevice, notifications }).catch(
-				() => undefined
-			);
+			void registerThisDevice(services).catch(() => undefined);
 		});
 		return () => {
 			active = false;
 			subscription.remove();
 		};
-	}, [pushDevice, notifications]);
+	}, [pushDevice, services]);
 }

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { Habit } from "@habits/contracts";
 import {
+	isCurrentNotice,
 	notificationDecision,
 	scheduledNotifications,
 	type NotificationInput,
@@ -18,6 +19,30 @@ const settings = {
 	morning_digest_enabled: true,
 	show_titles_in_notifications: true,
 };
+it("bounds a notice by the account day even when delivery expiry is later", () => {
+	const midnight = at("23:59") + 60_000;
+	const notice = {
+		v: 1,
+		kind: "reminder",
+		binding: "binding",
+		generated_at: at("23:59"),
+		expires_at: midnight + 60000,
+		date,
+		facts_seq: 2,
+		organization_version: 0,
+		show_titles: false,
+	} as const;
+	const local = {
+		timezone: settings.timezone,
+		factsSeq: 1,
+		organizationVersion: 0,
+	};
+	expect(isCurrentNotice(notice, midnight - 1, local)).toBe(true);
+	expect(isCurrentNotice(notice, midnight, local)).toBe(false);
+	expect(
+		isCurrentNotice(notice, midnight - 1, { ...local, timezone: "UTC" })
+	).toBe(false);
+});
 const habit: Habit = {
 	id: "h",
 	name: "Ler",

@@ -1,3 +1,6 @@
+import { foregroundNotice } from "./foreground.ts";
+import { useServices } from "@/data/services.ts";
+import { notificationSession } from "@/data/push-registration.ts";
 import * as Notifications from "expo-notifications";
 import { usePathname, useRouter } from "expo-router";
 import { useEffect } from "react";
@@ -27,6 +30,7 @@ const handled = new Set<string>();
  * the app), and shows foreground notifications as a toast.
  */
 export function NotificationResponder() {
+	const services = useServices();
 	const router = useRouter();
 	const openingWidget = usePathname() === "/widget-today";
 	const toast = useToast();
@@ -65,17 +69,32 @@ export function NotificationResponder() {
 		}
 		const responses =
 			Notifications.addNotificationResponseReceivedListener(open);
+		let mounted = true;
 		const received = Notifications.addNotificationReceivedListener(
 			(notification) => {
-				const { title, body } = notification.request.content;
-				toast("info", title ?? "Habits", body ?? undefined);
+				const session = notificationSession(services.local);
+				void foregroundNotice(services, notification.request.content).then(
+					(message) => {
+						if (mounted && !session.aborted && message)
+							toast("info", message.title, message.body);
+					}
+				);
 			}
 		);
 		return () => {
+			mounted = false;
 			responses.remove();
 			received.remove();
 		};
-	}, [openingWidget, openExpandedHistory, returnToToday, today, router, toast]);
+	}, [
+		services,
+		openingWidget,
+		openExpandedHistory,
+		returnToToday,
+		today,
+		router,
+		toast,
+	]);
 
 	return null;
 }

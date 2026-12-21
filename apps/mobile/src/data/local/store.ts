@@ -19,6 +19,7 @@ import {
 	type HabitReschedule,
 	type Mutation,
 	type MutationResult,
+	type NotificationNotice,
 	OccurrenceException,
 	RoutineLifecycle,
 	ScheduleHistory,
@@ -29,6 +30,7 @@ import {
 	addDays,
 	habitDependency,
 	isCalendarDate,
+	isCurrentNotice,
 	remapIds,
 } from "@habits/core";
 import {
@@ -97,6 +99,9 @@ export interface CommitSyncPullInput {
 }
 
 type MetaKey =
+	| "notification_binding"
+	| "notice_digest"
+	| "notice_reminder"
 	| "weekly_version"
 	| "history_archive"
 	| "user_id"
@@ -344,6 +349,13 @@ export interface LocalStore
 		archive: HistoryArchive | null;
 	}>;
 	saveHistoryArchive(userId: string, archive: HistoryArchive): Promise<boolean>;
+	readPushBinding(user: string): Promise<string | null>;
+	setPushBinding(user: string, binding: string | null): Promise<boolean>;
+	claimPushNotice(
+		user: string,
+		notice: NotificationNotice,
+		now: number
+	): Promise<"generic" | "content" | null>;
 	getMeta(key: MetaKey): Promise<string | null>;
 	setMeta(key: MetaKey, value: string | null): Promise<void>;
 	/**
@@ -501,6 +513,63 @@ function bindStore(db: () => Promise<SqlDatabase>): LocalStore {
 		...createWeeklyOutbox(db, currentUserIdIn),
 		...createGoalOutbox(db, currentUserIdIn),
 		getMeta,
+		async readPushBinding(user) {
+			return (await db()).transaction(async (tx) => {
+				if (!user || (await currentUserIdIn(tx)) !== user) return null;
+				return bindStore(async () => readOnlyDatabase(tx)).getMeta(
+					"notification_binding"
+				);
+			});
+		},
+		async setPushBinding(user, binding) {
+			return (await db()).transaction(async (tx) => {
+				if (!user || (await currentUserIdIn(tx)) !== user) return false;
+				const snapshot = bindStore(async () => readOnlyDatabase(tx));
+				if ((await snapshot.getMeta("notification_binding")) !== binding) {
+					await setMetaIn(tx, "notification_binding", binding);
+					await setMetaIn(tx, "notice_digest", null);
+					await setMetaIn(tx, "notice_reminder", null);
+				}
+				return true;
+			});
+		},
+		// One high-water mark per kind, shared by all foreground listeners. It
+		// survives restarts and never stores the notification text or a target.
+		async claimPushNotice(user, notice, now) {
+			return (await db()).transaction(async (tx) => {
+				if (!user || (await currentUserIdIn(tx)) !== user) return null;
+				const snapshot = bindStore(async () => readOnlyDatabase(tx));
+				if ((await snapshot.getMeta("notification_binding")) !== notice.binding)
+					return null;
+				const key =
+					notice.kind === "digest" ? "notice_digest" : "notice_reminder";
+				const last = await snapshot.getMeta(key);
+				if (last && last >= notice.date) return null;
+				const settings = UserSettings.safeParse(await snapshot.getSettings());
+				if (!settings.success) return null;
+				const row = await tx.first<{ seq: number; version: number }>(
+					`SELECT
+ max(coalesce((SELECT facts_seq FROM goal_sync WHERE user_id=?),0),
+ coalesce((SELECT facts_seq FROM weekly_sync WHERE user_id=?),0),
+ coalesce((SELECT snapshot_seq FROM desktop_organization WHERE user_id=?),0)) AS seq,
+ coalesce((SELECT version FROM desktop_organization WHERE user_id=?),0) AS version`,
+					[user, user, user, user]
+				);
+				if (
+					!row ||
+					!isCurrentNotice(notice, now, {
+						timezone: settings.data.timezone,
+						factsSeq: row.seq,
+						organizationVersion: row.version,
+					})
+				)
+					return null;
+				await setMetaIn(tx, key, notice.date);
+				return notice.show_titles && settings.data.show_titles_in_notifications
+					? "content"
+					: "generic";
+			});
+		},
 		async readNotification(user, input) {
 			if (!user) return null;
 			const database = await db();

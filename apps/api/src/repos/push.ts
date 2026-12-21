@@ -10,6 +10,7 @@ import {
 	toPushSubscriptionRow,
 } from "../db/records.ts";
 import { pushSubscriptions, pushTickets } from "../db/schema.ts";
+import { uuidV7 } from "../lib/ids.ts";
 
 /** Drops the endpoint, keys and token: they never leave the server. */
 export function toView(subscription: PushSubscription): PushSubscriptionView {
@@ -51,7 +52,14 @@ export async function registerPushSubscription(
 					p256dh: request.keys.p256dh,
 					auth: request.keys.auth,
 				}
-			: { ...common, kind: "expo", token: request.token };
+			: {
+					...common,
+					kind: "expo",
+					token: request.token,
+					...(request.notification_version === 1 && {
+						notification_binding: uuidV7(now),
+					}),
+				};
 	const row = toPushSubscriptionRow(userId, record);
 	const deviceColumn =
 		record.kind === "webpush"
@@ -74,6 +82,10 @@ export async function registerPushSubscription(
 					set: {
 						p256dh: row.p256dh,
 						auth: row.auth,
+						// Keep the binding on concurrent refreshes. Legacy clients revoke it.
+						notification_binding: row.notification_binding
+							? sql`coalesce(${pushSubscriptions.notification_binding}, ${row.notification_binding})`
+							: null,
 						device_label:
 							request.device_label === undefined
 								? sql`${pushSubscriptions.device_label}`

@@ -15,6 +15,10 @@ import { type AuthService, createAuthService } from "./auth.ts";
 import { openExpoDatabase } from "./local/expo-sql.ts";
 import { createLocalRepository } from "./local/local-repository.ts";
 import { createLocalStore, type LocalStore } from "./local/store.ts";
+import {
+	invalidatePushRegistration,
+	startNotificationSession,
+} from "./push-registration.ts";
 import { createPushDevice, type PushDevice } from "./push.ts";
 import {
 	authenticatedFetch,
@@ -97,7 +101,7 @@ function createServices(): Services {
 	const newId = () => uuidV7(systemClock(), getRandomBytes(16));
 
 	const handlers: SyncHandlers = {
-		onUnauthorized: () => undefined,
+		onUnauthorized: () => void invalidatePushRegistration(local),
 		onDataChanged: () => undefined,
 		onSettingsChanged: () => undefined,
 	};
@@ -181,8 +185,10 @@ export async function prepareLocalData(
 	if ((await services.local.getMeta("user_id")) !== userId) {
 		services.cancelExports();
 		services.widget.clear();
+		await invalidatePushRegistration(services.local);
 	}
 	await services.local.ensureUser(userId);
+	startNotificationSession(services.local);
 	services.widget.start(userId);
 	await services.sync.refresh();
 	services.sync.start();

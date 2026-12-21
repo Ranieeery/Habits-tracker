@@ -3,6 +3,7 @@
 // service no longer knows are removed (Web Push 404/410, Expo
 // DeviceNotRegistered); temporary failures keep the device. Never logs
 // endpoints, keys or tokens.
+import { NotificationNotice } from "@habits/contracts";
 import type {
 	PushNotificationPayload,
 	PushSubscription,
@@ -23,6 +24,7 @@ import { createWebPushSender, type VapidKeys } from "./webpush.ts";
 export const ANDROID_CHANNEL_ID = "reminders";
 
 export interface PushMessage {
+	notice?: Omit<NotificationNotice, "kind" | "binding" | "v">;
 	kind: PushNotificationPayload["kind"];
 	title: string;
 	body: string;
@@ -149,11 +151,31 @@ export function createDispatcher(context: PushContext) {
 				to: target.token,
 				title: message.title,
 				body: message.body,
-				data: { url: APP_PATH, kind: message.kind },
+				data: {
+					url: APP_PATH,
+					kind: message.kind,
+					...(target.notification_binding &&
+						message.notice &&
+						message.kind !== "test" && {
+							notice: JSON.stringify(
+								NotificationNotice.parse({
+									...message.notice,
+									v: 1,
+									kind: message.kind,
+									binding: target.notification_binding,
+								})
+							),
+						}),
+				},
 				channelId: ANDROID_CHANNEL_ID,
 				priority: "high",
 				sound: "default",
-				ttl: message.ttl,
+				ttl:
+					target.notification_binding && message.notice
+						? Math.ceil(
+								(message.notice.expires_at - message.notice.generated_at) / 1000
+							)
+						: message.ttl,
 			}));
 			try {
 				const tickets = await sendExpoMessages(

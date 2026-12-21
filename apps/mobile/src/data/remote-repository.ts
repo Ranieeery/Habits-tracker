@@ -7,7 +7,11 @@ import {
 	readExport,
 	unwrap,
 } from "@habits/api-client";
-import { DesktopOrganizationSchema, HistoryArchive } from "@habits/contracts";
+import {
+	DesktopOrganizationSchema,
+	HistoryArchive,
+	PushSubscriptionResponse,
+} from "@habits/contracts";
 import { toDataError } from "./errors.ts";
 import type {
 	NotificationsRepository,
@@ -97,20 +101,24 @@ export function createRemoteNotifications(
 	api: ApiClient
 ): NotificationsRepository {
 	return {
-		registerDevice: (token, label) =>
+		registerDevice: (token, label, signal) =>
 			call(
 				async () =>
-					(
+					PushSubscriptionResponse.parse(
 						await unwrap(
-							api.v1.push.subscriptions.$post({
-								json: {
-									kind: "expo",
-									token,
-									...(label ? { device_label: label } : {}),
+							api.v1.push.subscriptions.$post(
+								{
+									json: {
+										kind: "expo",
+										notification_version: 1,
+										token,
+										...(label ? { device_label: label } : {}),
+									},
 								},
-							})
+								{ init: { signal } }
+							)
 						)
-					).subscription.id
+					).subscription
 			),
 		unregisterDevice: (deviceId) =>
 			call(async () => {
