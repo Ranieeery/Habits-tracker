@@ -27,21 +27,23 @@ As cinco etapas foram implementadas e publicadas até a [2.36.0](https://github.
 
 ## P4 · Insights aprofundados
 
-**Em andamento.** A 2.41.1 passou pela [integração local](P4-INSIGHTS-APROFUNDADOS.md#etapa-6-integração-local). Restam as verificações em aparelho e a publicação autorizada. Ver [matriz de aceite](P4-INSIGHTS-APROFUNDADOS.md#matriz-mínima-de-aceite).
+As seis etapas foram implementadas e publicadas até a 2.41.1. Ver [validações](P4-INSIGHTS-APROFUNDADOS.md#matriz-mínima-de-aceite) e [publicação](P4-INSIGHTS-APROFUNDADOS.md#publicação-da-2411).
 
-- [x] **1. Regras e dados.** Métricas compartilhadas, consulta paginada na API, leitura na web e projeção offline no Android.
-- [x] **2. Detalhe por hábito.** Busca, comparação, linha do tempo, filtros e navegação entre detalhe, dia, semana e mapa.
-- [x] **3. Revisão semanal.** Planejado por dia, faltas, recuperações e metas semanais, com Hoje separado.
-- [x] **4. Evolução e valores.** Mostrar gráficos acessíveis, médias por unidade, cobertura e frequência de cumprimento por ocorrência e por semana.
-- [x] **5. Comparação anual.** Períodos equivalentes, filtros do mapa, composição das amostras e diferenças entre anos.
-- [x] **6. Integração local.** Medir custos e validar sincronização, compatibilidade, privacidade e acessibilidade na web.
-- [ ] **6. Aparelho e publicação.** Concluir o [roteiro manual](MANUAL-CHECKS.md#2411-integração-de-insights) e conferir a entrega da API, web e Android após autorização.
+- [ ] Confirmar a atualização no aparelho, os relatórios autenticados, o TalkBack e a reconexão conforme o [roteiro manual](MANUAL-CHECKS.md#2411-integração-de-insights).
 
 ## P5 · Acesso rápido e portabilidade
 
-- [ ] Reordenar hábitos por arraste no Android, preservando as setas como alternativa acessível.
-- [ ] Criar widgets Android para consultar as pendências de hoje.
-- [ ] Exportar dados em CSV e JSON.
+**Em andamento.** [Plano funcional e critérios de aceite](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md). Conferir a [reordenação em aparelho](MANUAL-CHECKS.md#2420-ordem-manual-no-android).
+
+- [x] **1. Ordem manual no Android.** A 2.42.0 permite arrastar em Ativos e mantém as setas acessíveis nas duas listas.
+- [x] **2. Projeção local e protótipo isolado.** A 2.43.0 calcula pendências e contém os [resultados da avaliação nativa](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#resultado-da-etapa-2).
+- [ ] **2. Verificação em aparelho.** Compilar e testar o [protótipo](../prototypes/android-widget/README.md#testar-com-aparelho) no launcher, incluindo encerramento do processo, troca de conta e privacidade.
+- [x] **3. Widget Android.** A 2.44.0 integra [totais redimensionáveis e abertura de Hoje](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#3-widget-na-tela-inicial). A exibição de nomes fica adiada por privacidade.
+- [ ] **3. Validação nativa.** Gerar um APK após autorização e [conferir o widget no launcher](MANUAL-CHECKS.md#2440-widget-android).
+- [x] **4. Dados e formatos.** A 2.45.0 implementa a [leitura por conta e a geração de arquivos](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#4-dados-e-formatos-de-exportação) em JSON e três tabelas CSV.
+- [x] **5. Exportação na web e no Android.** A 2.46.0 adiciona [Ajustes → Dados → Exportar](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#5-exportar-na-web-e-no-android). Falta [validar o seletor em aparelho](MANUAL-CHECKS.md#2460-exportação-de-dados) com um novo APK.
+- [x] **6. Integração local.** A 2.46.1 inclui [correções, medições e validação no Edge e no Excel](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#validação-local-da-2461).
+- [ ] **Aceite e entrega.** Concluir os [testes físicos e no LibreOffice](MANUAL-CHECKS.md#2460-exportação-de-dados). A publicação e o novo APK dependem de autorização.
 
 ## P6 · Notificações e experiência offline
 

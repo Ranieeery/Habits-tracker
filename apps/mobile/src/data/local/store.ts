@@ -47,6 +47,7 @@ import {
 	type GoalCommit,
 } from "./goal-outbox.ts";
 import { migrate } from "./migrations.ts";
+import { projectWidget, type WidgetSnapshot } from "./widget-projection.ts";
 import type { SqlDatabase, SqlExecutor, SqlValue } from "./sql.ts";
 
 export type OutboxState = "pending" | "applied" | "failed";
@@ -322,6 +323,7 @@ export interface LocalStore
 		GoalMirror,
 		WeeklyMirror,
 		ReturnType<typeof createGoalOutbox> {
+	readWidget(user: string, at: number): Promise<WidgetSnapshot | null>;
 	readInsightRange(
 		user: string,
 		range: DateRange & { previous?: DateRange },
@@ -434,6 +436,25 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 		return ready;
 	};
 
+	return bindStore(db);
+}
+
+// Reuse getDay and localWeekly on a single transaction. Their usual nested
+// read transactions must use this executor rather than queue behind themselves.
+function readOnlyDatabase(tx: SqlExecutor): SqlDatabase {
+	const reject = (): never => {
+		throw new Error("Read-only projection");
+	};
+	const executor: SqlExecutor = { first: tx.first, all: tx.all, run: reject };
+	return {
+		...executor,
+		transaction: (task) => task(executor),
+		exec: reject,
+		close: reject,
+	};
+}
+
+function bindStore(db: () => Promise<SqlDatabase>): LocalStore {
 	const readOutboxWith = async (tx: SqlExecutor) =>
 		(
 			await tx.all<OutboxRow>(
@@ -471,6 +492,24 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 		...createWeeklyOutbox(db, currentUserIdIn),
 		...createGoalOutbox(db, currentUserIdIn),
 		getMeta,
+		async readWidget(user, at) {
+			if (!user) return null;
+			return (await db()).transaction(async (tx) => {
+				if ((await currentUserIdIn(tx)) !== user) return null;
+				const org = await tx.first<{ snapshot_seq: number }>(
+					"SELECT snapshot_seq FROM desktop_organization WHERE user_id = ?",
+					[user]
+				);
+				if (!org) return null;
+				const snapshot = readOnlyDatabase(tx);
+				return projectWidget(
+					bindStore(async () => snapshot),
+					user,
+					at,
+					org.snapshot_seq
+				);
+			});
+		},
 		async getHistoryArchive() {
 			return (await db()).transaction(async (tx) => {
 				const userId = await currentUserIdIn(tx);

@@ -4,12 +4,49 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.46.0 Exportação de dados
+
+Usar contas de teste, navegador e um APK com HabitsExport. Conferir [o fluxo esperado](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#5-exportar-na-web-e-no-android).
+
+- [ ] Em Ajustes → Dados → Exportar, testar teclado, TalkBack, fonte ampliada e os dois temas. Conferir os 30 dias iniciais, 90 dias, período personalizado inválido e todo o histórico.
+- [ ] Abrir os três CSV e o JSON. Conferir cabeçalhos sem registros, datas, acentos, totais e textos privados apenas onde previstos.
+- [ ] Testar sem conexão, com fila pendente e conflito. Reconectar e tentar novamente. Cancelar durante leitura e geração, sair da conta e alternar usuários. Nenhum arquivo anterior deve ficar acessível na tela.
+- [x] No Edge, baixar um CSV de ocorrências e um JSON com o mesmo nome multilinha. Ver [resultados no Excel](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#validação-local-da-2461).
+- [ ] Repetir no LibreOffice Calc com UTF-8, ponto e vírgula e vírgula decimal. Conferir as três tabelas, nomes com aspas e quebras de linha, fórmulas simuladas e estorno negativo.
+- [ ] No Android, cancelar o seletor e reabrir, salvar localmente e testar falha de escrita em outro destino. Verificar se restou arquivo parcial e se o sucesso só aparece após concluir a escrita.
+
+## 2.44.0 Widget Android
+
+Usar uma conta de teste e um [build com o módulo nativo](DEPLOYMENT.md#mobile-builds-e-updates-eas). Ver [como adicionar o widget](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#adicionar-e-consultar).
+
+- [ ] Atualizar o APK anterior sem perder sessão, fila ou histórico. Adicionar duas instâncias de **Habits · Hoje**, redimensionar e comparar os totais com Hoje. Conferir contraste, texto ampliado, TalkBack e temas do sistema. Verificar que nenhum nome, valor ou nota aparece.
+- [ ] Testar a primeira adição sem cache. Tocar com o app encerrado e com uma data passada e filtros selecionados. Confirmar a abertura de Hoje sem filtros. Repetir após uma notificação antiga e verificar que o próximo toque em notificação ainda funciona.
+- [ ] Sem rede, concluir, desfazer, dispensar, registrar falta, recuperar uma atrasada e atingir uma meta semanal. Conferir a indicação de fila, o resultado depois de reiniciar e a atualização após sincronizar.
+- [ ] Testar a meia-noite no fuso da conta, virada de domingo, mudança de fuso, economia de bateria e processo encerrado. Registrar até quando o launcher mantém o desenho anterior e conferir a chamada para atualizar após expiração.
+- [ ] Sair durante uma atualização, testar sessão invalidada e trocar de conta. Conferir todas as instâncias e o login pelo toque. Remover a última instância e adicioná-la novamente. Nenhum resultado anterior deve reaparecer.
+
+## 2.43.0 Protótipo do widget
+
+Usar somente a [demonstração isolada](../prototypes/android-widget/README.md#testar-com-aparelho), com contagens sintéticas. Esta versão do Habits ainda não registra o widget.
+
+- [ ] Compilar o APK de teste, adicionar duas instâncias, redimensionar e conferir a leitura pelo TalkBack. Verificar a hora do cálculo e a indicação de alterações pendentes.
+- [ ] Encerrar o processo, aguardar nova atualização e verificar a releitura do cache antes e depois da expiração. Registrar o atraso observado com economia de bateria.
+- [ ] Limpar as instâncias, simular uma resposta tardia e conferir que a conta anterior não reaparece. Remover a última instância, adicionar novamente e verificar a ausência de dados.
+
+## 2.42.0 Ordem manual no Android
+
+- [ ] Em Hábitos → Ativos, confirmar que duas metas semanais sozinhas habilitam Reordenar. Uma rotina e uma meta semanal não permitem troca entre seções. Verificar que Histórico continua sem arraste.
+- [ ] Com nomes longos, fonte ampliada e os dois temas, segurar a alça e arrastar do fim ao início em cada seção. Conferir rolagem nas bordas e marcador de inserção. Rolar fora da alça, soltar fora da seção, voltar durante o gesto e mudar de aba sem gravar uma nova posição.
+- [ ] Usar as setas com TalkBack e movimento reduzido. Conferir extremos desativados, posição anunciada e foco no item movido. Encerrar por Concluir no rodapé.
+- [ ] Sem rede, mover uma tarefa e uma meta semanal, reiniciar e conferir a ordem em Ativos e Hoje sem alterar o progresso. Reconectar e comparar com a web. Testar uma edição concorrente durante o arraste e a revisão de conflitos semanais.
+
 ## 2.41.1 Integração de Insights
 
 - [ ] Em aparelho Android sincronizado, desligar a rede, concluir uma tarefa e registrar progresso diário e semanal. Reiniciar o app e conferir os saldos locais. Reconectar e verificar se o primeiro ciclo de sincronização já restabelece os relatórios sem duplicar os valores.
 - [ ] Com TalkBack, fonte ampliada e movimento reduzido, navegar na revisão por um dia sem previsão, um com zero conclusões, Hoje e uma data futura. Verificar o retorno do foco no detalhe, na composição e no mapa. Repetir nos dois temas.
 - [ ] Em ambiente de teste, interromper a leitura da referência do detalhe. Conferir o período atual, usar **Tentar novamente** e trocar de conta. Nenhum resultado da conta anterior deve reaparecer.
-- [ ] Após autorização de publicação, acompanhar o workflow, conferir as versões ativas, a consulta de relatórios na web e a atualização no aparelho. Ver [runbook](DEPLOYMENT.md).
+- [x] Conferir a [publicação da API, web e OTA Android](P4-INSIGHTS-APROFUNDADOS.md#publicação-da-2411).
+- [ ] Em Ajustes no aparelho, confirmar a versão ativa 2.41.1 após aplicar a atualização. Com a mesma conta de teste, comparar os relatórios autenticados na web e no Android para o mesmo período.
 
 ## 2.41.0 Comparação entre anos
 

@@ -6,6 +6,7 @@ import type {
 	WeeklyRoutine,
 } from "@habits/contracts";
 import { createApiClient } from "@habits/api-client";
+import { localWeekly } from "../local/weekly-projection.ts";
 import { createLocalStore } from "../local/store.ts";
 import { openNodeDatabase } from "../local/testing/node-sql.ts";
 import { createFakeServer } from "../local/testing/fake-server.ts";
@@ -134,6 +135,57 @@ it("retries a lost receipt after restart on Sunday with the original Saturday an
 	expect(
 		(await local.readWeeklyRange(user, saturday, saturday))?.entries
 	).toEqual([{ mutation, delta: 15 }]);
+});
+
+it("retains a stale offline reorder for review after a remote edit and progress on another device", async () => {
+	const { store, open, start, engine, weekly, entries, page } = await setup();
+	const change = {
+		type: "weekly.update",
+		habit_id: routine.id,
+		mutation_id: id(),
+		created_at: now,
+		expected_revision: 1,
+		changes: { sort_key: "a1" },
+	} as const;
+	await localWeekly(store, user, saturday, saturday, now, routine.id, change);
+	await engine.stop();
+	const local = open();
+	expect(
+		(await localWeekly(local, user, saturday, saturday, now)).routines[0]
+			?.sort_key
+	).toBe("a1");
+	entries.push({ mutation: add(), delta: 15 });
+	weekly.pull = async () => ({
+		...page(),
+		routines: [
+			{ ...routine, name: "Changed remotely", revision: 3, sort_key: "a2" },
+		],
+	});
+	let attempts = 0;
+	weekly.push = async () => {
+		attempts++;
+		throw new TransportError({
+			kind: "rejected",
+			status: 409,
+			error: {
+				code: "conflict",
+				message: "Changed",
+				details: { reason: "stale_revision" },
+			},
+		});
+	};
+	const restarted = start(local);
+	expect(await restarted.sync("network")).toBe("synced");
+	expect(await restarted.sync("manual")).toBe("synced");
+	expect(attempts).toBe(1);
+	const view = await localWeekly(local, user, saturday, saturday, now);
+	expect(view.routines[0]).toMatchObject({
+		name: "Changed remotely",
+		sort_key: "a2",
+	});
+	expect(view.entries).toEqual(entries);
+	expect(view.blocked).toEqual([routine.id]);
+	expect(view.pending).toMatchObject([{ state: "failed", mutation: change }]);
 });
 
 it("keeps conflicting edits for review and blocks later operations for that routine", async () => {

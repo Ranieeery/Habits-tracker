@@ -8,8 +8,17 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+### Fixed
+
+- Version 2.46.1 rejects incomplete exports, keeps multiline names in one spreadsheet row and protects text starting with control characters. JSON preserves the original text. Android also drops stale drag previews when a renamed item changes its row height.
+
 ### Added
 
+- Version 2.46.0 adds Settings → Data → Export on the web and Android. Save a complete JSON history or a date-filtered CSV, track progress and cancel before saving. The Android document picker requires a new APK.
+- Version 2.45.0 prepares a private, paginated account export with complete JSON history and separate CSV tables for daily occurrences, weekly goals and ledger entries.
+- Version 2.44.0 adds a resizable Android home screen widget with offline counts for today, overdue items and weekly goals. Tap to open Today without previous filters. The widget keeps names private and requires a new APK.
+- Version 2.43.0 prepares offline counts for today's open items, recoverable overdue items and actionable weekly goals on Android. The home screen widget is still a separate prototype.
+- Version 2.42.0 lets you long-press a handle in Habits → Active → Reorder on Android and drag daily items or weekly goals within their own lists. The up and down buttons remain available, and changes work offline.
 - Version 2.41.0 lets you compare the selected map month, quarter or year with an earlier year on web and Android. Review which habits contributed, see changes in rates and comparable amounts, and keep the original map selection when you close the comparison.
 - Version 2.40.0 adds interactive charts to habit details on web and Android. Select a period to filter its records, compare on-time completion with actual amounts, and see historical targets, averages and coverage. Changes of unit start a separate series.
 - Version 2.39.0 adds Weekly Review to Insights on web and Android. Check your last completed week or browse earlier weeks, open individual days and see which missed obligations were recovered. The current week separates today’s activity from closed days and shows remaining weekly goals.

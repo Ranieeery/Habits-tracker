@@ -20,7 +20,8 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useManagementMemory } from "./management-memory.tsx";
 import { FlatList, RefreshControl, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { errorMessage, isUnauthorized } from "@/data/errors.ts";
+import { ReorderList } from "./reorder-list.tsx";
+import { canMoveItems } from "./reorder-model.ts";
 import {
 	isSettled,
 	useTaskFirsts,
@@ -28,7 +29,6 @@ import {
 	useScheduleOptions,
 	useDesktopOrganization,
 	useAllHabits,
-	useReorderHabit,
 } from "@/data/hooks.ts";
 import { useHistoryArchive } from "@/data/use-history-archive.ts";
 import { FocusPressable } from "@/ui/focus-pressable.tsx";
@@ -38,11 +38,11 @@ import { WeeklyCard } from "../weekly/weekly-card.tsx";
 import { useToday } from "@/data/today.ts";
 import { TabHeader } from "@/features/shell/tab-header.tsx";
 import { usePalette } from "@/ui/theme.tsx";
-import { Button, IconButton } from "@/ui/button.tsx";
+import { Button } from "@/ui/button.tsx";
 import { DisplayText } from "@/ui/display-text.tsx";
 import { useHideSplashWhen } from "@/ui/splash.ts";
 import { EmptyState, QueryState } from "@/ui/states.tsx";
-import { useToast, useToastAnchor } from "@/ui/toast.tsx";
+import { useToastAnchor } from "@/ui/toast.tsx";
 import { useCompletionChange } from "@/features/day/use-completion-change.ts";
 import { useHabitActionsSheet } from "@/features/day/habit-actions-sheet.tsx";
 import { OverdueActions } from "./overdue-actions.tsx";
@@ -54,7 +54,7 @@ import { TaskMergeSheet } from "./task-merge-sheet.tsx";
  * The Hábitos tab (2.6.0 identity): virtualized `FlatList` with memoized
  * `HabitCard` rows showing category badges (`Rotina` / `Tarefa` / `Tarefa unida`),
  * "Unir tarefas" opening `TaskMergeSheet`, "Novo hábito" in the fixed footer
- * (thumb's reach, as on Hoje), and a "Reordenar" mode with 44 dp up/down
+ * (thumb's reach, as on Hoje), and a "Reordenar" mode with drag handles and 44 dp up/down
  * buttons. The reorder mode lives in memory and ends when the tab loses focus.
  */
 export function HabitsScreen() {
@@ -96,7 +96,7 @@ export function HabitsScreen() {
 			};
 		})
 	).data;
-	const toast = useToast();
+
 	const reportFooter = useToastAnchor();
 	const footerRef = useRef<View>(null);
 	const focused = useRef(false);
@@ -117,11 +117,10 @@ export function HabitsScreen() {
 	const [merging, setMerging] = useState(false);
 	const [vacation, setVacation] = useState<Habit[] | null>(null);
 
-	const { move } = useReorderHabit((error) => {
-		if (!isUnauthorized(error)) {
-			toast("error", "Não foi possível mover o hábito", errorMessage(error));
-		}
-	});
+	const finish = useCallback(() => {
+		pendingOffset.current = offset.current;
+		setReordering(false);
+	}, []);
 	useHideSplashWhen(isSettled(habits));
 
 	useFocusEffect(
@@ -210,20 +209,15 @@ export function HabitsScreen() {
 			})
 		: lists.active;
 	const selected = rows.find((row) => row.habit.id === detail);
-	const renderRow = ({
-		item,
-		index,
-	}: {
-		item: ManagementItem;
-		index: number;
-	}) => {
+	const reorderAvailable = canMoveItems(active.length, activeWeekly.length);
+	const renderRow = ({ item }: { item: ManagementItem }) => {
 		const { habit } = item;
 		const inArchive = isHistoryArchived(item, archive.placements);
 		const source = item.primaryId !== habit.id;
 		const goal = goals?.[habit.id];
-		const canReorder = reordering && !historyOpen;
+
 		const overdue =
-			!historyOpen && !canReorder && !source && item.status === "overdue"
+			!historyOpen && !source && item.status === "overdue"
 				? pending.get(habit.id)
 				: undefined;
 		return (
@@ -240,33 +234,9 @@ export function HabitsScreen() {
 					classification={item.kind}
 					management={item}
 					merged={!!item.occurrences.length}
-					onPress={
-						canReorder
-							? undefined
-							: source
-								? () => setDetail(habit.id)
-								: () => open(habit)
-					}
-					actions={
-						canReorder ? (
-							<View className="flex-row pr-1">
-								<IconButton
-									icon="arrow-up"
-									label={`Subir ${habit.name}`}
-									disabled={index === 0}
-									onPress={() => move(active, habit.id, index - 1)}
-								/>
-								<IconButton
-									icon="arrow-down"
-									label={`Descer ${habit.name}`}
-									disabled={index === active.length - 1}
-									onPress={() => move(active, habit.id, index + 1)}
-								/>
-							</View>
-						) : undefined
-					}
+					onPress={source ? () => setDetail(habit.id) : () => open(habit)}
 				/>
-				{!canReorder && !source ? (
+				{!source ? (
 					<Button
 						label="Ver evolução"
 						accessibilityHint={habit.name}
@@ -275,7 +245,7 @@ export function HabitsScreen() {
 						onPress={() => router.push(detailHref(habit.id))}
 					/>
 				) : null}
-				{goal && !canReorder && !historyOpen && !source ? (
+				{goal && !historyOpen && !source ? (
 					<GoalControls
 						target={{ habit, date: today, summary: goal, editable: true }}
 						entry={entry}
@@ -320,7 +290,7 @@ export function HabitsScreen() {
 						onAction={actions.show}
 					/>
 				) : null}
-				{!canReorder && item.occurrences.length > 0 ? (
+				{item.occurrences.length > 0 ? (
 					<Button
 						variant="ghost"
 						icon="history"
@@ -449,7 +419,9 @@ export function HabitsScreen() {
 					/>
 				</View>
 			) : null}
-			{!missing && !historyOpen && habits.data?.length ? (
+			{!missing &&
+			!historyOpen &&
+			(habits.data?.length || activeWeekly.length || reordering) ? (
 				<View className="gap-2">
 					<View className="flex-row flex-wrap items-center justify-between gap-2">
 						{!reordering && (pausable.length > 0 || organization) ? (
@@ -471,14 +443,15 @@ export function HabitsScreen() {
 								</Text>
 							</FocusPressable>
 						) : null}
-						{active.length > 1 ? (
+						{reorderAvailable || reordering ? (
 							<Button
 								variant="ghost"
 								icon={reordering ? "check" : "swap-vertical"}
 								label={reordering ? "Concluir" : "Reordenar"}
 								onPress={() => {
 									setToolsOpen(false);
-									setReordering((on) => !on);
+									if (reordering) finish();
+									else setReordering(true);
 								}}
 							/>
 						) : null}
@@ -505,10 +478,10 @@ export function HabitsScreen() {
 							) : null}
 						</View>
 					) : null}
-					{active.length > 1 ? (
+					{reorderAvailable || reordering ? (
 						<Text className="text-sm text-night-muted">
 							{reordering
-								? "Use as setas para mudar a ordem."
+								? "Segure a alça e arraste dentro da lista ou use as setas."
 								: "Na ordem em que aparecem em Hoje."}
 						</Text>
 					) : null}
@@ -522,151 +495,168 @@ export function HabitsScreen() {
 			edges={["top"]}
 			style={{ flex: 1, backgroundColor: palette.bg }}
 		>
-			<FlatList
-				ref={listRef}
-				onScroll={(event) => {
-					offset.current = Math.max(0, event.nativeEvent.contentOffset.y);
-				}}
-				scrollEventThrottle={100}
-				onScrollBeginDrag={() => {
-					pendingOffset.current = 0;
-				}}
-				onContentSizeChange={(_, height) => {
-					const target = pendingOffset.current;
-					if (!missing && target > 0 && height > target && rows.length) {
+			{reordering ? (
+				<ReorderList
+					daily={active}
+					weekly={activeWeekly}
+					weeks={weeks}
+					today={today}
+					header={header}
+					readOffset={() => offset.current}
+					onOffset={(y) => {
+						offset.current = y;
+					}}
+					finish={finish}
+				/>
+			) : (
+				<FlatList
+					ref={listRef}
+					onScroll={(event) => {
+						offset.current = Math.max(0, event.nativeEvent.contentOffset.y);
+					}}
+					scrollEventThrottle={100}
+					onScrollBeginDrag={() => {
 						pendingOffset.current = 0;
-						listRef.current?.scrollToOffset({
-							offset: target,
-							animated: false,
-						});
-					}
-				}}
-				data={rows}
-				keyboardShouldPersistTaps="handled"
-				keyExtractor={(item) => item.habit.id}
-				renderItem={renderRow}
-				ListHeaderComponent={header}
-				ListFooterComponent={
-					weeks && weeklyRows.length ? (
-						<View className="gap-3 pt-4">
-							<Text
-								accessibilityRole="header"
-								className="text-lg font-bold text-night-foreground"
-							>
-								Metas semanais
-							</Text>
-							{weeklyRows.map((r) => (
-								<View key={r.id} className="gap-2">
-									{historyOpen && searching && archive.placements?.[r.id] ? (
-										<Text className="text-sm text-night-muted">Arquivada</Text>
-									) : null}
-									<WeeklyCard
-										weeks={weeks}
-										routine={r}
-										management
-										today={today}
-										date={
-											historyOpen
-												? (r.lifecycle.end_date ?? today)
-												: r.start_date > today
-													? r.start_date
-													: today
-										}
-									/>
-									<Button
-										label="Ver evolução"
-										accessibilityHint={r.name}
-										variant="ghost"
-										icon="chart-line"
-										onPress={() => router.push(detailHref(r.id))}
-									/>
-									{historyOpen ? (
-										<Button
-											variant="ghost"
-											label={
-												archive.placements?.[r.id]
-													? "Voltar ao Geral"
-													: "Mover para Arquivados"
-											}
-											disabled={
-												!archive.placements ||
-												archive.unavailable ||
-												archive.move.isPending
-											}
-											onPress={() =>
-												archive.move.mutate({
-													habitId: r.id,
-													archived: !archive.placements?.[r.id],
-												})
+					}}
+					onContentSizeChange={(_, height) => {
+						const target = pendingOffset.current;
+						if (!missing && target > 0 && height > target && rows.length) {
+							pendingOffset.current = 0;
+							listRef.current?.scrollToOffset({
+								offset: target,
+								animated: false,
+							});
+						}
+					}}
+					data={rows}
+					keyboardShouldPersistTaps="handled"
+					keyExtractor={(item) => item.habit.id}
+					renderItem={renderRow}
+					ListHeaderComponent={header}
+					ListFooterComponent={
+						weeks && weeklyRows.length ? (
+							<View className="gap-3 pt-4">
+								<Text
+									accessibilityRole="header"
+									className="text-lg font-bold text-night-foreground"
+								>
+									Metas semanais
+								</Text>
+								{weeklyRows.map((r) => (
+									<View key={r.id} className="gap-2">
+										{historyOpen && searching && archive.placements?.[r.id] ? (
+											<Text className="text-sm text-night-muted">
+												Arquivada
+											</Text>
+										) : null}
+										<WeeklyCard
+											weeks={weeks}
+											routine={r}
+											management
+											today={today}
+											date={
+												historyOpen
+													? (r.lifecycle.end_date ?? today)
+													: r.start_date > today
+														? r.start_date
+														: today
 											}
 										/>
-									) : null}
-								</View>
-							))}
-						</View>
-					) : null
-				}
-				ListEmptyComponent={
-					weeklyRows.length ? null : (
-						<QueryState<unknown>
-							query={missing ?? habits}
-							loadingLabel="Carregando hábitos…"
-						>
-							{() => (
-								<EmptyState
-									title={
-										historyOpen
-											? historyCount
-												? !searching && !filters.kind && !filters.status
-													? archived
-														? "Nenhum item em Arquivados"
-														: "Nenhum item em Geral"
-													: "Nenhum resultado"
-												: "Histórico vazio"
-											: historyCount
-												? "Nenhum hábito ativo"
-												: "Nenhum hábito ainda"
-									}
-									description={
-										historyOpen
-											? historyCount
-												? !searching && !filters.kind && !filters.status
-													? archived
-														? "Use Mover para Arquivados na aba Geral."
-														: "Veja a aba Arquivados ou busque pelo nome."
-													: "Tente outro nome ou altere os filtros."
-												: "Aqui ficam tarefas concluídas, canceladas ou expiradas, rotinas encerradas e itens arquivados."
-											: "Toque em Novo hábito para começar."
-									}
-								/>
-							)}
-						</QueryState>
-					)
-				}
-				contentContainerStyle={{
-					paddingHorizontal: 16,
-					paddingTop: 16,
-					paddingBottom: 40,
-				}}
-				initialNumToRender={15}
-				maxToRenderPerBatch={15}
-				windowSize={7}
-				refreshControl={
-					<RefreshControl
-						refreshing={habits.isRefetching}
-						onRefresh={() => {
-							void habits.refetch();
-							void day.refetch();
-							void firsts.refetch();
-							void orgQuery.refetch();
-							if (historyOpen) void archive.refetch();
-						}}
-						colors={[palette.accent.DEFAULT]}
-						progressBackgroundColor={palette.surface.DEFAULT}
-						tintColor={palette.accent.text}
-					/>
-				}
-			/>
+										<Button
+											label="Ver evolução"
+											accessibilityHint={r.name}
+											variant="ghost"
+											icon="chart-line"
+											onPress={() => router.push(detailHref(r.id))}
+										/>
+										{historyOpen ? (
+											<Button
+												variant="ghost"
+												label={
+													archive.placements?.[r.id]
+														? "Voltar ao Geral"
+														: "Mover para Arquivados"
+												}
+												disabled={
+													!archive.placements ||
+													archive.unavailable ||
+													archive.move.isPending
+												}
+												onPress={() =>
+													archive.move.mutate({
+														habitId: r.id,
+														archived: !archive.placements?.[r.id],
+													})
+												}
+											/>
+										) : null}
+									</View>
+								))}
+							</View>
+						) : null
+					}
+					ListEmptyComponent={
+						weeklyRows.length ? null : (
+							<QueryState<unknown>
+								query={missing ?? habits}
+								loadingLabel="Carregando hábitos…"
+							>
+								{() => (
+									<EmptyState
+										title={
+											historyOpen
+												? historyCount
+													? !searching && !filters.kind && !filters.status
+														? archived
+															? "Nenhum item em Arquivados"
+															: "Nenhum item em Geral"
+														: "Nenhum resultado"
+													: "Histórico vazio"
+												: historyCount
+													? "Nenhum hábito ativo"
+													: "Nenhum hábito ainda"
+										}
+										description={
+											historyOpen
+												? historyCount
+													? !searching && !filters.kind && !filters.status
+														? archived
+															? "Use Mover para Arquivados na aba Geral."
+															: "Veja a aba Arquivados ou busque pelo nome."
+														: "Tente outro nome ou altere os filtros."
+													: "Aqui ficam tarefas concluídas, canceladas ou expiradas, rotinas encerradas e itens arquivados."
+												: "Toque em Novo hábito para começar."
+										}
+									/>
+								)}
+							</QueryState>
+						)
+					}
+					contentContainerStyle={{
+						paddingHorizontal: 16,
+						paddingTop: 16,
+						paddingBottom: 40,
+					}}
+					initialNumToRender={15}
+					maxToRenderPerBatch={15}
+					windowSize={7}
+					refreshControl={
+						<RefreshControl
+							refreshing={habits.isRefetching}
+							onRefresh={() => {
+								void habits.refetch();
+								void day.refetch();
+								void firsts.refetch();
+								void orgQuery.refetch();
+								if (historyOpen) void archive.refetch();
+							}}
+							colors={[palette.accent.DEFAULT]}
+							progressBackgroundColor={palette.surface.DEFAULT}
+							tintColor={palette.accent.text}
+						/>
+					}
+				/>
+			)}
 
 			<View
 				ref={footerRef}
@@ -674,12 +664,16 @@ export function HabitsScreen() {
 				className="border-t border-night-border bg-night-bg px-4 pt-3"
 				style={{ paddingBottom: 12 }}
 			>
-				<Button
-					icon="plus"
-					label="Novo hábito"
-					accessibilityHint="Cria um hábito"
-					onPress={() => router.push("/habit/new")}
-				/>
+				{reordering ? (
+					<Button icon="check" label="Concluir" onPress={finish} />
+				) : (
+					<Button
+						icon="plus"
+						label="Novo hábito"
+						accessibilityHint="Cria um hábito"
+						onPress={() => router.push("/habit/new")}
+					/>
+				)}
 			</View>
 
 			{entry.sheet}

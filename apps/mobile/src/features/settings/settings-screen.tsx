@@ -19,6 +19,7 @@ import { useHideSplashWhen } from "@/ui/splash.ts";
 import { TextField } from "@/ui/text-field.tsx";
 import { useToast } from "@/ui/toast.tsx";
 import { SyncIndicator } from "@/features/sync/sync-indicator.tsx";
+import { ExportSection } from "./export-section.tsx";
 import { AboutSection } from "./about-section.tsx";
 import { RemindersSection } from "./reminders-section.tsx";
 import { ThemeSection } from "./theme-section.tsx";
@@ -106,6 +107,7 @@ export function SettingsScreen() {
 					onPress={() => router.push("/sync")}
 				/>
 			</View>
+			<ExportSection key={user?.id ?? "offline"} />
 
 			<View className="gap-3 border-t border-night-border pt-6">
 				<Text

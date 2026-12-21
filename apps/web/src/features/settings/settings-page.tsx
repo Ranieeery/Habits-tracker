@@ -23,6 +23,7 @@ import { queryKeys, sessionQuery } from "@/lib/queries.ts";
 import { useServices } from "@/lib/services.ts";
 import { useTheme } from "@/lib/theme.ts";
 import { useToday, useUserTimeZone } from "@/lib/use-today.ts";
+import { ExportSection } from "./export-section.tsx";
 import { AboutSection } from "./about-section.tsx";
 import { RemindersSection } from "./reminders-section.tsx";
 import { unregisterThisBrowser } from "./use-reminders.ts";
@@ -61,6 +62,7 @@ export function SettingsPage() {
 			<ThemeSection />
 			<RemindersSection />
 
+			<ExportSection />
 			<AccountSection />
 
 			<AboutSection />

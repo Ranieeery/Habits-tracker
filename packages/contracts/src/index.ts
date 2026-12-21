@@ -9,6 +9,7 @@ export * from "./day.ts";
 export * from "./desktop-organization.ts";
 export * from "./errors.ts";
 export * from "./goal.ts";
+export * from "./export.ts";
 export * from "./goal-sync.ts";
 export * from "./goal-progress.ts";
 export * from "./habit.ts";

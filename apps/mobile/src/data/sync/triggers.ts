@@ -19,13 +19,16 @@ function isOnline(state: {
 }
 
 export function useSyncTriggers() {
-	const { sync } = useServices();
+	const { sync, widget } = useServices();
 	const { initialSyncDone } = useSyncStatus();
 
 	useEffect(() => {
 		void sync.sync("launch");
 		const appState = AppState.addEventListener("change", (status) => {
-			if (status === "active") void sync.sync("foreground");
+			if (status === "active") {
+				widget.schedule();
+				void sync.sync("foreground");
+			} else if (status === "background") void widget.flush();
 		});
 		const network = addNetworkStateListener((state) =>
 			sync.setOnline(isOnline(state))
@@ -41,7 +44,7 @@ export function useSyncTriggers() {
 			network.remove();
 			clearInterval(timer);
 		};
-	}, [sync]);
+	}, [sync, widget]);
 
 	useEffect(() => {
 		if (initialSyncDone) void registerBackgroundSync();

@@ -1,0 +1,22 @@
+<resources>
+    <string name="habits_widget_label">Habits · Hoje</string>
+    <string name="habits_widget_description">Pendências de hoje, atrasadas e metas semanais. Toque para abrir Hoje.</string>
+    <string name="habits_widget_refresh">Abra o Habits para atualizar</string>
+    <string name="habits_widget_done">Tudo concluído</string>
+    <string name="habits_widget_empty">Nada previsto hoje</string>
+    <string name="habits_widget_resolved">Sem pendências hoje</string>
+    <string name="habits_widget_pending">Alterações pendentes</string>
+    <string name="habits_widget_action">Abrir Hoje no Habits</string>
+    <plurals name="habits_widget_daily">
+        <item quantity="one">%d pendência</item>
+        <item quantity="other">%d pendências</item>
+    </plurals>
+    <plurals name="habits_widget_overdue">
+        <item quantity="one">%d atrasada</item>
+        <item quantity="other">%d atrasadas</item>
+    </plurals>
+    <plurals name="habits_widget_weekly">
+        <item quantity="one">%d semanal</item>
+        <item quantity="other">%d semanais</item>
+    </plurals>
+</resources>

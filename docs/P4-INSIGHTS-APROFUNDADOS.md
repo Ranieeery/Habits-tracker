@@ -1,6 +1,6 @@
 # P4 · Insights aprofundados
 
-**Etapas 1 a 5 implementadas e integração local da etapa 6 concluída.** O [roadmap](ROADMAP.md) acompanha as entregas. A [base dos relatórios](#etapa-1-implementada) alimenta o [detalhe por hábito](#etapa-2-implementada).
+**Seis etapas implementadas e [publicadas até a 2.41.1](#publicação-da-2411).** O [roadmap](ROADMAP.md) acompanha as entregas. A [base dos relatórios](#etapa-1-implementada) alimenta o [detalhe por hábito](#etapa-2-implementada).
 
 ## Objetivo
 
@@ -192,8 +192,13 @@ Na 2.41.1, o detalhe web preserva o intervalo atual completo se a leitura do per
 - O [teste de métricas](../packages/core/src/insight-metrics.test.ts) confere a recomposição do mapa, da revisão e da comparação ao desfazer uma união e reaproveitar uma tarefa. Também cobre recuperação entre dezembro e janeiro, inclusive após desfazer.
 - A leitura web envia somente datas e cursor na consulta de intervalo. O filtro é aplicado localmente. A rota interna do Android usa ID, período e datas. Os testes de custo registram apenas contagens. A revisão dos caminhos de relatório não encontrou envio de nomes, termos de busca ou justificativas para logs ou telemetria.
 - No navegador com dados simulados, o detalhe e a revisão ficaram sem rolagem horizontal a 390 px no tema escuro e 1366 px no claro, com fonte a 125% e movimento reduzido. A seleção por teclado devolveu o foco à barra ao limpar e ao botão de origem após fechar. A revisão no Android distingue dias sem previsão, zero, Hoje e futuro nos rótulos acessíveis.
-- A compilação da web, a exportação Android pelo Metro e a simulação local dos dois Workers passaram. O verificador de migrações conferiu as 18 existentes. Não houve migração nova nem publicação.
-- **Pendente**. Não havia aparelho no ADB. Executar o [roteiro em aparelho](MANUAL-CHECKS.md#2411-integração-de-insights) e, após autorização, publicar pelo workflow normal e conferir as três entregas.
+- A compilação da web, a exportação Android pelo Metro e a simulação local dos dois Workers passaram. O verificador de migrações conferiu as 18 existentes. Não houve migração nova.
+
+### Publicação da 2.41.1
+
+Em 20/12/2026, o [PR #30](https://github.com/Ranieeery/Habits-tracker/pull/30) entrou em `main` (`5f9a3e2`). O [workflow de produção](https://github.com/Ranieeery/Habits-tracker/actions/runs/50580220242) concluiu o backup do D1 no R2, a verificação de migrações sem pendências e a entrega dos Workers. A API e a web responderam com a 2.41.1. A rota privada de Insights retornou 401 sem sessão e `/api/v1/docs` retornou 404.
+
+A [OTA Android](https://expo.dev/accounts/ranieeery/projects/habits/updates/3e6d992b-dfd6-4fde-8f3d-10afeb908096) usa o mesmo runtime da 2.36.0. Ainda falta confirmar a aplicação no aparelho e executar o [roteiro manual](MANUAL-CHECKS.md#2411-integração-de-insights).
 
 ### Custo local dos relatórios
 

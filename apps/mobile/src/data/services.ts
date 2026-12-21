@@ -1,7 +1,13 @@
 // Everything the UI needs from the outside world, created once per JS context
 // (the app, or the background sync task when the app is not running).
+import type { ExportDestination } from "./account-export.ts";
 import type { UserSettings } from "@habits/contracts";
 import { uuidV7 } from "@habits/core";
+import { requireOptionalNativeModule } from "expo";
+import {
+	createWidgetPublisher,
+	type WidgetBridge,
+} from "./local/widget-projection.ts";
 import { getRandomBytes } from "expo-crypto";
 import { getCalendars } from "expo-localization";
 import { createContext, use } from "react";
@@ -35,6 +41,10 @@ export interface SyncHandlers {
 }
 
 export interface Services {
+	exportDestination: ExportDestination | null;
+	exportCancellations: Set<() => void>;
+	cancelExports: () => void;
+	expireSession: () => void;
 	/** Local-first: reads and writes the device database (see `local/`). */
 	repository: HabitsRepository;
 	/** Online-only endpoints: settings, desktop organization, task merges, archived tasks. */
@@ -46,6 +56,7 @@ export interface Services {
 	/** The device database (sign-in binds it to a user, sign-out wipes it). */
 	local: LocalStore;
 	sync: SyncEngine;
+	widget: ReturnType<typeof createWidgetPublisher>;
 	setSyncHandlers(handlers: Partial<SyncHandlers>): void;
 	/** The only source of "now" in the app (see `systemClock`). */
 	now: Clock;
@@ -90,9 +101,16 @@ function createServices(): Services {
 		onDataChanged: () => undefined,
 		onSettingsChanged: () => undefined,
 	};
+	const exportCancellations = new Set<() => void>();
 	const remote = createRemoteRepository(api);
 	const local = createLocalStore(() => openExpoDatabase());
+	const widget = createWidgetPublisher(
+		local,
+		systemClock,
+		requireOptionalNativeModule<WidgetBridge>("HabitsWidget")
+	);
 	const engine = createSyncEngine({
+		onLocalWrite: widget.schedule,
 		store: local,
 		transport: createSyncTransport(syncApi, sync.observer),
 		now: systemClock,
@@ -103,12 +121,26 @@ function createServices(): Services {
 				clearTimeout(handle as ReturnType<typeof setTimeout>),
 		},
 		owner: newId(),
-		onUnauthorized: () => handlers.onUnauthorized(),
-		onDataChanged: () => handlers.onDataChanged(),
-		onSettingsChanged: (settings) => handlers.onSettingsChanged(settings),
+		onUnauthorized: () => {
+			widget.clear();
+			handlers.onUnauthorized();
+		},
+		onDataChanged: () => {
+			widget.schedule();
+			handlers.onDataChanged();
+		},
+		onSettingsChanged: (settings) => {
+			widget.schedule();
+			handlers.onSettingsChanged(settings);
+		},
 	});
 
 	return {
+		exportDestination:
+			requireOptionalNativeModule<ExportDestination>("HabitsExport"),
+		exportCancellations,
+		cancelExports: () => exportCancellations.forEach((cancel) => cancel()),
+		expireSession: () => handlers.onUnauthorized(),
 		repository: createLocalRepository({
 			store: local,
 			remoteSettings: remote,
@@ -122,6 +154,7 @@ function createServices(): Services {
 		auth,
 		local,
 		sync: engine,
+		widget,
 		setSyncHandlers: (next) => Object.assign(handlers, next),
 		now: systemClock,
 		deviceTimeZone: systemTimeZone,
@@ -142,10 +175,15 @@ export function getServices(): Services {
  * data first) and starts syncing.
  */
 export async function prepareLocalData(
-	services: Pick<Services, "local" | "sync">,
+	services: Pick<Services, "local" | "sync" | "widget" | "cancelExports">,
 	userId: string
 ): Promise<void> {
+	if ((await services.local.getMeta("user_id")) !== userId) {
+		services.cancelExports();
+		services.widget.clear();
+	}
 	await services.local.ensureUser(userId);
+	services.widget.start(userId);
 	await services.sync.refresh();
 	services.sync.start();
 }
