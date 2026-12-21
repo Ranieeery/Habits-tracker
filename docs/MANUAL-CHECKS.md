@@ -4,6 +4,15 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.46.0 Exportação de dados
+
+Usar contas de teste, navegador e um APK com HabitsExport. Conferir [o fluxo esperado](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#5-exportar-na-web-e-no-android).
+
+- [ ] Em Ajustes → Dados → Exportar, testar teclado, TalkBack, fonte ampliada e os dois temas. Conferir os 30 dias iniciais, 90 dias, período personalizado inválido e todo o histórico.
+- [ ] Abrir os três CSV e o JSON. Conferir cabeçalhos sem registros, datas, acentos, totais e textos privados apenas onde previstos.
+- [ ] Testar sem conexão, com fila pendente e conflito. Reconectar e tentar novamente. Cancelar durante leitura e geração, sair da conta e alternar usuários. Nenhum arquivo anterior deve ficar acessível na tela.
+- [ ] Conferir o download no navegador. No Android, cancelar o seletor e reabrir, salvar localmente e testar falha de escrita em outro destino. Verificar se restou arquivo parcial e se o sucesso só aparece após concluir a escrita.
+
 ## 2.44.0 Widget Android
 
 Usar uma conta de teste e um [build com o módulo nativo](DEPLOYMENT.md#mobile-builds-e-updates-eas). Ver [como adicionar o widget](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#adicionar-e-consultar).

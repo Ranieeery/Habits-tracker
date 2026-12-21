@@ -399,3 +399,6 @@ export function deletePushSubscription(api: ApiClient, subscriptionId: string) {
 export function sendTestPush(api: ApiClient) {
 	return unwrap(api.v1.push.test.$post());
 }
+
+// Sensitive export pages belong only to the current settings view. Never cache them.
+export { readExport as fetchAccountExport } from "@habits/api-client";

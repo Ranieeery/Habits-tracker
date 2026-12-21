@@ -2,7 +2,9 @@
 // writes through the API (`remote-repository.ts`); Phase 7 swaps in a local
 // SQLite implementation with an outbox, behind this same interface. Methods
 // reject with `DataError` (see `errors.ts`), never with transport errors.
+import type { ExportOptions } from "@habits/api-client";
 import type {
+	ExportData,
 	ArchivedTask,
 	CalendarDate,
 	ConfirmDesktopTaskMergeRequest,
@@ -121,6 +123,7 @@ export interface HabitsRepository {
  * and task merges), and archived-task reuse.
  */
 export interface RemoteRepository {
+	readExport: (options: ExportOptions) => Promise<ExportData>;
 	getHistoryArchive(): Promise<HistoryArchive>;
 	updateHistoryArchive(
 		request: UpdateHistoryArchiveRequest

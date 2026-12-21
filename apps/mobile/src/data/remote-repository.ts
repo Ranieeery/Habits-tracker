@@ -1,7 +1,12 @@
 // Online-only HTTP endpoints (settings, desktop organization, task merges,
 // archived-task reuse, and push registration), plus the authenticated `fetch`.
 // With `sync/transport.ts`, the only modules that talk to `@habits/api-client`.
-import { type ApiClient, createApiClient, unwrap } from "@habits/api-client";
+import {
+	type ApiClient,
+	createApiClient,
+	readExport,
+	unwrap,
+} from "@habits/api-client";
 import { DesktopOrganizationSchema, HistoryArchive } from "@habits/contracts";
 import { toDataError } from "./errors.ts";
 import type {
@@ -20,6 +25,7 @@ async function call<T>(request: () => Promise<T>): Promise<T> {
 
 export function createRemoteRepository(api: ApiClient): RemoteRepository {
 	return {
+		readExport: (options) => call(() => readExport(api, options)),
 		getHistoryArchive: () =>
 			call(async () =>
 				HistoryArchive.parse(await unwrap(api.v1["history-archive"].$get()))

@@ -105,3 +105,7 @@ Render the detail chart from `InsightDetail.chart`. Keep the map kind on the det
 Load annual comparisons only when opened. Use `annualPeriods` and pass both windows to `insightReportQuery`. Scope the filter override to the dialog so the underlying map stays intact.
 
 Observe session changes in every report. Only habit detail may request a current-only fallback on reference transport failure. Never apply it to context, authorization or revision errors.
+
+## Data export
+
+Use the uncached export reader from `src/lib/queries.ts`. Keep file data in the open settings form, verify the session again before download and release object URLs. See [manual checks](../../docs/MANUAL-CHECKS.md#2460-exportação-de-dados).

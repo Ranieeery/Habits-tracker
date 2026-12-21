@@ -1,5 +1,6 @@
 // Everything the UI needs from the outside world, created once per JS context
 // (the app, or the background sync task when the app is not running).
+import type { ExportDestination } from "./account-export.ts";
 import type { UserSettings } from "@habits/contracts";
 import { uuidV7 } from "@habits/core";
 import { requireOptionalNativeModule } from "expo";
@@ -40,6 +41,10 @@ export interface SyncHandlers {
 }
 
 export interface Services {
+	exportDestination: ExportDestination | null;
+	exportCancellations: Set<() => void>;
+	cancelExports: () => void;
+	expireSession: () => void;
 	/** Local-first: reads and writes the device database (see `local/`). */
 	repository: HabitsRepository;
 	/** Online-only endpoints: settings, desktop organization, task merges, archived tasks. */
@@ -96,6 +101,7 @@ function createServices(): Services {
 		onDataChanged: () => undefined,
 		onSettingsChanged: () => undefined,
 	};
+	const exportCancellations = new Set<() => void>();
 	const remote = createRemoteRepository(api);
 	const local = createLocalStore(() => openExpoDatabase());
 	const widget = createWidgetPublisher(
@@ -130,6 +136,11 @@ function createServices(): Services {
 	});
 
 	return {
+		exportDestination:
+			requireOptionalNativeModule<ExportDestination>("HabitsExport"),
+		exportCancellations,
+		cancelExports: () => exportCancellations.forEach((cancel) => cancel()),
+		expireSession: () => handlers.onUnauthorized(),
 		repository: createLocalRepository({
 			store: local,
 			remoteSettings: remote,
@@ -164,11 +175,13 @@ export function getServices(): Services {
  * data first) and starts syncing.
  */
 export async function prepareLocalData(
-	services: Pick<Services, "local" | "sync" | "widget">,
+	services: Pick<Services, "local" | "sync" | "widget" | "cancelExports">,
 	userId: string
 ): Promise<void> {
-	if ((await services.local.getMeta("user_id")) !== userId)
+	if ((await services.local.getMeta("user_id")) !== userId) {
+		services.cancelExports();
 		services.widget.clear();
+	}
 	await services.local.ensureUser(userId);
 	services.widget.start(userId);
 	await services.sync.refresh();

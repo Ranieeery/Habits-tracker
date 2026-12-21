@@ -195,6 +195,7 @@ export function useSignOut() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: async () => {
+			services.cancelExports();
 			services.widget.clear();
 			await services.sync.stop();
 			await unregisterBackgroundSync();

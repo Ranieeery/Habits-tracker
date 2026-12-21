@@ -41,7 +41,7 @@ As seis etapas foram implementadas e publicadas até a 2.41.1. Ver [validações
 - [x] **3. Widget Android.** A 2.44.0 integra [totais redimensionáveis e abertura de Hoje](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#3-widget-na-tela-inicial). A exibição de nomes fica adiada por privacidade.
 - [ ] **3. Validação nativa.** Gerar um APK após autorização e [conferir o widget no launcher](MANUAL-CHECKS.md#2440-widget-android).
 - [x] **4. Dados e formatos.** A 2.45.0 implementa a [leitura por conta e a geração de arquivos](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#4-dados-e-formatos-de-exportação) em JSON e três tabelas CSV.
-- [ ] **5. Exportação na web e no Android.** Escolher dados e período, acompanhar a geração e salvar o arquivo.
+- [x] **5. Exportação na web e no Android.** A 2.46.0 adiciona [Ajustes → Dados → Exportar](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#5-exportar-na-web-e-no-android). Falta [validar o download e o seletor em aparelho](MANUAL-CHECKS.md#2460-exportação-de-dados) com um novo APK.
 - [ ] **6. Integração e entrega.** Validar em aparelho e navegador, medir custos e preparar a publicação sujeita a autorização.
 
 ## P6 · Notificações e experiência offline

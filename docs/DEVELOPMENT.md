@@ -123,6 +123,15 @@ Notas:
 
 ## Testes e qualidade
 
+### Exportação Android
+
+Em `apps/mobile/modules/habits-export`, valide o controle de gravação e cancelamento com JDK 17 ou superior. O [teste do seletor](MANUAL-CHECKS.md#2460-exportação-de-dados) exige um APK com o módulo.
+
+```sh
+javac --release 17 -d android/build/checks android/src/main/java/expo/modules/habitsexport/ExportGate.java checks/ExportGateTest.java
+java -ea -cp android/build/checks expo.modules.habitsexport.ExportGateTest
+```
+
 ### Widget Android
 
 O módulo local fica em `apps/mobile/modules/habits-widget`. Ao alterar as paletas, rode `node apps/mobile/modules/habits-widget/colors.mjs` na raiz e confira os XML gerados. Para testar datas, validade e rejeição de leituras antigas sem SDK Android, execute na pasta do módulo com JDK 17 ou superior.

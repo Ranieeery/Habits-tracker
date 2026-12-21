@@ -1,6 +1,6 @@
 # P5 · Acesso rápido e portabilidade
 
-**Etapas 1 a 4 implementadas até a 2.45.0.** A validação nativa no aparelho e as etapas 5 e 6 seguem abertas no [roadmap](ROADMAP.md#p5--acesso-rápido-e-portabilidade). Mudanças de contrato e publicação dependem de aprovação específica.
+**Etapas 1 a 5 implementadas até a 2.46.0.** A validação nativa no aparelho e a etapa 6 seguem abertas no [roadmap](ROADMAP.md#p5--acesso-rápido-e-portabilidade). Mudanças de contrato e publicação dependem de aprovação específica.
 
 ## Resultado esperado
 
@@ -105,7 +105,7 @@ O Expo reconheceu o módulo local e o fingerprint Android mudou. A instalação 
 
 ### Origem e consistência
 
-A 2.45.0 implementa a [leitura autenticada e paginada](ARCHITECTURE.md#exportação-de-dados) e a geração local dos arquivos. As telas e o salvamento ficam para a etapa 5. A exportação considera os registros confirmados no servidor. Alterações offline em outro aparelho só entram após sincronizá-lo.
+A 2.45.0 implementa a [leitura autenticada e paginada](ARCHITECTURE.md#exportação-de-dados) e a geração local dos arquivos. A exportação considera os registros confirmados no servidor. Alterações offline em outro aparelho só entram após sincronizá-lo.
 
 Usar `readExport(api, { userId, selection, signal, onProgress })` para obter os dados da sessão. O progresso informa páginas e registros lidos, que podem diferir do número de linhas do CSV. Se a conta, o dia, o fuso ou as versões mudarem entre páginas, descartar a leitura e oferecer **Gerar novamente**. Uma API anterior sem a rota gera uma mensagem de indisponibilidade.
 
@@ -149,6 +149,10 @@ h1;"Ler";2026-12-11;2026-12-11;aberta;20;12;"páginas";;nao;sim;sim
 ```
 
 ## 5. Exportar na web e no Android
+
+A 2.46.0 mantém a leitura e o arquivo em memória enquanto a seção está aberta. Não cria cópias temporárias no disco do app. Na web, a sessão é conferida novamente antes do download. No Android, a geração exige uma sincronização bem-sucedida e fila sem pendências ou falhas. O cancelamento da exportação preserva as alterações da fila e permite que a sincronização termine.
+
+O módulo local HabitsExport exige um novo APK. O Android entrega ao app somente o destino escolhido. Se a gravação falhar, a remoção do arquivo parcial depende do provedor. A interrupção do processo também pode deixar um arquivo no destino externo. Ver [verificações manuais](MANUAL-CHECKS.md#2460-exportação-de-dados).
 
 1. Em **Ajustes → Dados → Exportar**, mostrar **CSV para planilhas** e **JSON com histórico completo**. Explicar o alcance de cada formato e a necessidade de sincronização. Permitir voltar sem iniciar uma leitura extensa.
 2. Para CSV, selecionar tabela e período. Para JSON, ocultar esses campos e destacar a inclusão de descrições e justificativas. Exibir o aviso **Este arquivo pode conter informações pessoais. Salve em um local seguro.**

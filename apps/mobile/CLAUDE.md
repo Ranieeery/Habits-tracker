@@ -128,3 +128,7 @@ Pass the map kind through `evolution` navigation with the local dates. Render `I
 Use `useInsightWindows` to read both annual comparison windows together. Keep the year and filter override inside the sheet. Require a ready local snapshot and previous facts before showing a comparison.
 
 After a weekly push, reconcile a newer account sequence once in the same sync cycle. Keep the report snapshot checks in place even after reconciliation.
+
+## Data export
+
+Keep prepared files out of SQLite and query caches. The settings workflow in `src/data/account-export.ts` gates generation on sync and a clean outbox. Cancel active exports before account changes. The local `modules/habits-export` bridge uses Android's document picker and requires a new native build. See [device checks](../../docs/MANUAL-CHECKS.md#2460-exportação-de-dados).

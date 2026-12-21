@@ -11,7 +11,10 @@ function iso(key: string, value: unknown) {
 
 // The wire model is allowlisted by ExportPage. Serialize one source record
 // at a time so a writer can discard its temporary file on cancellation.
-function* jsonChunks(data: ExportData): Generator<string> {
+function* jsonChunks(
+	data: ExportData,
+	onRecord?: () => void
+): Generator<string> {
 	const { today, timezone, generated_at, facts, metadata, reuses } = data;
 	const links = recoveryLinks(facts, today, timezone);
 	const collections = {
@@ -50,6 +53,7 @@ function* jsonChunks(data: ExportData): Generator<string> {
 		yield ',"' + key + '":[';
 		let first = true;
 		for (const row of rows) {
+			onRecord?.();
 			const record =
 				key === "completions" && "habit_id" in row && "date" in row
 					? {
@@ -67,7 +71,22 @@ function* jsonChunks(data: ExportData): Generator<string> {
 
 /** Consume only a complete readExport result. A CSV selection never yields
  * the full JSON if its date range or table is unavailable. */
-export function* exportFile(data: ExportData): Generator<string> {
-	if (data.selection.format === "json") yield* jsonChunks(data);
-	else yield* exportCsv(data.facts, data.selection, data.today, data.timezone);
+export function* exportFile(
+	data: ExportData,
+	onRecord?: () => void
+): Generator<string> {
+	if (data.selection.format === "json") yield* jsonChunks(data, onRecord);
+	else {
+		let header = true;
+		for (const row of exportCsv(
+			data.facts,
+			data.selection,
+			data.today,
+			data.timezone
+		)) {
+			if (!header) onRecord?.();
+			header = false;
+			yield row;
+		}
+	}
 }

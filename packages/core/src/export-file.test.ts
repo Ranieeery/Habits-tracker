@@ -1,5 +1,11 @@
 import { ExportPage, type ExportData } from "@habits/contracts";
 import { it, expect } from "vitest";
+import {
+	exportSelection,
+	initialExportForm,
+	prepareExportFile,
+	exportErrorMessage,
+} from "./export-form.ts";
 import { exportFile } from "./export-file.ts";
 
 const id = (n: number) =>
@@ -151,4 +157,80 @@ it("delivers only the requested CSV table", () => {
 	expect(rows[1]).toContain(';1,25;"km";');
 	expect(rows[2]).toContain(';-1,25;"km";');
 	expect(rows.join("")).not.toMatch(/Motivo|privada|owner|opaque/);
+});
+
+it("uses inclusive local dates and ignores CSV controls for JSON", () => {
+	const day = "2024-03-29",
+		form = initialExportForm(day);
+	expect(exportSelection(form, day)).toMatchObject({
+		from: "2024-02-29",
+		to: day,
+	});
+	expect(exportSelection({ ...form, period: "90" }, day)).toMatchObject({
+		from: "2023-12-31",
+	});
+	expect(exportSelection({ ...form, period: "all" }, day)).toEqual({
+		format: "csv",
+		table: "daily",
+	});
+	for (const from of ["", "2024-02-30", "2024-03-30"])
+		expect(
+			exportSelection({ ...form, period: "custom", from }, day)
+		).toBeNull();
+	expect(
+		exportSelection(
+			{ ...form, format: "json", period: "custom", from: "" },
+			day
+		)
+	).toEqual({ format: "json" });
+	expect(exportErrorMessage(Error("private"))).not.toContain("private");
+});
+it("reports UTF-8 size, data rows excluding BOM/header and cooperative cancellation", async () => {
+	const data = fixture(),
+		progress: number[] = [];
+	const signal = { aborted: false };
+	const options = {
+		signal,
+		onProgress: (n: number) => progress.push(n),
+		yieldControl: async () => {},
+	};
+	const csv = await prepareExportFile(
+		{
+			...data,
+			selection: { format: "csv", table: "entries", from: today, to: today },
+		},
+		options
+	);
+	expect(csv.records).toBe(2);
+	const empty = await prepareExportFile(
+		{
+			...data,
+			selection: { format: "csv", table: "entries", from: due, to: due },
+		},
+		options
+	);
+	expect(empty.records).toBe(0);
+	expect(empty.chunks.join("").trim().split("\n")).toHaveLength(1);
+	expect(csv.chunks.join("")[0]).toBe("\uFEFF");
+	data.facts.habits = Array.from({ length: 300 }, (_, i) => ({
+		...data.facts.habits[0]!,
+		id: id(i + 100),
+		name: "🎉 ação",
+	}));
+	const file = await prepareExportFile(data, options);
+	expect(file.chunks.length).toBeGreaterThan(1);
+	expect(file.bytes).toBe(
+		encodeURIComponent(file.chunks.join("")).replace(/%[0-9A-F]{2}/g, ".")
+			.length
+	);
+	expect(progress.at(-1)).toBe(file.records);
+	expect(file.records).toBeGreaterThanOrEqual(300);
+	await expect(
+		prepareExportFile(data, {
+			...options,
+			onProgress: (n) => {
+				signal.aborted = n > 0;
+			},
+		})
+	).rejects.toThrow("cancelled");
 });
