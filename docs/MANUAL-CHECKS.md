@@ -4,6 +4,14 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## P6 Viabilidade das notificações no Android
+
+Usar conta sintética e o [roteiro de medição](../prototypes/android-notifications/README.md#repetir-no-aparelho). Manter separados o build 16 de referência, o protótipo local e o futuro cliente instrumentado.
+
+- [ ] No build 16, registrar entrega visível, mensagem interna e toque padrão com o app aberto, ao fundo e encerrado. Comparar com rede, sem rede após entrega, em economia de bateria e após parada forçada e reabertura.
+- [ ] No protótipo, conferir permissão negada, retirada, substituição sem novo alerta, descarte manual, reinício, abertura a frio e cancelamento do desbloqueio. Comparar Android 12 ou superior com a alternativa sem suporte.
+- [ ] Em cliente de teste instrumentado, medir separadamente envio, recepção, apresentação, execução do botão e conclusão da escrita. Testar mensagem só com dados, categoria desconhecida, SQLite indisponível, resposta repetida após desfazer e sessão trocada. Verificar que nenhum dado aparece na conta seguinte.
+
 ## 2.47.0 Paridade de notificações
 
 Usar conta de teste com um Android e um navegador registrados. Esta etapa não exibe botões novos nem atualiza a bandeja offline. Comparar a entrega com as [regras do P6](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#1-regras-e-paridade).

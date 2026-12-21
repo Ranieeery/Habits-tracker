@@ -1,6 +1,6 @@
 # P6 · Notificações e experiência offline
 
-**Etapa 1 implementada na 2.47.0, ainda sem publicação.** A referência para os ensaios físicos é a 2.46.1, build 16. Acompanhar o [roadmap](ROADMAP.md#p6--notificações-e-experiência-offline). Os textos, ações e critérios abaixo descrevem o comportamento pretendido.
+**Etapa 1 implementada na 2.47.0, ainda sem publicação. Etapa 2 com ensaio local concluído e validação física pendente.** A referência para os ensaios físicos é a 2.46.1, build 16. Acompanhar o [roadmap](ROADMAP.md#p6--notificações-e-experiência-offline). Os textos, ações e critérios abaixo descrevem o comportamento pretendido.
 
 ## Resultado esperado
 
@@ -59,6 +59,40 @@ Fazer um ensaio isolado com conta sintética antes de fechar o contrato. Compara
 4. Simular uma criação conhecida apenas localmente e nenhum push recebido. Avaliar se é possível programar e cancelar um único resumo local sem duplicar o remoto após reconexão.
 
 **Decisão de saída.** Documentar por cenário se é possível impedir, substituir, retirar ou apenas corrigir ao abrir. Preferir o push visível existente quando a alternativa prejudicar a entrega. Só habilitar um resumo local autônomo se houver coordenação demonstrada com o servidor por aparelho. Sem essa prova, manter o resumo local consultável em Hoje e registrar a limitação de entrega. Se o botão exigir o app aberto, usar **Revisar** até validar gravação segura. Registrar se o caminho escolhido funciona por OTA ou exige novo APK. Não solicitar permissão de alarme exato por padrão.
+
+### Resultado do ensaio local
+
+O [protótipo isolado](../prototypes/android-notifications/README.md) separa a simulação de entrega, a leitura real do repositório móvel em SQLite de teste e o aplicativo Android experimental. Não há mudanças de contrato, de permissões do Habits ou de versão nesta etapa.
+
+Passaram sete cenários no Windows com Node 24.22.3. Em 50 leituras após aquecimento com 50 tarefas pendentes de sincronização, a mediana foi 5,69 ms e o percentil 95 foi 15,48 ms. São tempos do SQLite em memória e da decisão no computador. O início do processo, a rede e o custo real no Android ficaram fora da medição.
+
+- **Sem conexão.** Após concluir a última tarefa na fila, a leitura retornou zero pendências. Desfazer devolveu uma. A simulação impediu a mensagem em primeiro plano e indicou a retirada do aviso ainda presente. Sem aviso na bandeja, não pediu nova publicação.
+- **Resumo duplicado.** Duas bases sintéticas começaram vazias. A criação ficou apenas no aparelho às 09:00. Com os mesmos fatos do lado remoto às 09:15, ambas as decisões permitiram exibição. Cancelar um agendamento depois de já ter mostrado o aviso não impede o segundo alerta. Não agendar resumo local independente.
+- **Resposta repetida.** Duas chamadas para marcar a mesma ocorrência produziram uma única alteração na fila. Depois de desfazer, o alvo voltou a ser elegível. A etapa 5 precisará registrar o consumo durável da resposta junto com a escrita. Reconsultar apenas o estado da ocorrência não resolve o reenvio.
+- **Identidade.** Ao trocar de conta a leitura antiga foi recusada. Com sincronização incompleta, nomes ocultos ou data vencida, não houve alvo para conclusão direta.
+
+A sintaxe Java e o manifesto do aplicativo de ensaio foram verificados. O ADB não encontrou aparelho e não havia SDK Android ou emulador disponível. A compilação do protótipo e o [roteiro físico](MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android) seguem abertos. Nenhuma taxa de entrega ou latência do sistema foi inferida da simulação.
+
+### Decisão por cenário
+
+| Cenário                                            | Caminho escolhido                                                                                                                                  | Limite a conferir                                                                                                                                                                                                                                                       |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App aberto                                         | Resolver uma vez por identificador, antes do aviso e da mensagem interna. Se o conteúdo for válido, mostrar somente a mensagem interna atualizada. | O [handler do Expo](https://docs.expo.dev/versions/v57.0.0/sdk/notifications/#setnotificationhandlerhandler) tem três segundos. Não esperar pela rede. Se a base estiver incerta, usar texto genérico sem botão de escrita.                                             |
+| App em segundo plano ou encerrado normalmente      | Preservar o push visível. Reconciliar na primeira execução disponível, inclusive ao voltar para Hoje.                                              | Não depender de JavaScript antes da apresentação. O [Expo não garante a execução de mensagens só com dados](https://docs.expo.dev/push-notifications/what-you-need-to-know/#headless-background-notifications).                                                         |
+| Aviso presente e desatualizado                     | Se ficou vazio ou inseguro, retirar somente a instância reconhecida. Se ainda for relevante, atualizar em Hoje.                                    | Só substituir na bandeja com identidade comprovada e atualização silenciosa validada. O [Android pode recriar um aviso descartado](https://developer.android.com/develop/ui/compose/notifications/create-notification) ao publicar novamente com a mesma identificação. |
+| Aviso descartado, reinício ou parada forçada       | Não repor nem tentar recuperar alertas perdidos. Recalcular ao abrir.                                                                              | Medir cada cenário separadamente. Um aviso ausente não comprova processamento.                                                                                                                                                                                          |
+| Criação sem push recebido                          | Oferecer o resumo consultável em Hoje na etapa 4.                                                                                                  | Sem execução local ou sincronização, não garantir um alerta às 09:00.                                                                                                                                                                                                   |
+| Botão sem garantia de desbloqueio ou armazenamento | Manter o toque padrão. Oferecer **Revisar** onde houver suporte confirmado, abrindo Hoje antes de qualquer gravação.                               | Nenhum botão de conclusão direta até comprovar desbloqueio, identidade, consumo único e persistência offline.                                                                                                                                                           |
+
+### OTA ou APK
+
+A leitura local e a coordenação em primeiro plano são candidatas a OTA se o fingerprint continuar compatível. No [receptor atual](../apps/mobile/src/features/notifications/notification-responder.tsx), o handler e o listener que exibe a mensagem são independentes. A etapa 4 deve impedir que o listener mostre o texto antigo enquanto a consulta ainda está em andamento. No [envio atual](../apps/api/src/push/dispatch.ts), o Android recebe caminho e tipo nos dados, sem identificação suficiente da ocorrência.
+
+Na versão instalada de `expo-notifications` (57.0.25), `ExpoHandlingDelegate` trata ações personalizadas e o toque padrão por caminhos distintos. `opensAppToForeground` controla a abertura do app. A opção de autenticação da categoria é documentada no código como exclusiva do iOS. Não presumir que uma categoria JS protege uma escrita na tela bloqueada.
+
+Para exigir desbloqueio no próprio botão Android, planejar um novo APK com integração nativa se for adotado [setAuthenticationRequired](<https://developer.android.com/reference/android/app/Notification.Action.Builder#setAuthenticationRequired(boolean)>), disponível desde a API 31. Antes disso, sem bloqueio seguro ou sem suporte validado, usar a revisão no app. Uma tarefa em segundo plano só se justifica se o ensaio no cliente Expo demonstrar execução segura. O módulo nativo experimental não é parte do APK de produção.
+
+A etapa 3 pode planejar campos opcionais para identificar o aviso e o vínculo com a instalação. Não anunciar capacidade de escrita, substituir o transporte ou fechar o contrato de ações sem os resultados físicos.
 
 ## 3. Entrega compatível
 

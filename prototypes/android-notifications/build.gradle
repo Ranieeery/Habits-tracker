@@ -1,0 +1,16 @@
+plugins {
+    id 'com.android.application' version '8.13.2'
+}
+
+android {
+    namespace 'dev.habits.notices'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'dev.habits.notices'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName 'probe'
+    }
+}
