@@ -297,12 +297,18 @@ Regras:
 
 ## Notificações push e cron
 
+Desde a 2.47.0, [scheduledNotifications](../packages/core/src/notification.ts) avalia resumo e lembrete sobre os mesmos fatos ordenados. O cron mantém a verificação de horários e reservas antes das consultas. A decisão separa conteúdo disponível de janela de emissão. Uma mensagem ainda pode ser consultada no mesmo dia após a janela, mas a ação direta expira.
+
+No Android, [LocalStore.readNotification](../apps/mobile/src/data/local/notification-projection.ts) usa a transação de leitura do widget e o recorte de Hoje dos Insights, com as margens para atrasos, histórico de adiamentos e semana local. Cada fila participa da projeção uma vez. A conta é verificada antes e depois da transação. Quem consumir a leitura deverá também confirmar a sessão. Conta incompatível ou preferências ausentes retornam `null`. Conflito ou base incompleta preservam o aviso sem inferir contagem zero. Avisos desativados ou de outro dia são descartados pela decisão.
+
+Apenas um lembrete na janela, com permissão explícita, títulos visíveis, histórico de metas conhecido e uma única pendência binária identificável de hoje pode indicar uma conclusão elegível. O alvo local inclui as datas original e efetiva. O cron envia apenas o texto e os campos existentes. A decisão não grava, não entrega notificações e não autoriza ações por si só. Ver [plano do P6](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#5-ações-na-notificação-android).
+
 - **Mobile:** Expo Push Service por `fetch` (`src/push/expo.ts`). `DeviceNotRegistered` (no ticket, ou no recibo lido por um cron pelo menos 15 min depois) remove o aparelho; tickets sem recibo somem em 24 h. Android precisa de Firebase (FCM V1).
 - **Web:** Web Push padrão com VAPID, implementação própria em Web Crypto (`src/push/webpush.ts`, RFC 8291 `aes128gcm` + RFC 8292), testada contra o vetor do RFC 8291. No iOS só funciona no PWA instalado.
 - Respostas 404/410 (Web Push) e `DeviceNotRegistered` removem o aparelho; outras falhas mantêm. Um aparelho falhando nunca impede os outros.
 - **Cron** a cada 15 min (`*/15 * * * *`, UTC), com o instante agendado como "agora". Duas notificações por dia, independentes, decididas por funções puras do core:
   - **Resumo da manhã** às 09:00 locais (janela até 11:59; `isDigestDue`, `selectDigestContent`): pendências de hoje que não são de dia da semana, o total de hoje, as datas únicas de amanhã, os atrasados, "Vence hoje"/"Vence amanhã" das tarefas com prazo. Só sai se há algo. Título "Resumo do dia", até 240 caracteres.
-  - **Lembrete** no `reminder_time` (janela de 60 min; `shouldSendReminder`): "Você tem N hábito(s) pendente(s) hoje.", contando os atrasados.
+  - **Lembrete** no `reminder_time` (janela de 60 min, `isReminderDue`): "Você tem N hábito(s) pendente(s) hoje.", contando os atrasados.
   - Para os dois avisos, `weeklyNotificationData` lê em um lote de duas consultas por conta as rotinas vigentes e os lançamentos sincronizados da semana local, em ordem de aceitação por rotina. O índice inclui conta, rotina, domingo e sequência. [Regras semanais](P3-METAS-SEMANAIS.md#5-pausas-dispensas-e-lembretes) em `weeklyNotificationCounts` e `weeklySummary`. A contagem semanal ocupa uma frase separada e respeita o limite do corpo. Não há novo tipo de aviso nem outra reserva de envio.
   - Com `show_titles_in_notifications` desligado, nunca cita nomes.
   - Cada tipo é reivindicado em `reminder_state` (upsert condicional) **antes** de enviar: execuções repetidas enviam no máximo uma vez.

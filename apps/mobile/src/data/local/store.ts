@@ -47,6 +47,11 @@ import {
 	type GoalCommit,
 } from "./goal-outbox.ts";
 import { migrate } from "./migrations.ts";
+import {
+	projectNotification,
+	type LocalNotificationInput,
+	type LocalNotification,
+} from "./notification-projection.ts";
 import { projectWidget, type WidgetSnapshot } from "./widget-projection.ts";
 import type { SqlDatabase, SqlExecutor, SqlValue } from "./sql.ts";
 
@@ -323,6 +328,10 @@ export interface LocalStore
 		GoalMirror,
 		WeeklyMirror,
 		ReturnType<typeof createGoalOutbox> {
+	readNotification(
+		user: string,
+		input: LocalNotificationInput
+	): Promise<LocalNotification | null>;
 	readWidget(user: string, at: number): Promise<WidgetSnapshot | null>;
 	readInsightRange(
 		user: string,
@@ -492,6 +501,21 @@ function bindStore(db: () => Promise<SqlDatabase>): LocalStore {
 		...createWeeklyOutbox(db, currentUserIdIn),
 		...createGoalOutbox(db, currentUserIdIn),
 		getMeta,
+		async readNotification(user, input) {
+			if (!user) return null;
+			const database = await db();
+			const decision = await database.transaction(async (tx) => {
+				if ((await currentUserIdIn(tx)) !== user) return null;
+				const snapshot = readOnlyDatabase(tx);
+				return projectNotification(
+					bindStore(async () => snapshot),
+					user,
+					input
+				);
+			});
+			// The account may have been replaced as the read transaction ended.
+			return (await currentUserIdIn(database)) === user ? decision : null;
+		},
 		async readWidget(user, at) {
 			if (!user) return null;
 			return (await db()).transaction(async (tx) => {

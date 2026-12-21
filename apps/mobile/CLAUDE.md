@@ -132,3 +132,7 @@ After a weekly push, reconcile a newer account sequence once in the same sync cy
 ## Data export
 
 Keep prepared files out of SQLite and query caches. The settings workflow in `src/data/account-export.ts` gates generation on sync and a clean outbox. Cancel active exports before account changes. The local `modules/habits-export` bridge uses Android's document picker and requires a new native build. See [device checks](../../docs/MANUAL-CHECKS.md#2460-exportação-de-dados).
+
+## Notification decisions
+
+LocalStore.readNotification projects the signed-in account's local facts without network calls or writes. Verify the session before consuming it. Preserve unknown counts on incomplete sync and conflicts. Eligibility alone must never trigger a completion. See [notification rules](../../docs/ARCHITECTURE.md#notificações-push-e-cron).

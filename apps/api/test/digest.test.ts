@@ -113,6 +113,41 @@ const digestsOf = (fake: ReturnType<typeof fakePushFetch>) =>
 		.filter((m) => (m.data as { kind?: string }).kind === "digest");
 
 describe("morning digest cron", () => {
+	it("keeps both slots open for a late sync and sends only the legacy payload once", async () => {
+		const { api, user, fake } = await accountWithDevice();
+		api.setNow(AT_0900);
+		await patchSettings(api, user, { reminder_time: "09:00" });
+		expect(await runCron(AT_0900, fake)).toMatchObject({
+			digests: 0,
+			reminders: 0,
+		});
+		const add = (name: string) =>
+			createHabit(api, user, {
+				name,
+				schedule: { type: "once", date: TODAY },
+				start_date: TODAY,
+			});
+		api.setNow(at(TODAY, "09:12"));
+		await add("Ler");
+		expect(await runCron(at(TODAY, "09:15"), fake)).toMatchObject({
+			digests: 1,
+			reminders: 1,
+		});
+		api.setNow(at(TODAY, "09:20"));
+		await add("Estudar");
+		expect(await runCron(at(TODAY, "09:30"), fake)).toMatchObject({
+			digests: 0,
+			reminders: 0,
+		});
+		const messages = fake.expoSends().flat();
+		expect(messages.map((m) => m.data)).toEqual([
+			{ kind: "digest", url: "/day/hoje" },
+			{ kind: "reminder", url: "/day/hoje" },
+		]);
+		expect(messages[0]?.body).toContain("Ler");
+		expect(messages[1]?.body).toBe("Você tem 1 hábito pendente hoje.");
+	});
+
 	it("sends today's highlights, the total and tomorrow's single date at 09:00", async () => {
 		const { fake } = await setup();
 

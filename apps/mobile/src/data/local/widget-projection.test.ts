@@ -1,80 +1,12 @@
 import { expect, it, vi } from "vitest";
-import { dayItems, uuidV7 } from "@habits/core";
-import { createLocalStore } from "./store.ts";
-import { openNodeDatabase } from "./testing/node-sql.ts";
-import { createLocalRepository } from "./local-repository.ts";
+import { dayItems } from "@habits/core";
+import { at, date, user, settings, setup } from "./testing/projection.ts";
 import { localGoals } from "./goal-projection.ts";
 import { localWeekly } from "./weekly-projection.ts";
 import {
 	createWidgetPublisher,
 	type WidgetSnapshot,
 } from "./widget-projection.ts";
-
-const at = Date.parse("2026-12-27T02:50:00Z");
-const date = "2026-12-26";
-const user = "private-account";
-const settings = {
-	timezone: "America/Sao_Paulo",
-	reminder_time: null,
-	morning_digest_enabled: true,
-	show_titles_in_notifications: true,
-	created_at: 1,
-	updated_at: 1,
-};
-async function setup() {
-	const db = openNodeDatabase();
-	const open = () => createLocalStore(async () => db);
-	const store = open();
-	await store.ensureUser(user);
-	await store.setSettings(settings);
-	await store.setMeta("cursor", "c");
-	await store.setDesktopOrganization(
-		{ version: 1, classifications: {}, merges: [] },
-		{ snapshotSeq: 5 }
-	);
-	await store.applyGoalPullPage(
-		user,
-		{
-			protocol: 1,
-			goal_version: 1,
-			states: [],
-			entries: [],
-			cursor: "a",
-			has_more: false,
-			facts_seq: 5,
-		},
-		null
-	);
-	await store.commitWeeklyPull(user, null, [
-		{
-			protocol: 1,
-			weekly_version: 1,
-			routines: [],
-			entries: [],
-			cursor: "a",
-			has_more: false,
-			facts_seq: 5,
-		},
-	]);
-	await store.setMeta("initial_sync_done", "1");
-	let seq = 0;
-	const newId = () => {
-		const bytes = new Uint8Array(16);
-		bytes[15] = ++seq;
-		return uuidV7(at, bytes);
-	};
-	const fail = (): never => {
-		throw Error("Unexpected network call");
-	};
-	const repo = createLocalRepository({
-		store,
-		now: () => at,
-		newId,
-		onWrite: () => {},
-		remoteSettings: { getSettings: fail, updateSettings: fail },
-	});
-	return { store, repo, open, newId };
-}
 
 it("matches Hoje and the weekly queue after restart with no names, credentials or writes", async () => {
 	const { store, repo, open, newId } = await setup();
@@ -140,6 +72,14 @@ it("matches Hoje and the weekly queue after restart with no names, credentials o
 
 it("uses the offline duration ledger for partial, complete and reversed progress", async () => {
 	const { store, repo, open, newId } = await setup();
+	await store.setSettings({ ...settings, reminder_time: "23:45" });
+	const notice = () =>
+		open().readNotification(user, {
+			kind: "reminder",
+			date,
+			nowMs: at,
+			allowCompletion: true,
+		});
 	const { id: habit_id } = await repo.createHabit({
 		name: "Foco",
 		description: "",
@@ -178,12 +118,19 @@ it("uses the offline duration ledger for partial, complete and reversed progress
 		daily: 1,
 		state: "pending",
 	});
+	expect(await notice()).toMatchObject({
+		status: "show",
+		daily: 1,
+		action: "review",
+		target: null,
+	});
 	const last = add(45);
 	await localGoals(store, user, habit_id, at, newId, last);
 	expect(await open().readWidget(user, at)).toMatchObject({
 		daily: 0,
 		state: "complete",
 	});
+	expect(await notice()).toMatchObject({ status: "remove", daily: 0 });
 	await localGoals(store, user, habit_id, at, newId, {
 		...fields,
 		type: "progress.reverse",
@@ -193,6 +140,11 @@ it("uses the offline duration ledger for partial, complete and reversed progress
 	expect(await store.readWidget(user, at)).toMatchObject({
 		daily: 1,
 		state: "pending",
+	});
+	expect(await notice()).toMatchObject({
+		status: "show",
+		daily: 1,
+		target: null,
 	});
 	// Four expected occurrences: partial, complete, missed and still open.
 	// Only the partial and open ones are actionable even after restart.
@@ -217,12 +169,22 @@ it("uses the offline duration ledger for partial, complete and reversed progress
 		daily: 2,
 		pendingSync: true,
 	});
+	expect(await notice()).toMatchObject({
+		daily: 2,
+		action: "review",
+		target: null,
+	});
 	await repo.setException(openHabit.id, {
 		date,
 		exception: { kind: "excused", date },
 		expected: null,
 	});
 	expect(await open().readWidget(user, at)).toMatchObject({ daily: 1 });
+	expect(await notice()).toMatchObject({
+		daily: 1,
+		action: "review",
+		target: null,
+	});
 });
 
 it("withholds counts for another account, incomplete sync or mixed revisions", async () => {

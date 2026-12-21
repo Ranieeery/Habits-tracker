@@ -39,9 +39,9 @@ As seis etapas foram implementadas e publicadas na [2.46.1](P5-ACESSO-RAPIDO-E-P
 
 ## P6 · Notificações e experiência offline
 
-**Próxima prioridade.** [Plano funcional proposto](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md). Reduzir avisos desatualizados e permitir concluir uma ocorrência pelo Android com segurança, mesmo sem rede. Preservar o toque habitual e as preferências de privacidade.
+**Em andamento.** [Plano funcional e critérios de aceite](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md). Reduzir avisos desatualizados e permitir concluir uma ocorrência pelo Android com segurança, mesmo sem rede. Preservar o toque habitual e as preferências de privacidade.
 
-- [ ] **1. Regras e paridade.** Calcular o conteúdo, a validade e as ações possíveis com os mesmos fatos no servidor e no aparelho.
+- [x] **1. Regras e paridade.** A 2.47.0 compartilha [conteúdo, validade e ações elegíveis](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#1-regras-e-paridade) entre o cron e a leitura local do Android. A entrega permanece inalterada.
 - [ ] **2. Viabilidade no Android.** Medir o que o sistema permite fazer antes e depois da entrega, inclusive com o app fechado. Definir o caminho de execução e a necessidade de APK.
 - [ ] **3. Entrega compatível.** Identificar o aviso e a assinatura do aparelho sem expor dados pessoais. Preservar o envio atual na web e em versões anteriores.
 - [ ] **4. Reconciliação local.** Atualizar ou retirar avisos desatualizados e incluir criações offline no resumo quando houver oportunidade de execução.

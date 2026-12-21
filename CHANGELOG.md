@@ -8,6 +8,10 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+### Added
+
+- Version 2.47.0 prepares Android to calculate morning summaries and reminders from the same rules as the server, including unsynced changes on the device. Delivery and notification buttons remain unchanged.
+
 ### Fixed
 
 - Version 2.46.1 rejects incomplete exports, keeps multiline names in one spreadsheet row and protects text starting with control characters. JSON preserves the original text. Android also drops stale drag previews when a renamed item changes its row height.

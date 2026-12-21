@@ -1,6 +1,6 @@
 # P6 · Notificações e experiência offline
 
-**Proposta funcional para revisão.** Nenhuma etapa implementada. A referência é a 2.46.1, build 16. Acompanhar o [roadmap](ROADMAP.md#p6--notificações-e-experiência-offline). Os textos, ações e critérios abaixo descrevem o comportamento pretendido.
+**Etapa 1 implementada na 2.47.0, ainda sem publicação.** A referência para os ensaios físicos é a 2.46.1, build 16. Acompanhar o [roadmap](ROADMAP.md#p6--notificações-e-experiência-offline). Os textos, ações e critérios abaixo descrevem o comportamento pretendido.
 
 ## Resultado esperado
 
@@ -27,7 +27,9 @@ O [envio Android](../apps/api/src/push/dispatch.ts) inclui caminho e tipo nos da
 
 ## 1. Regras e paridade
 
-Construir no core uma decisão pura a partir de tipo, instante, fuso da conta, preferências, data de referência, fatos e estado da sincronização. Usar os mesmos cálculos de [resumo](../packages/core/src/digest.ts), [lembrete](../packages/core/src/reminders.ts) e [metas semanais](P3-METAS-SEMANAIS.md#5-pausas-dispensas-e-lembretes). No Android, ler uma visão coerente do SQLite que já inclua a fila da conta uma única vez. Reaproveitar as leituras do widget onde coincidirem. Seus totais isolados não explicam prazos de amanhã nem urgência semanal.
+Na 2.47.0, o cron e a leitura local do Android usam a [decisão compartilhada](ARCHITECTURE.md#notificações-push-e-cron). O cálculo distingue pendências diárias, recuperações e [metas semanais](P3-METAS-SEMANAIS.md#5-pausas-dispensas-e-lembretes). O resumo pode mencionar amanhã mesmo sem pendências hoje. A elegibilidade para concluir é apenas um resultado interno. A implementação ainda não altera a bandeja, a mensagem em primeiro plano ou o toque.
+
+Os testes cobrem as janelas, a ordem personalizada, a privacidade, a meta vigente na data original de um adiamento, a leitura das filas após reinício, conflitos e troca de conta. O teste do cron começa sem conteúdo às 09:00, inclui uma criação às 09:12 e verifica que uma segunda criação após o envio não produz novo alerta. Os testes de entrega real ficam para as próximas etapas.
 
 | Aviso         | Conteúdo e validade                                                                                                                                 | Ação máxima          |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |

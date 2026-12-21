@@ -6,17 +6,10 @@
 import type { CalendarDate } from "@habits/contracts";
 import {
 	startOfWeek,
-	weeklyNotificationCounts,
-	digestMessage,
+	scheduledNotifications,
 	isDigestDue,
 	isReminderDue,
 	overdueRange,
-	pendingTodayCount,
-	rescheduleIndex,
-	reminderMessage,
-	selectDigestContent,
-	shouldSendMorningDigest,
-	shouldSendReminder,
 } from "@habits/core";
 import type { AppConfig } from "../config.ts";
 import type { Db } from "../db/client.ts";
@@ -163,69 +156,45 @@ export async function runReminderJob(
 					today
 				),
 			]);
-		const { inProgress, urgent } = weeklyNotificationCounts(
-			weekly.routines,
-			weekly.entries,
-			today
-		);
-		const options = {
-			timeZone,
-			reschedules: rescheduleIndex(reschedules, completions),
-			...(effectiveRecurringFrom && {
-				recurringOverdueFrom: effectiveRecurringFrom,
-			}),
-			merges: organization.merges,
-		};
-		const outgoing: Outgoing[] = [];
-		if (digestDue.due) {
-			const content = selectDigestContent(habits, completions, today, options);
-			content.weeklyPending = inProgress;
-			const wanted = shouldSendMorningDigest({
-				nowMs: now,
-				timeZone,
-				enabled: candidate.morning_digest_enabled,
-				lastDigestDate: candidate.last_digest_date,
-				content,
-			});
-			if (wanted) {
-				outgoing.push({
-					claim: claimDigestDay,
-					message: {
-						kind: "digest",
-						...digestMessage(content, candidate.show_titles_in_notifications),
-						tag: `digest-${today}`,
-						ttl: DIGEST_TTL_SECONDS,
-					},
-				});
-			}
-		}
-		if (reminderDue.due) {
-			// Today's pending habits plus the overdue ones not done yet.
-			const pendingCount = pendingTodayCount(
+		const { digest, reminder } = scheduledNotifications({
+			nowMs: now,
+			date: today,
+			settings: candidate,
+			state: "ready",
+			facts: {
 				habits,
 				completions,
-				today,
-				options
-			);
-			const wanted = shouldSendReminder({
-				nowMs: now,
-				timeZone,
-				reminderTime: candidate.reminder_time,
-				lastReminderDate: candidate.last_reminder_date,
-				weeklyPending: urgent,
-				pendingCount,
+				reschedules,
+				merges: organization.merges,
+				weeklyRoutines: weekly.routines,
+				weeklyEntries: weekly.entries,
+				...(effectiveRecurringFrom && {
+					recurringOverdueFrom: effectiveRecurringFrom,
+				}),
+			},
+		});
+		const outgoing: Outgoing[] = [];
+		if (digestDue.due && digest.message) {
+			outgoing.push({
+				claim: claimDigestDay,
+				message: {
+					kind: "digest",
+					...digest.message,
+					tag: "digest-" + today,
+					ttl: DIGEST_TTL_SECONDS,
+				},
 			});
-			if (wanted) {
-				outgoing.push({
-					claim: claimReminderDay,
-					message: {
-						kind: "reminder",
-						...reminderMessage(pendingCount, urgent),
-						tag: `reminder-${today}`,
-						ttl: REMINDER_TTL_SECONDS,
-					},
-				});
-			}
+		}
+		if (reminderDue.due && reminder.message) {
+			outgoing.push({
+				claim: claimReminderDay,
+				message: {
+					kind: "reminder",
+					...reminder.message,
+					tag: "reminder-" + today,
+					ttl: REMINDER_TTL_SECONDS,
+				},
+			});
 		}
 
 		let notified = false;

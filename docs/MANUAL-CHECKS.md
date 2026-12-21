@@ -4,6 +4,14 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.47.0 Paridade de notificações
+
+Usar conta de teste com um Android e um navegador registrados. Esta etapa não exibe botões novos nem atualiza a bandeja offline. Comparar a entrega com as [regras do P6](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#1-regras-e-paridade).
+
+- [ ] Habilitar os dois avisos às 09:00 locais. Sem itens previstos, aguardar o primeiro ciclo. Criar e sincronizar uma tarefa para hoje antes das 10:00. Conferir um resumo e um lembrete no ciclo seguinte. Sincronizar outra tarefa depois do envio e verificar que os avisos não se repetem.
+- [ ] Em outra manhã, deixar somente um prazo em aberto para amanhã. Com os títulos ocultos, esperar um resumo sem o nome do item e nenhum lembrete diário. Conferir o toque padrão em Hoje.
+- [ ] Enviar uma notificação de teste e verificar que não consome os horários do dia. Repetir a abertura com uma versão anterior do app.
+
 ## 2.46.0 Exportação de dados
 
 Usar contas de teste, navegador e um APK com HabitsExport. Conferir [o fluxo esperado](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#5-exportar-na-web-e-no-android).
