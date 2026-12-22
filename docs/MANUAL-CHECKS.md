@@ -31,6 +31,23 @@ No Galaxy S23 Ultra, o ensaio usou um APK ARM64 local da 2.51.0 com identificado
 
 O ensaio não exerceu push real, autenticação na tela bloqueada, troca de conta, widget no launcher, gravação final pelo seletor, TalkBack, economia de bateria, viradas do calendário ou reinício do aparelho. A instalação temporária foi removida e o build 17 permaneceu instalado.
 
+### 2.51.0 · Ensaios complementares
+
+Em 22/12/2026, foram executados 225 testes selecionados (90 do core, 57 do mobile e 78 da API), além das verificações Java de estado do widget. Todos passaram. Os testes de cron usaram relógio injetado e transporte simulado. Cobriram sobreposição de ciclos, entrega tardia, avisos de resumo e lembrete no mesmo horário, limite da meia-noite e término inclusivo. Não mediram entrega real pelo Firebase.
+
+O LibreOffice Calc 26.8.4 importou em modo sem janela três arquivos gerados pelo core com dados sintéticos. A leitura das planilhas convertidas confirmou 12 colunas diárias, 11 semanais e 12 de lançamentos, semana encerrada com 60 de 60 minutos, valores numéricos 12,501 e −12,501 e nenhuma célula de fórmula. Aspas, acentos e ponto e vírgula dentro do nome permaneceram no mesmo campo. A quebra de linha virou espaço no CSV.
+
+### Galaxy S23 Ultra · Troca de data e isolamento
+
+Nova instalação temporária da 2.51.0 com duas contas locais e o launcher da Samsung. O TalkBack permaneceu desligado. Para simular indisponibilidade do servidor, foi interrompido somente o encaminhamento USB da API. O APK de teste não recebeu push do Firebase.
+
+- **Virada real do dia.** A conta em `Asia/Yangon` passou de 22 para 23/12 às 14h30 de Brasília, mantendo o relógio do telefone. Na web e no Android, a rotina no último dia de vigência saiu de Hoje e a nova entrou sem recarregar. A web refletiu a mudança às 14h30min31s e o Android já a mostrava na inspeção das 14h30min37s. O widget passou para 23/12 com duas pendências.
+- **Widget.** Sem acesso à API, uma conclusão reduziu o total para uma pendência e exibiu o aviso de alterações pendentes. Após reconectar, o aviso desapareceu e a web confirmou 1/2. Ao sair, o widget deixou de exibir os totais e o toque abriu o login. A outra conta mostrou 7 pendências e 2 atrasos em 22/12. Após dispensar uma ocorrência atrasada no cartão, as duas instâncias mostraram 7 pendências e 1 atraso. Uma delas estava redimensionada. Remover a última e reinserir exibiu a chamada para abrir o app antes de atualizar os totais.
+- **Insights.** Com o Android desconectado da API, uma edição de ontem em outro cliente local manteve a leitura local em 92/160. Após reconectar e retomar, o relatório passou para 91/160. Restaurar a conclusão e retomar o app devolveu 92/160.
+- **Exportação.** O período de 90 dias foi de 25/09 a 23/12. A seleção de todo o histórico gerou um CSV diário de 549 bytes em Downloads. Os quatro registros incluíram a rotina encerrada no dia 22 e a nova no dia 23. Após conferir o conteúdo, o arquivo de teste foi removido. Uma nova exportação preparada antes de sair não apareceu na conta seguinte.
+
+O APK temporário e as instâncias foram removidos ao final. O Habits de produção continuou instalado no build 17.
+
 ## 2.51.0 Cartões de Hábitos no Android
 
 Em 22/12/2026, a árvore de acessibilidade do build 17 mostrou **Ver evolução** e **Mais ações** como controles separados no Histórico → Geral, com alvos de 124 × 124 pixels físicos nos cartões inteiramente visíveis. A inspeção parcial não comprova o aspecto das bordas, a navegação por TalkBack ou as ações abaixo.
@@ -97,18 +114,20 @@ Usar contas de teste, navegador e um APK com HabitsExport. Conferir [o fluxo esp
 - [ ] Abrir os três CSV e o JSON. Conferir cabeçalhos sem registros, datas, acentos, totais e textos privados apenas onde previstos.
 - [ ] Testar sem conexão, com fila pendente e conflito. Reconectar e tentar novamente. Cancelar durante leitura e geração, sair da conta e alternar usuários. Nenhum arquivo anterior deve ficar acessível na tela.
 - [x] No Edge, baixar um CSV de ocorrências e um JSON com o mesmo nome multilinha. Ver [resultados no Excel](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#validação-local-da-2461).
-- [ ] Repetir no LibreOffice Calc com UTF-8, ponto e vírgula e vírgula decimal. Conferir as três tabelas, nomes com aspas e quebras de linha, fórmulas simuladas e estorno negativo.
-- [ ] No Android, cancelar o seletor e reabrir, salvar localmente e testar falha de escrita em outro destino. Verificar se restou arquivo parcial e se o sucesso só aparece após concluir a escrita.
+- [x] Repetir no LibreOffice Calc com UTF-8, ponto e vírgula e vírgula decimal. Conferir as três tabelas, nomes com aspas e quebras de linha, fórmulas simuladas e estorno negativo.
+- [x] No Android, cancelar o seletor preservando a exportação pronta e, em novo ensaio, salvar localmente e conferir o arquivo.
+- [ ] Reabrir o seletor na mesma exportação após cancelar. Testar falha de escrita em outro destino, arquivo parcial e indicação de sucesso somente após concluir a escrita.
 
 ## 2.44.0 Widget Android
 
 Usar uma conta de teste e um [build com o módulo nativo](DEPLOYMENT.md#mobile-builds-e-updates-eas). Ver [como adicionar o widget](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#adicionar-e-consultar).
 
-- [ ] Atualizar o APK anterior sem perder sessão, fila ou histórico. Adicionar duas instâncias de **Habits · Hoje**, redimensionar e comparar os totais com Hoje. Conferir contraste, texto ampliado, TalkBack e temas do sistema. Verificar que nenhum nome, valor ou nota aparece.
-- [ ] Testar a primeira adição sem cache. Tocar com o app encerrado e com uma data passada e filtros selecionados. Confirmar a abertura de Hoje sem filtros. Repetir após uma notificação antiga e verificar que o próximo toque em notificação ainda funciona.
-- [ ] Sem rede, concluir, desfazer, dispensar, registrar falta, recuperar uma atrasada e atingir uma meta semanal. Conferir a indicação de fila, o resultado depois de reiniciar e a atualização após sincronizar.
-- [ ] Testar a meia-noite no fuso da conta, virada de domingo, mudança de fuso, economia de bateria e processo encerrado. Registrar até quando o launcher mantém o desenho anterior e conferir a chamada para atualizar após expiração.
-- [ ] Sair durante uma atualização, testar sessão invalidada e trocar de conta. Conferir todas as instâncias e o login pelo toque. Remover a última instância e adicioná-la novamente. Nenhum resultado anterior deve reaparecer.
+- [x] Adicionar duas instâncias, redimensionar e comparar as contagens sem títulos nem notas.
+- [x] Conferir a primeira adição sem cache. Tocar com o processo encerrado e, em outro teste, com uma data passada selecionada. Ambos abriram Hoje na data atual.
+- [x] Conferir virada de dia, conclusão e dispensa com a API indisponível, indicação de fila, reconexão, saída, login pelo toque, troca de conta e reinserção após remover a última instância.
+- [ ] Atualizar o APK com fila existente. Conferir contraste, texto ampliado, TalkBack e temas do sistema. Repetir o toque com filtros e após uma notificação antiga.
+- [ ] Sem rede, desfazer, registrar falta, recuperar uma atrasada e atingir uma meta semanal. Conferir o resultado após reiniciar e sincronizar.
+- [ ] Testar virada de domingo, mudança de fuso, economia de bateria, expiração com processo encerrado, sessão revogada e saída durante atualização.
 
 ## 2.43.0 Protótipo do widget
 

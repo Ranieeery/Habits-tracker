@@ -6,7 +6,7 @@ As prioridades orientam o desenvolvimento ocasional do projeto, sem prazos defin
 
 - [x] Recebimento da notificação de teste após a restrição da chave do Firebase, versão ativa e verificação manual de atualizações em Ajustes. Ver [resultados no build 17](MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android).
 - [x] Conferir reconexão com ações pendentes e contagem de atrasados no resumo da manhã em [conta de teste](MANUAL-CHECKS.md#android-e-web-na-mesma-conta-de-teste).
-- [ ] Conferir virada do dia e término de rotinas.
+- [x] Conferir [virada do dia e término inclusivo](MANUAL-CHECKS.md#galaxy-s23-ultra--troca-de-data-e-isolamento) na web e no Android com conta de teste.
 
 ## P1 · Redesign e modo claro
 
@@ -31,14 +31,17 @@ As cinco etapas foram implementadas e publicadas até a [2.36.0](https://github.
 As seis etapas foram implementadas e publicadas até a 2.41.1. Ver [validações](P4-INSIGHTS-APROFUNDADOS.md#matriz-mínima-de-aceite) e [publicação](P4-INSIGHTS-APROFUNDADOS.md#publicação-da-2411).
 
 - [x] Conferir relatórios autenticados de 4 e 12 semanas nos dois clientes e revisão semanal com a API desconectada no Android.
-- [ ] Conferir TalkBack e atualização dos relatórios após uma edição remota conforme o [roteiro manual](MANUAL-CHECKS.md#2411-integração-de-insights).
+- [x] Conferir a atualização do relatório de quatro semanas após uma edição remota e a reconexão do Android.
+- [ ] Conferir TalkBack e demais cenários do [roteiro manual](MANUAL-CHECKS.md#2411-integração-de-insights).
 
 ## P5 · Acesso rápido e portabilidade
 
 As seis etapas foram implementadas e publicadas na [2.46.1](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#publicação-da-2461), build 16. Ver [resultados locais](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#validação-local-da-2461).
 
 - [x] Conferir arraste e setas com sincronização na web, geração de CSV e cancelamento no seletor Android, downloads de JSON e CSV na web.
-- [ ] Conferir [listas longas e acessibilidade](MANUAL-CHECKS.md#2420-ordem-manual-no-android), [widget no launcher](MANUAL-CHECKS.md#2440-widget-android), [salvamento no Android e leitura no LibreOffice](MANUAL-CHECKS.md#2460-exportação-de-dados).
+- [x] Validar [widget no launcher](MANUAL-CHECKS.md#2440-widget-android) com duas instâncias, redimensionamento, reinserção, abertura de Hoje, troca de data e conta, fila e reconexão.
+- [x] Conferir [salvamento local no Android e importação dos três CSVs no LibreOffice](MANUAL-CHECKS.md#2460-exportação-de-dados).
+- [ ] Completar [listas longas e acessibilidade](MANUAL-CHECKS.md#2420-ordem-manual-no-android), cenários de expiração e economia de bateria do widget e falha de escrita na exportação.
 
 ## P6 · Notificações e experiência offline
 
@@ -56,14 +59,15 @@ As seis etapas foram implementadas e publicadas na [2.46.1](P5-ACESSO-RAPIDO-E-P
 - [x] **6. Integração local.** A 2.50.1 corrige [concorrência na fila e no envio](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#6-integração-e-entrega). Validação automatizada com contas sintéticas e inspeção visual do build 16.
 - [x] **6. Entrega.** [Produção e APK 17](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#publicação-e-reversão) com runtime compatível. Conferidos no aparelho a versão ativa e o push de teste.
 - [x] **6. Fila e resumo.** Conferir Desfazer, retenção da fila após reiniciar o app, resumo e reconexão com a [mesma conta na web e no Android](MANUAL-CHECKS.md#android-e-web-na-mesma-conta-de-teste).
-- [ ] **6. Validação física restante.** Exercitar [entrega agendada, troca de conta, concorrência entre aparelhos e acessibilidade](MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android).
+- [ ] **6. Validação física restante.** Exercitar [entrega agendada, troca de conta entre avisos reais, concorrência entre aparelhos e acessibilidade](MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android).
 
 ## Cartões de Hábitos no Android
 
 A 2.51.0 publicada reúne as ações dentro dos cartões de Ativos e Histórico, incluindo metas semanais.
 
 - [x] Conferir bordas, gráfico, menu, incremento em Ativos e movimentação entre Geral e Arquivados no Android.
-- [ ] Completar o [roteiro de cartões](MANUAL-CHECKS.md#2510-cartões-de-hábitos-no-android), incluindo ações de atraso, ocorrências vinculadas, nomes longos e TalkBack.
+- [x] Dispensar atraso com a API desconectada e conferir a alteração nos dois widgets.
+- [ ] Completar o [roteiro de cartões](MANUAL-CHECKS.md#2510-cartões-de-hábitos-no-android), incluindo recuperação e adiamento, ocorrências vinculadas, nomes longos e TalkBack.
 
 ## Monitoramento e atualizações condicionais
 
