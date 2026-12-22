@@ -6,12 +6,25 @@ To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>
 
 ## 2.51.0 Cartões de Hábitos no Android
 
+Em 22/12/2026, a árvore de acessibilidade do build 17 mostrou **Ver evolução** e **Mais ações** como controles separados no Histórico → Geral, com alvos de 124 × 124 pixels físicos nos cartões inteiramente visíveis. A inspeção parcial não comprova o aspecto das bordas, a navegação por TalkBack ou as ações abaixo.
+
 - [ ] Em Ativos, conferir rotina simples, tarefa, meta quantitativa, prazo atrasado e meta semanal. Cada cartão deve ter uma só borda. Tocar no nome, no gráfico e em Mais ações separadamente. Verificar o mapa filtrado e o retorno à lista.
 - [ ] Registrar progresso e verificar que o atalho de incremento, os botões de atraso e o registro semanal não abrem o editor. Testar Reordenar por arraste e setas.
 - [ ] No Histórico, conferir o texto de conclusão anterior e as ocorrências vinculadas. Mover entre Geral e Arquivados usando ⋮, repetir pela busca e conferir o selo Em Arquivados. Validar a indisponibilidade da ação quando faltar a base do arquivo.
 - [ ] Conferir temas, nomes longos, fonte ampliada, foco ao fechar o menu e leitura dos ícones com TalkBack. Conferir Hoje e Insights sem os controles de gerenciamento.
 
 ## P6 Viabilidade das notificações no Android
+
+### 22/12/2026 · Build 17 e ensaio isolado
+
+Galaxy S23 Ultra, Android API 37, tema escuro, fonte a 115%, economia de bateria desligada. Dados e preferências do Habits preservados.
+
+- [x] **Produção.** Ajustes mostrou a versão ativa 2.51.0 e o build Android 2.51.0 (17). A verificação manual informou que a versão era a mais recente para o build. Com permissão de notificações e o app aberto, o teste de push gerou um aviso do Habits na bandeja com o texto de teste esperado.
+- [x] **Ensaio isolado.** O APK temporário sem internet solicitou apenas permissão de notificações. Antes da concessão, a publicação foi recusada. Após conceder, houve um aviso. A atualização mudou o texto e manteve um único aviso. O descarte manual foi registrado e tentar atualizar deixou a bandeja sem o aviso. A retirada explícita também zerou a contagem. Não se mediram som, vibração ou latência de entrega.
+- [x] **Toque e processo.** O toque no corpo retornou ao ensaio com a tela existente e após confirmar a ausência do processo em segundo plano. No segundo caso o Android restaurou a tarefa e o ensaio registrou o toque como tela existente. Com o aparelho desbloqueado, **Simular conclusão** registrou um evento por tentativa e retirou o aviso, inclusive sem processo ativo. O receptor só consumiu o evento sintético.
+- [ ] **Bloqueio.** O dono confirmou que o botão não apareceu na tela bloqueada. Não foi possível verificar o pedido de autenticação nem o cancelamento e a retomada após desbloquear. O ensaio foi removido e o build 17 permaneceu instalado.
+
+No computador passaram 7 cenários do protótipo, 66 testes selecionados do mobile e 58 da API em bancos isolados. Esses resultados não comprovam execução do Expo ou escrita offline no aparelho. Permanecem sem exercício físico o ciclo agendado com conta sintética, a troca de conta, a reconexão com Desfazer, o reinício, a parada forçada, a economia de bateria e a acessibilidade completa.
 
 **2.50.1 · Integração**
 

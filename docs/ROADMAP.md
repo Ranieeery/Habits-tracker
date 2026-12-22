@@ -4,8 +4,8 @@ As prioridades orientam o desenvolvimento ocasional do projeto, sem prazos defin
 
 ## P0 · Publicação e verificações em produção
 
-- [ ] Validar no aparelho de produção o recebimento da notificação de teste após a restrição da chave do Firebase.
-- [ ] Conferir a versão ativa e a atualização manual em Ajustes. Seguir as [verificações em aparelho](MANUAL-CHECKS.md), incluindo reconexão com ações pendentes, virada do dia, término de rotinas e contagem de atrasados no resumo da manhã.
+- [x] Recebimento da notificação de teste após a restrição da chave do Firebase, versão ativa e verificação manual de atualizações em Ajustes. Ver [resultados no build 17](MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android).
+- [ ] Conferir reconexão com ações pendentes, virada do dia, término de rotinas e contagem de atrasados no resumo da manhã.
 
 ## P1 · Redesign e modo claro
 
@@ -33,28 +33,30 @@ As seis etapas foram implementadas e publicadas até a 2.41.1. Ver [validações
 
 ## P5 · Acesso rápido e portabilidade
 
-As seis etapas foram implementadas e publicadas na [2.46.1](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#publicação-da-2461). O APK de produção é o build 16. Ver [resultados locais](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#validação-local-da-2461).
+As seis etapas foram implementadas e publicadas na [2.46.1](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#publicação-da-2461), build 16. Ver [resultados locais](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#validação-local-da-2461).
 
 - [ ] Atualizar sobre a instalação anterior e conferir [arraste e acessibilidade](MANUAL-CHECKS.md#2420-ordem-manual-no-android), [widget no launcher](MANUAL-CHECKS.md#2440-widget-android), [salvamento no Android e leitura no LibreOffice](MANUAL-CHECKS.md#2460-exportação-de-dados).
 
 ## P6 · Notificações e experiência offline
 
-**Em andamento.** [Plano funcional e critérios de aceite](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md). Reduzir avisos desatualizados e permitir concluir uma ocorrência pelo Android com segurança, mesmo sem rede. Preservar o toque habitual e as preferências de privacidade.
+**Publicado até a 2.51.0, com validação física parcial.** A revisão e a confirmação permanecem dentro do app. As ações diretas e a atualização da bandeja seguem pendentes conforme o [plano funcional](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md).
 
 - [x] **1. Regras e paridade.** A 2.47.0 compartilha [conteúdo, validade e ações elegíveis](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#1-regras-e-paridade) entre o cron e a leitura local do Android. A entrega permanece inalterada.
 - [x] **2. Viabilidade local.** O [ensaio com SQLite e entrega simulada](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#resultado-do-ensaio-local) recomenda preservar o push visível e não agendar um segundo resumo.
-- [ ] **2. Validação no Android.** Executar o [roteiro em aparelho](MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android). Confirmar entrega, descarte, atualização silenciosa e desbloqueio antes de habilitar ações diretas.
+- [x] **2. Ensaio no Android.** Ver [resultados de publicação, substituição, descarte, retirada e toque](MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android).
+- [ ] **2. Autenticação e alertas.** Confirmar desbloqueio e ausência de novo som ou vibração na substituição.
 - [x] **3. Entrega compatível.** A 2.48.0 identifica avisos por instalação, tipo e dia e evita repetições no app aberto. [Teste com versões mistas](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#3-entrega-compatível) concluído localmente.
 - [x] **4. Reconciliação no app.** A 2.49.0 inclui [Resumo do dia em Hoje e revisão dos avisos internos](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#4-reconciliação-local-e-resumo-da-manhã) com alterações offline no Android.
 - [ ] **4. Bandeja do Android.** Após a validação física da etapa 2, confirmar a identificação de cada aviso antes de retirar ou substituir os que continuam presentes.
 - [x] **5. Revisão dentro do app.** A 2.50.0 oferece [Revisar e confirmação opcional](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#5-ações-na-notificação-android) nos lembretes em primeiro plano, com fila offline e Desfazer.
 - [ ] **5. Ação direta na bandeja.** Depende da validação de desbloqueio, identidade e execução segura no Android. Manter o toque padrão até essa decisão.
 - [x] **6. Integração local.** A 2.50.1 corrige [concorrência na fila e no envio](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#6-integração-e-entrega). Validação automatizada com contas sintéticas e inspeção visual do build 16.
-- [ ] **6. Entrega.** Validar o cliente com P6 em aparelho e conferir o runtime do build no Linux. Publicação e APK dependem de autorização.
+- [x] **6. Entrega.** [Produção e APK 17](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#publicação-e-reversão) com runtime compatível. Conferidos no aparelho a versão ativa e o push de teste.
+- [ ] **6. Validação física restante.** Exercitar os cenários de [sincronização, entrega e acessibilidade](MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android) com conta de teste.
 
 ## Cartões de Hábitos no Android
 
-A 2.51.0 reúne as ações dentro dos cartões de Ativos e Histórico, incluindo metas semanais. Implementada localmente.
+A 2.51.0 publicada reúne as ações dentro dos cartões de Ativos e Histórico, incluindo metas semanais.
 
 - [ ] Conferir os [cartões em aparelho](MANUAL-CHECKS.md#2510-cartões-de-hábitos-no-android) com o cliente atualizado.
 

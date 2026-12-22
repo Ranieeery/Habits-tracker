@@ -1,6 +1,6 @@
 # P6 · Notificações e experiência offline
 
-**Etapas 1 e 3 implementadas localmente. As versões 2.49.0 e 2.50.0 incluem as partes das etapas 4 e 5 que funcionam dentro do app. Etapa 2 com ensaio local concluído e validação física pendente.** A referência para os ensaios físicos é a 2.46.1, build 16. Acompanhar o [roadmap](ROADMAP.md#p6--notificações-e-experiência-offline). Os textos, ações e critérios abaixo descrevem o comportamento pretendido.
+**Publicado até a 2.51.0, build 17.** As etapas 1 e 3 e as partes das etapas 4 e 5 que funcionam dentro do app estão em produção. A validação física da etapa 2 foi parcial. A bandeja mantém o toque padrão. Acompanhar as pendências no [roadmap](ROADMAP.md#p6--notificações-e-experiência-offline). Os critérios abaixo descrevem o comportamento pretendido.
 
 ## Resultado esperado
 
@@ -71,7 +71,7 @@ Passaram sete cenários no Windows com Node 24.22.3. Em 50 leituras após aqueci
 - **Resposta repetida.** Duas chamadas para marcar a mesma ocorrência produziram uma única alteração na fila. Depois de desfazer, o alvo voltou a ser elegível. A etapa 5 precisará registrar o consumo durável da resposta junto com a escrita. Reconsultar apenas o estado da ocorrência não resolve o reenvio.
 - **Identidade.** Ao trocar de conta a leitura antiga foi recusada. Com sincronização incompleta, nomes ocultos ou data vencida, não houve alvo para conclusão direta.
 
-A sintaxe Java e o manifesto do aplicativo de ensaio foram verificados. O ADB não encontrou aparelho e não havia SDK Android ou emulador disponível. A compilação do protótipo e o [roteiro físico](MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android) seguem abertos. Nenhuma taxa de entrega ou latência do sistema foi inferida da simulação.
+O protótipo foi compilado e testado separadamente no Galaxy S23 Ultra. O [registro do ensaio físico](MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android) distingue os resultados do Android dos testes no Habits. O botão ficou indisponível com a tela bloqueada. A autenticação e a escrita offline antes da abertura do app continuam sem comprovação. Manter a revisão dentro do app e o toque padrão na bandeja.
 
 ### Decisão por cenário
 
@@ -194,6 +194,8 @@ Usar duas contas de teste e duas instalações, uma delas anterior ao P6. Regist
 - [ ] **Compatibilidade.** Testar API antiga, app antigo, navegador e novo Android juntos. Conferir o destino de avisos legados, a reserva única e o comportamento se o suporte a ações for desligado.
 
 ### Publicação e reversão
+
+A [integração da 2.51.0](https://github.com/Ranieeery/Habits-tracker/pull/35) chegou à main em `aca870e`. O [deploy](https://github.com/Ranieeery/Habits-tracker/actions/runs/50949814200) concluiu backup, migrações, API, web, teste de produção e OTA. O [workflow Android](https://github.com/Ranieeery/Habits-tracker/actions/runs/50951163719) gerou o [build 17](https://expo.dev/accounts/ranieeery/projects/habits/builds/a4bbbde2-2cf5-44a4-8195-6be3d2a79edb) no mesmo commit, com fingerprint igual ao runtime da OTA.
 
 Antes de publicar, registrar os resultados e limitações em [verificações manuais](MANUAL-CHECKS.md). Manter o envio convencional disponível durante a implantação. Se houver contrato novo, publicar primeiro a API compatível, depois os clientes e por último habilitar ações somente nas instalações capazes. Confirmar o fingerprint e a necessidade de build conforme o [runbook](DEPLOYMENT.md#mobile-builds-e-updates-eas). Publicação e APK dependem de autorização específica.
 
