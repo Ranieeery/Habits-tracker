@@ -4,6 +4,33 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.51.0 · Conta de teste local
+
+Em 22/12/2026, a web rodou em Chromium com D1 local separado, conta sintética e dados de exemplo. A validação usou o código da 2.51.0. Os resultados abaixo não cobrem o serviço de produção.
+
+- **Hoje e Histórico.** Marcar uma rotina levou o total de 2/9 para 3/9 e Desfazer restaurou 2/9. Com uma nova tarefa, concluir levou de 2/11 para 3/11, a tarefa apareceu em Geral com a data correta e desmarcar restaurou 2/11. A busca em Geral encontrou a rotina de Arquivados com o selo correto. A movimentação nos dois sentidos atualizou os totais. Reordenar por seta persistiu após recarregar e a ordem inicial foi restaurada.
+- **Metas e Insights.** A meta diária ficou em 2 de 10 páginas. A evolução individual mostrou o saldo de hoje fora das taxas encerradas. A meta semanal ficou em 15 min de 2 h e a revisão da semana atual indicou 1 h 45 min restantes. Conferidas as consultas de 4 e 12 semanas e a navegação da semana encerrada até a atual.
+- **Interface.** O tema claro persistiu após recarregar e foi possível voltar ao escuro. Hoje, Hábitos, Insights e Ajustes não excederam 390 px de largura no teste de 390 × 844. A web voltou a mostrar a tarefa após reconectar e recarregar.
+- **Exportação.** Baixados o JSON e os três CSVs. Na seleção de 30 dias houve 176 ocorrências e dois lançamentos. Identificadores e valores dos dois lançamentos conferiram com o JSON após converter os milésimos de quantidade. O CSV semanal trouxe apenas o cabeçalho, pois o primeiro sábado da meta estava fora do intervalo. Falta verificar uma semana encerrada e a abertura no LibreOffice.
+
+### Android e web na mesma conta de teste
+
+No Galaxy S23 Ultra, o ensaio usou um APK ARM64 local da 2.51.0 com identificador próprio, sem Firebase nem OTA, e o mesmo D1 de teste da web. A interrupção foi limitada ao encaminhamento da API por USB. O Android manteve a conexão de rede. O teste de reinício encerrou e reabriu o processo do app.
+
+| Observação                             | Android                 | Web                     |
+| -------------------------------------- | ----------------------- | ----------------------- |
+| Após o primeiro login                  | 2/11, 2 páginas, 15 min | 2/11, 2 páginas, 15 min |
+| Sem acesso à API, após reabrir o app   | 3/11, 2 páginas, 30 min | 2/11, 2 páginas, 15 min |
+| Após reconectar e retomar o app        | 3/11, 2 páginas, 30 min | 3/11, 2 páginas, 30 min |
+| Após incrementar pelo cartão de Ativos | 3/11, 4 páginas, 30 min | 3/11, 4 páginas, 30 min |
+
+- **Fila e resumo.** Marcar, desmarcar, desfazer a desmarcação e adicionar 15 min à meta semanal deixou quatro operações pendentes. Elas sobreviveram ao reinício. O resumo mostrou oito pendências do dia, dois atrasos, uma meta semanal e a indicação de sincronização pendente. A indicação desapareceu ao reconectar. Em outra interrupção, alterar e desfazer uma rotina deixou duas operações na fila. Após sincronizar, o total permaneceu em 3/11 nos dois clientes.
+- **Cartões e ordem.** Conferidos Ativos no tema escuro e Histórico no claro com gráfico e menu dentro da borda. O gráfico da tarefa abriu Evolução e Voltar retornou à lista. O menu moveu a tarefa para Arquivados e de volta ao Geral com selo e contagens coerentes. O arraste pela alça mudou a ordem também na web. A seta restaurou a ordem nos dois clientes.
+- **Insights.** Os dois clientes mostraram 92/160 em quatro semanas e 252/480 em doze semanas. A consulta de doze semanas e a abertura da revisão da semana encerrada funcionaram com a API desconectada no Android.
+- **Exportação.** Após criar a tarefa adicional, o Android gerou o CSV de 30 dias com 177 registros. Cancelar o seletor nativo manteve o arquivo pronto para nova tentativa. O arquivo foi descartado no app.
+
+O ensaio não exerceu push real, autenticação na tela bloqueada, troca de conta, widget no launcher, gravação final pelo seletor, TalkBack, economia de bateria, viradas do calendário ou reinício do aparelho. A instalação temporária foi removida e o build 17 permaneceu instalado.
+
 ## 2.51.0 Cartões de Hábitos no Android
 
 Em 22/12/2026, a árvore de acessibilidade do build 17 mostrou **Ver evolução** e **Mais ações** como controles separados no Histórico → Geral, com alvos de 124 × 124 pixels físicos nos cartões inteiramente visíveis. A inspeção parcial não comprova o aspecto das bordas, a navegação por TalkBack ou as ações abaixo.
