@@ -4,6 +4,13 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.51.0 Cartões de Hábitos no Android
+
+- [ ] Em Ativos, conferir rotina simples, tarefa, meta quantitativa, prazo atrasado e meta semanal. Cada cartão deve ter uma só borda. Tocar no nome, no gráfico e em Mais ações separadamente. Verificar o mapa filtrado e o retorno à lista.
+- [ ] Registrar progresso e verificar que o atalho de incremento, os botões de atraso e o registro semanal não abrem o editor. Testar Reordenar por arraste e setas.
+- [ ] No Histórico, conferir o texto de conclusão anterior e as ocorrências vinculadas. Mover entre Geral e Arquivados usando ⋮, repetir pela busca e conferir o selo Em Arquivados. Validar a indisponibilidade da ação quando faltar a base do arquivo.
+- [ ] Conferir temas, nomes longos, fonte ampliada, foco ao fechar o menu e leitura dos ícones com TalkBack. Conferir Hoje e Insights sem os controles de gerenciamento.
+
 ## P6 Viabilidade das notificações no Android
 
 **2.50.1 · Integração**

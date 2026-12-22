@@ -2,7 +2,7 @@
 	"expo": {
 		"name": "Habits",
 		"slug": "habits",
-		"version": "2.50.1",
+		"version": "2.51.0",
 		"runtimeVersion": {
 			"policy": "fingerprint"
 		},

@@ -52,6 +52,12 @@ As seis etapas foram implementadas e publicadas na [2.46.1](P5-ACESSO-RAPIDO-E-P
 - [x] **6. Integração local.** A 2.50.1 corrige [concorrência na fila e no envio](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#6-integração-e-entrega). Validação automatizada com contas sintéticas e inspeção visual do build 16.
 - [ ] **6. Entrega.** Validar o cliente com P6 em aparelho e conferir o runtime do build no Linux. Publicação e APK dependem de autorização.
 
+## Cartões de Hábitos no Android
+
+A 2.51.0 reúne as ações dentro dos cartões de Ativos e Histórico, incluindo metas semanais. Implementada localmente.
+
+- [ ] Conferir os [cartões em aparelho](MANUAL-CHECKS.md#2510-cartões-de-hábitos-no-android) com o cliente atualizado.
+
 ## Monitoramento e atualizações condicionais
 
 - **CPU da API.** [Medir novamente](DEPLOYMENT.md#medir-o-tempo-de-login-cpu) após mudanças na autenticação, aumento de uso, lentidão recorrente ou erros `exceededCpu`. Se houver pressão persistente sobre o limite, avaliar o reaproveitamento do Better Auth por isolate com isolamento entre requisições. Antes de mudar de plano, revisar a [decisão sobre autenticação](DECISIONS.md#d5-better-auth-dono-único-e-hash-de-senha-leve).

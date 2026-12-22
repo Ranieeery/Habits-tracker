@@ -133,6 +133,10 @@ After a weekly push, reconcile a newer account sequence once in the same sync cy
 
 Keep prepared files out of SQLite and query caches. The settings workflow in `src/data/account-export.ts` gates generation on sync and a clean outbox. Cancel active exports before account changes. The local `modules/habits-export` bridge uses Android's document picker and requires a new native build. See [device checks](../../docs/MANUAL-CHECKS.md#2460-exportação-de-dados).
 
+## Habit management cards
+
+Keep progress and overdue controls inside the management card. The shared CardHeader keeps editing, evolution and the action menu as independent touch targets. Archive placement follows the primary item for linked occurrences. Only management views pass card actions to WeeklyCard. See [device checks](../../docs/MANUAL-CHECKS.md#2510-cartões-de-hábitos-no-android).
+
 ## Notification decisions
 
 Keep reminder confirmations inside the foreground app and opt-in per account on the device. Capture eligibility at receipt, revalidate in the SQLite transaction and pair the outbox mutation with the consumption marker. A system notification response can only navigate. Undo may discard an unsent reminder mutation before readOutboxForPush claims it. Never enqueue an inverse that could erase another device’s completion. See [notification rules](../../docs/ARCHITECTURE.md#notificações-push-e-cron).

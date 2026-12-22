@@ -1,12 +1,10 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import {
 	type CalendarDate,
-	type DesktopHabitClassification,
 	type Habit,
 	isSupportedSchedule,
 } from "@habits/contracts";
 import {
-	managementLabels,
 	type ManagementItem,
 	effectiveDueDate,
 	deadlineLabel,
@@ -23,8 +21,9 @@ import { useScheduleOptions } from "@/data/hooks.ts";
 import { memo, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { usePalette } from "@/ui/theme.tsx";
-import { PressableScale } from "@/ui/pressable-scale.tsx";
-import { weekdayInitial, formatFullDate } from "@/lib/format.ts";
+import { CardHeader } from "./card-header.tsx";
+import { cardStatus, type CardActions } from "./card-model.ts";
+import { weekdayInitial } from "@/lib/format.ts";
 import type { IconName } from "@/ui/button.tsx";
 
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;
@@ -72,7 +71,7 @@ export function ScheduleStrip({
 	) {
 		const todayWeekday = weekdayOf(today);
 		return (
-			<View className="flex-row gap-1">
+			<View className="flex-row flex-wrap gap-1">
 				{WEEKDAYS.map((day) => {
 					const on = schedule.days.includes(day);
 					return (
@@ -141,32 +140,23 @@ export function nextBadge(
 		: { today: false, text: `Próxima: ${formatRelativeDate(next, today)}` };
 }
 
-/**
- * One habit on the Hábitos tab: name, a "Hoje"/"Próxima" badge and when it
- * happens. The whole card opens the habit; in reorder mode `actions` (up and
- * down) replace that and the card itself is inert.
- */
 export const HabitCard = memo(function HabitCard({
 	management,
-	habit,
 	today,
-	muted = false,
-	classification,
-	merged = false,
+	muted,
 	actions,
 	onPress,
+	children,
 }: {
-	habit: Habit;
+	management: ManagementItem;
 	today: CalendarDate;
-	/** Past single dates and archived habits. */
-	muted?: boolean;
-	classification?: DesktopHabitClassification | null;
-	merged?: boolean;
-	actions?: ReactNode;
-	management?: ManagementItem;
-	onPress?: () => void;
+	muted: boolean;
+	actions: CardActions;
+	onPress: () => void;
+	children?: ReactNode;
 }) {
-	const palette = usePalette();
+	const { habit, kind: classification } = management;
+	const merged = management.occurrences.length > 0;
 	const options = useScheduleOptions();
 	const supported = isSupportedSchedule(habit.schedule);
 	const badge = supported && !muted ? nextBadge(habit, today, options) : null;
@@ -180,48 +170,41 @@ export const HabitCard = memo(function HabitCard({
 	const scheduleText = supported
 		? formatSchedule(habit.schedule, { today })
 		: "incompatível com esta versão";
-	const period =
-		!management && habit.lifecycle?.cancelled
-			? "Cancelada"
-			: periodLabel(habit, today);
-	const status =
-		management &&
-		!(
-			period &&
-			(management.status === "paused" || management.status === "ended")
-		)
-			? managementLabels[management.status] +
-				(management.completedOn
-					? (management.status === "completed" ? " em " : " · Concluída em ") +
-						formatFullDate(management.completedOn)
-					: "")
-			: "";
-	const label = `${habit.name}${status ? ", " + status : ""}${categoryText ? `, ${categoryText}` : ""}${badge ? `, ${badge.text}` : ""}, repete: ${scheduleText}${period ? `, ${period}` : ""}`;
 
+	const period = periodLabel(habit, today);
+	const status = cardStatus(management, !!period);
+	const archived = actions.archive?.archived;
+	const label = [
+		habit.name,
+		categoryText,
+		status,
+		badge?.text,
+		scheduleText,
+		period,
+		archived ? "Em Arquivados" : null,
+	]
+		.filter(Boolean)
+		.join(", ");
 	return (
-		<View className="flex-row items-center rounded-xl border border-night-border bg-night-surface">
-			<PressableScale
-				accessibilityRole={onPress ? "button" : undefined}
-				accessibilityLabel={label}
-				accessibilityHint={
-					onPress
-						? management && management.primaryId !== habit.id
-							? "Consultar ocorrências"
-							: "Abre para editar ou arquivar"
+		<View className="rounded-xl border border-night-border bg-night-surface">
+			<CardHeader
+				name={habit.name}
+				label={label}
+				actions={actions}
+				edit={
+					management.primaryId === habit.id
+						? { label: "Gerenciar hábito", run: onPress }
 						: undefined
 				}
-				disabled={!onPress}
 				onPress={onPress}
-				outerStyle={{ flex: 1 }}
-				className="min-h-14 gap-2 rounded-xl py-3 pl-4 pr-2 active:bg-night-surface-raised"
+				hint={
+					management.primaryId !== habit.id
+						? "Consultar ocorrências"
+						: "Abre para editar ou arquivar"
+				}
 			>
-				<View importantForAccessibility="no-hide-descendants" className="gap-2">
+				<View className="gap-2">
 					<View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
-						<Text
-							className={`text-base ${muted ? "text-night-muted" : "font-semibold text-night-foreground"}`}
-						>
-							{habit.name}
-						</Text>
 						{categoryText ? (
 							<Text className="rounded-full border border-night-border px-2 py-0.5 text-xs text-night-muted">
 								{categoryText}
@@ -230,7 +213,7 @@ export const HabitCard = memo(function HabitCard({
 						{status ? (
 							<Text
 								className={
-									management?.status === "overdue"
+									management.status === "overdue"
 										? "text-xs font-semibold text-night-warning"
 										: "text-xs font-semibold text-night-accent-text"
 								}
@@ -246,22 +229,19 @@ export const HabitCard = memo(function HabitCard({
 							</Text>
 						) : null}
 					</View>
+
 					<ScheduleStrip habit={habit} today={today} muted={muted} />
 					{period ? (
 						<Text className="text-sm text-night-accent-text">{period}</Text>
 					) : null}
+					{archived ? (
+						<Text className="text-sm font-semibold text-night-muted">
+							Em Arquivados
+						</Text>
+					) : null}
 				</View>
-			</PressableScale>
-			{actions ??
-				(onPress ? (
-					<View className="pr-3">
-						<MaterialCommunityIcons
-							name="chevron-right"
-							size={24}
-							color={palette.muted}
-						/>
-					</View>
-				) : null)}
+			</CardHeader>
+			{children}
 		</View>
 	);
 });
