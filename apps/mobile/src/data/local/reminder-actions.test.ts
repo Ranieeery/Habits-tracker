@@ -52,7 +52,7 @@ async function fixture() {
 	});
 	return { ...context, notice, preview, habit, creation: queue[0]!.mutation };
 }
-it("queues one explicit completion and one undo even across restarts and concurrent receivers", async () => {
+it("queues one completion and cancels it once across restarts and concurrent receivers", async () => {
 	const { store, open, preview, newId, repo, habit } = await fixture();
 	const confirm = () =>
 		open().confirmReminder(user, preview, now, newId, active);
@@ -74,13 +74,10 @@ it("queues one explicit completion and one undo even across restarts and concurr
 	expect(await undo()).toBe(true);
 	expect(await undo()).toBe(false);
 	expect(await confirm()).toBeNull();
-	expect(await store.readOutbox()).toMatchObject([
-		{ mutation: { completed: true } },
-		{ mutation: { completed: false } },
-	]);
+	expect(await store.readOutbox()).toEqual([]);
 	expect((await repo.getDay(date)).completed_habit_ids).toHaveLength(0);
 });
-it("converges on both clients after offline undo, loss of the first response, and replay", async () => {
+it("converges on both clients after offline undo without sending an inverse mutation", async () => {
 	const { creation, store, repo, preview, newId } = await fixture();
 	const second = await setup();
 	const server = createFakeServer(at);
@@ -89,16 +86,7 @@ it("converges on both clients after offline undo, loss of the first response, an
 	expect(await store.undoReminder(user, preview, id!, now, newId, active)).toBe(
 		true
 	);
-	const sent = await store.readOutbox();
-	const mutations = sent.map((row) => row.mutation);
-	server.dropNextPushResponse();
-	await expect(server.push(mutations)).rejects.toThrow();
-	const results = await server.push(mutations);
-	expect(results.map((result) => result.status)).toEqual([
-		"duplicate",
-		"duplicate",
-	]);
-	await store.applyPushResults(sent, results);
+	expect(await store.readOutboxForPush(user)).toEqual([]);
 	const page = await server.pull(null, 100);
 	for (const client of [store, second.store]) await client.applyPullPage(page);
 	expect(await store.readOutbox()).toHaveLength(0);

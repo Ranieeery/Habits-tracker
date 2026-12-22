@@ -86,6 +86,7 @@ async function preview(
 			entries.length !== 1 ||
 			!entry ||
 			entry.state !== "pending" ||
+			entry.attempts !== 0 ||
 			(await store.counts()).pending !== 1
 		)
 			return null;
@@ -144,28 +145,35 @@ async function write(
 		!active()
 	)
 		return null;
-	const repo = createLocalRepository({
-		store,
-		remoteSettings: { getSettings: forbidden, updateSettings: forbidden },
-		now: () => at,
-		newId,
-		onWrite: () => {},
-	});
-	await repo.setCompletion(current.habitId, current.date, !undoId);
-	const last = (await store.readOutbox()).at(-1)?.mutation;
-	if (
-		!last ||
-		last.type !== "completion.set" ||
-		last.completed !== !undoId ||
-		last.habit_id !== current.habitId ||
-		last.date !== current.date
-	)
-		throw new Error("Reminder mutation missing");
-	await store.setMeta("confirmed_reminder_date", current.date);
-	await store.setMeta(
-		"confirmed_reminder_mutation",
-		undoId ? null : last.mutation_id
-	);
+	let mutationId: string;
+	if (undoId) {
+		// The same transaction verified that sync has never claimed this item.
+		// Sending completed:false could erase a different device's completion.
+		await store.discard([undoId]);
+		await store.setMeta("confirmed_reminder_mutation", null);
+		mutationId = undoId;
+	} else {
+		const repo = createLocalRepository({
+			store,
+			remoteSettings: { getSettings: forbidden, updateSettings: forbidden },
+			now: () => at,
+			newId,
+			onWrite: () => {},
+		});
+		await repo.setCompletion(current.habitId, current.date, true);
+		const last = (await store.readOutbox()).at(-1)?.mutation;
+		if (
+			!last ||
+			last.type !== "completion.set" ||
+			!last.completed ||
+			last.habit_id !== current.habitId ||
+			last.date !== current.date
+		)
+			throw new Error("Reminder mutation missing");
+		await store.setMeta("confirmed_reminder_date", current.date);
+		mutationId = last.mutation_id;
+		await store.setMeta("confirmed_reminder_mutation", mutationId);
+	}
 	const settings = await store.getSettings();
 	const end = now();
 	// Throw to roll back both writes if the session ended or the clock crossed a boundary.
@@ -185,7 +193,7 @@ async function write(
 		timing.today !== current.date
 	)
 		throw new Error("Reminder context expired");
-	return last.mutation_id;
+	return mutationId;
 }
 
 export function createReminderActions(run: Run) {

@@ -233,11 +233,11 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 		set({ nextRetryAt: at });
 	};
 
-	async function pushAll(goals: boolean): Promise<boolean> {
+	async function pushAll(user: string, goals: boolean): Promise<boolean> {
 		let isolate = false;
 		let changed = false;
 		for (;;) {
-			const entries = await store.readOutbox();
+			const entries = await store.readOutboxForPush(user);
 			const failedIds = new Set(
 				entries
 					.filter((entry) => entry.state === "failed")
@@ -489,7 +489,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 			);
 			if ((await store.getMeta("user_id")) !== user)
 				throw new Error("Account changed");
-			changed = (await pushAll(!!goals)) || changed;
+			changed = (await pushAll(user, !!goals)) || changed;
 			if (goals) changed = (await pushGoals(store, user, goals)) || changed;
 			await refreshCounts();
 			changed = (await pullAll(user, goals)) || changed;

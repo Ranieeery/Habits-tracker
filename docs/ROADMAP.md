@@ -49,7 +49,8 @@ As seis etapas foram implementadas e publicadas na [2.46.1](P5-ACESSO-RAPIDO-E-P
 - [ ] **4. Bandeja do Android.** Após a validação física da etapa 2, confirmar a identificação de cada aviso antes de retirar ou substituir os que continuam presentes.
 - [x] **5. Revisão dentro do app.** A 2.50.0 oferece [Revisar e confirmação opcional](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#5-ações-na-notificação-android) nos lembretes em primeiro plano, com fila offline e Desfazer.
 - [ ] **5. Ação direta na bandeja.** Depende da validação de desbloqueio, identidade e execução segura no Android. Manter o toque padrão até essa decisão.
-- [ ] **6. Integração e entrega.** Validar contas, versões, aparelhos e consumo de recursos. Documentar limites e preparar a publicação mediante autorização.
+- [x] **6. Integração local.** A 2.50.1 corrige [concorrência na fila e no envio](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#6-integração-e-entrega). Validação automatizada com contas sintéticas e inspeção visual do build 16.
+- [ ] **6. Entrega.** Validar o cliente com P6 em aparelho e conferir o runtime do build no Linux. Publicação e APK dependem de autorização.
 
 ## Monitoramento e atualizações condicionais
 

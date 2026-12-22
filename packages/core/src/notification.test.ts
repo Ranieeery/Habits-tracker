@@ -75,6 +75,27 @@ const input: NotificationInput = {
 };
 
 it.each([
+	["2026-03-08", "13:00"],
+	["2026-11-01", "14:00"],
+])(
+	"uses local Sunday morning across New York clock changes on %s",
+	(day, utc) => {
+		const atNine = Date.parse(day + "T" + utc + ":00Z");
+		const check = (nowMs: number) =>
+			scheduledNotifications({
+				...input,
+				date: day,
+				settings: { ...settings, timezone: "America/New_York" },
+				nowMs,
+			}).digest.inWindow;
+		expect(check(atNine - 1)).toBe(false);
+		expect(check(atNine)).toBe(true);
+		expect(check(atNine + 3 * 3600000 - 1)).toBe(true);
+		expect(check(atNine + 3 * 3600000)).toBe(false);
+	}
+);
+
+it.each([
 	["08:59", false, false],
 	["09:00", true, true],
 	["09:59", true, true],

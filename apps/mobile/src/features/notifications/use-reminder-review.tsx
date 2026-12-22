@@ -117,12 +117,7 @@ export function useReminderReview() {
 							.then((changed) => {
 								if (changed) refresh();
 								if (!action.active()) return;
-								if (changed)
-									toast(
-										"success",
-										"Conclusão desfeita",
-										"Sincronização pendente"
-									);
+								if (changed) toast("success", "Conclusão desfeita");
 								else {
 									openToday();
 									toast(

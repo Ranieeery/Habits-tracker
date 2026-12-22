@@ -74,4 +74,4 @@ Keep [interval reads](../../docs/ARCHITECTURE.md#insights-por-intervalo) separat
 
 ## Notification decisions
 
-Use the shared scheduledNotifications projection after checking the send windows. Keep the per-user daily claims in the cron. Only attach notice metadata to registered Expo bindings. Recheck snapshot versions before claiming. Never send the local action target. See [notification rules](../../docs/ARCHITECTURE.md#notificações-push-e-cron).
+Use the shared scheduledNotifications projection after checking the send windows. Keep the per-user daily claims in the cron. Only attach notice metadata to registered Expo bindings. Recheck snapshot versions and reload device ownership before each claim, including legacy deliveries. Check ownership again when recording tickets. Never send the local action target. See [notification rules](../../docs/ARCHITECTURE.md#notificações-push-e-cron).

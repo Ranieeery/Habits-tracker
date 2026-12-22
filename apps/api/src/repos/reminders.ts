@@ -71,13 +71,15 @@ export async function listReminderCandidates(
 		.orderBy(userSettings.user_id);
 }
 
-/** Recheck once per account before claiming a versioned delivery. */
+/** Recheck before each claim, including legacy and browser-only deliveries. */
 export async function noticeStillCurrent(db: Db, candidate: ReminderCandidate) {
 	const [row] = await db
 		.select({
 			...reference,
 			timezone: userSettings.timezone,
 			titles: userSettings.show_titles_in_notifications,
+			digest: userSettings.morning_digest_enabled,
+			reminder: userSettings.reminder_time,
 		})
 		.from(userSettings)
 		.leftJoin(syncState, eq(syncState.user_id, userSettings.user_id))
@@ -92,6 +94,8 @@ export async function noticeStillCurrent(db: Db, candidate: ReminderCandidate) {
 		row.organization_version === candidate.organization_version &&
 		row.settings_updated_at === candidate.settings_updated_at &&
 		row.timezone === candidate.timezone &&
+		row.digest === candidate.morning_digest_enabled &&
+		row.reminder === candidate.reminder_time &&
 		row.titles === candidate.show_titles_in_notifications
 	);
 }

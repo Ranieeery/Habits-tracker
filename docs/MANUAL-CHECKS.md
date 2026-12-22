@@ -6,6 +6,12 @@ To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>
 
 ## P6 Viabilidade das notificações no Android
 
+**2.50.1 · Integração**
+
+- [x] Referência visual em Galaxy S23 Ultra, Android API 37, build nativo 16 (2.46.1), modo escuro, escala de fonte 115%, notificações permitidas. Conferidos Hoje, mapa anual, Insights, Hábitos, Histórico, Ajustes e criação com o teclado aberto. O formulário manteve o botão acima do teclado. Em Insights, o comparativo quebra linha. Em Hábitos, ações repetidas ocupam bastante altura. No Histórico, o estado cancelado junto da data de uma conclusão anterior pode gerar ambiguidade.
+- [ ] Repetir com o cliente do P6, fonte ampliada, tema claro e TalkBack. Medir a entrega real e o tempo até o retorno visual, sem registrar nomes ou identificadores. A inspeção do build 16 não validou a interface nova.
+- [ ] Em duas contas sintéticas, trocar um aparelho de conta entre o resumo e o lembrete. Conferir os destinos dos dois envios. Em dois aparelhos da mesma conta, concluir em ambos, desfazer offline em um e conferir que a conclusão independente permanece após a reconexão.
+
 **2.50.0 · Revisar lembrete no app**
 
 - [ ] Com uma conta de teste, habilitar lembrete, exibição de nomes e notificações. Receber o aviso com o app aberto e a preferência de confirmação desligada. Revisar deve abrir Hoje na data atual, sem filtros e sem alterar a contagem.

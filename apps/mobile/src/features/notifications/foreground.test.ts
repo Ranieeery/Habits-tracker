@@ -71,8 +71,9 @@ async function delivered() {
 	const result = await foregroundNotice(services, notice);
 	if (!result?.preview) throw Error("Expected a reviewable reminder");
 	let active = true;
+	const status = { clockSkewMs: 0 };
 	const review = createReminderReview(
-		{ ...services, newId },
+		{ ...services, newId, sync: { getStatus: () => status } },
 		result.preview,
 		() => active
 	);
@@ -82,13 +83,14 @@ async function delivered() {
 		review,
 		notice,
 		open,
+		status,
 		background: () => {
 			active = false;
 		},
 	};
 }
 describe("in-app review", () => {
-	it("does not write on delivery, confirms once and leaves undo in order even if a push reappears", async () => {
+	it("does not write on delivery, confirms once and cancels the unsent action even if a push reappears", async () => {
 		const { local, review, notice, services, open } = await delivered();
 		expect(await local.readOutbox()).toEqual([]);
 		expect(review.preview.name).toBe("Ler");
@@ -100,25 +102,27 @@ describe("in-app review", () => {
 		expect(
 			await foregroundNotice({ ...services, local: open() }, notice)
 		).toBeNull();
-		expect((await local.readOutbox()).map((e) => e.mutation)).toMatchObject([
-			{ type: "completion.set", completed: true },
-			{ type: "completion.set", completed: false },
-		]);
+		expect(await local.readOutbox()).toEqual([]);
 	});
-	it.each(["background", "logout", "write", "cookie", "preference"])(
-		"rejects the captured action after %s",
-		async (reason) => {
-			const { local, review, services, background } = await delivered();
-			if (reason === "background") background();
-			if (reason === "logout") await invalidatePushRegistration(local);
-			if (reason === "write") invalidateNotifications(local);
-			if (reason === "cookie") services.auth.getCookie = async () => "";
-			if (reason === "preference")
-				await local.setReminderConfirmation(user, false);
-			expect(await review.confirm()).toBeNull();
-			expect(await local.readOutbox()).toEqual([]);
-		}
-	);
+	it.each([
+		"background",
+		"logout",
+		"write",
+		"cookie",
+		"preference",
+		"clock drift",
+	])("rejects the captured action after %s", async (reason) => {
+		const { local, review, services, background, status } = await delivered();
+		if (reason === "clock drift") status.clockSkewMs = -3600000;
+		if (reason === "background") background();
+		if (reason === "logout") await invalidatePushRegistration(local);
+		if (reason === "write") invalidateNotifications(local);
+		if (reason === "cookie") services.auth.getCookie = async () => "";
+		if (reason === "preference")
+			await local.setReminderConfirmation(user, false);
+		expect(await review.confirm()).toBeNull();
+		expect(await local.readOutbox()).toEqual([]);
+	});
 	it("keeps a local queue or newer remote snapshot navigation-only", async () => {
 		for (const facts_seq of [5, 6]) {
 			const { services, message } = await fixture();

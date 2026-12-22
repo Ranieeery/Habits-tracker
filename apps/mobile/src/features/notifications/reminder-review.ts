@@ -1,3 +1,4 @@
+import { isClockSkewed } from "../../lib/sync-label.ts";
 import type { ReminderPreview } from "../../data/local/store.ts";
 import { notificationRevision } from "../../data/notification-revision.ts";
 import {
@@ -8,6 +9,7 @@ import type { Services } from "../../data/services.ts";
 
 type Context = Pick<Services, "local" | "now" | "newId"> & {
 	auth: Pick<Services["auth"], "getCookie">;
+	sync: { getStatus(): { clockSkewMs: number | null } };
 };
 
 /** Only a user interaction inside the active app can reach the writer.
@@ -21,8 +23,10 @@ export function createReminderReview(
 	const session = notificationSession(local);
 	const revision = notificationRevision(local);
 	const active = () => !session.aborted && foreground();
+	const reliable = () =>
+		active() && !isClockSkewed(services.sync.getStatus().clockSkewMs);
 	const current = () =>
-		active() &&
+		reliable() &&
 		revision === notificationRevision(local) &&
 		now() < preview.notice.expires_at;
 	async function owner() {
@@ -42,8 +46,8 @@ export function createReminderReview(
 		return async () => {
 			// Sync may have completed in the meantime. SQLite checks whether the
 			// exact action is still reversible, including the occurrence's identity.
-			if ((await owner()) !== user || !active()) return false;
-			return local.undoReminder(user, preview, id, now, newId, active);
+			if ((await owner()) !== user || !reliable()) return false;
+			return local.undoReminder(user, preview, id, now, newId, reliable);
 		};
 	}
 	return { preview, current, active, confirm, session };

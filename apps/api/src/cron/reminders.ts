@@ -124,12 +124,6 @@ export async function runReminderJob(
 		report.usersDue += 1;
 		const today = digestDue.today;
 
-		const targets = withinFetchLimit(
-			await listPushTargets(db, candidate.user_id),
-			MAX_FETCHES_PER_RUN
-		);
-		if (targets.length === 0) continue;
-
 		// Decide with the data before claiming: a run with nothing to send leaves
 		// the day unclaimed (a single date added later today still gets in).
 		// The completions cover the overdue window (2.8.0): same query. The
@@ -199,16 +193,23 @@ export async function runReminderJob(
 			});
 		}
 
-		if (
-			outgoing.length &&
-			targets.some((t) => t.kind === "expo" && t.notification_binding)
-		) {
+		let notified = false;
+		let midnight: number | undefined;
+		for (const { claim, message } of outgoing) {
+			// The facts may have changed during calculation or a previous send.
+			// Never reuse a destination after waiting for a network request:
+			// the token may now belong to another account.
 			if (!(await noticeStillCurrent(db, candidate))) {
 				report.usersDeferred++;
-				continue;
+				break;
 			}
-			const midnight = widgetExpiry(timeZone, now);
-			for (const { message } of outgoing) {
+			const targets = withinFetchLimit(
+				await listPushTargets(db, candidate.user_id),
+				MAX_FETCHES_PER_RUN
+			);
+			if (targets.length === 0) break;
+			if (targets.some((t) => t.kind === "expo" && t.notification_binding)) {
+				midnight ??= widgetExpiry(timeZone, now);
 				message.notice = {
 					date: today,
 					generated_at: now,
@@ -218,9 +219,6 @@ export async function runReminderJob(
 					show_titles: candidate.show_titles_in_notifications,
 				};
 			}
-		}
-		let notified = false;
-		for (const { claim, message } of outgoing) {
 			const cost = fetchCost(targets);
 			if (!budget.canAfford(cost)) {
 				// Not claimed: the next run picks this user up.

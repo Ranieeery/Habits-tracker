@@ -170,6 +170,16 @@ O toque na notificação do sistema continua abrindo Hoje. A ação direta, o de
 
 ## 6. Integração e entrega
 
+**Validação local da 2.50.1.** O build 16 foi inspecionado como referência visual. O [roteiro de aparelho](MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android) distingue essa inspeção dos testes que exigem o código novo.
+
+- [Fila e recuperação](../apps/mobile/src/data/local/reminder-recovery.test.ts). Desfazer offline remove a gravação ainda não enviada. Se outro cliente conclui a mesma ocorrência, a reconexão preserva a conclusão dele. A perda de resposta após o envio impede desfazer automaticamente. Reenvio, reinício, falha na gravação e mudança de sessão não duplicaram a atividade.
+- [Cron e versões mistas](../apps/api/test/digest.test.ts). Mudanças de preferência durante a leitura e troca de conta entre envios foram exercitadas em D1 isolado. O ciclo com dois Android e um navegador passou de 14 para 16 instruções preparadas, tanto com 3 quanto com 12 hábitos. Os dois tipos geraram seis entregas simuladas, sem repetição no segundo ciclo.
+- [Paridade](../apps/mobile/src/data/local/notification-parity.test.ts). Hoje, widget e resumo mantiveram separados o dia e as recuperações. Na simulação de sábado com duas metas semanais em andamento, uma já inviável, o lembrete incluiu apenas a urgente. A leitura do resumo usou 19 instruções SQLite com 1 e 30 tarefas. No [ensaio isolado](../prototypes/android-notifications/checks.mjs) com 50 itens e 50 leituras em memória, a mediana foi 6,94 ms e o p95 foi 35,67 ms no computador durante as validações. Esses tempos excluem a apresentação no Android.
+- [Calendário](../packages/core/src/notification.test.ts). Conferidas as bordas da janela das 9h às 12h, inclusive nos domingos de mudança de horário em Nova York. O teste das 23h45 limita a validade à meia-noite local. O Android recusa a confirmação com desvio de relógio acima do limite da sincronização.
+- O fingerprint local do Android no Windows foi `c6803245119aba9dc647cb1bc143ace14b857b86`. Desde o build 16, as mudanças no aplicativo são de código JS/TS e versão. A confirmação do runtime de distribuição depende do [workflow Linux](DEPLOYMENT.md#mobile-builds-e-updates-eas).
+
+**Verificações de entrega**
+
 Usar duas contas de teste e duas instalações, uma delas anterior ao P6. Registrar versão, aparelho, estado do processo, fuso, instante de envio e resultado observado, sem guardar o corpo de notificações reais. Medir atraso até a atualização visível, quantidade de alertas por tipo e dia, gravações na fila, consultas por ciclo e trabalho em segundo plano. Distinguir aceite pelo serviço de push, apresentação e execução efetiva.
 
 ### Matriz mínima de aceite

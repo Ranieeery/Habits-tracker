@@ -383,6 +383,8 @@ export interface LocalStore
 	): Promise<Mirror>;
 	/** Every outbox entry, in insertion order. */
 	readOutbox(): Promise<OutboxEntry[]>;
+	/** Atomically closes reminder undo before returning a queue to the sender. */
+	readOutboxForPush(user: string): Promise<OutboxEntry[]>;
 	counts(): Promise<OutboxCounts>;
 
 	/** A local change: one transaction inserting the mutation. */
@@ -735,6 +737,23 @@ function bindStore(
 		},
 		async readOutbox() {
 			return readOutboxWith(await db());
+		},
+		async readOutboxForPush(user) {
+			return (await db()).transaction(async (tx) => {
+				if (!user || (await currentUserIdIn(tx)) !== user)
+					throw new Error("Account changed");
+				const entries = await readOutboxWith(tx);
+				// A lost response cannot prove a write never reached the server.
+				// Serialize the handoff with undo, even across background processes.
+				if (
+					entries.some(
+						(e) => e.state === "pending" && e.mutation.type === "completion.set"
+					)
+				) {
+					await setMetaIn(tx, "confirmed_reminder_mutation", null);
+				}
+				return entries;
+			});
 		},
 		async counts() {
 			const rows = await (

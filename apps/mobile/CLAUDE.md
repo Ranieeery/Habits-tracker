@@ -135,7 +135,7 @@ Keep prepared files out of SQLite and query caches. The settings workflow in `sr
 
 ## Notification decisions
 
-Keep reminder confirmations inside the foreground app and opt-in per account on the device. Capture eligibility at receipt, revalidate in the SQLite transaction and pair the outbox mutation with the consumption marker. A system notification response can only navigate. See [notification rules](../../docs/ARCHITECTURE.md#notificações-push-e-cron).
+Keep reminder confirmations inside the foreground app and opt-in per account on the device. Capture eligibility at receipt, revalidate in the SQLite transaction and pair the outbox mutation with the consumption marker. A system notification response can only navigate. Undo may discard an unsent reminder mutation before readOutboxForPush claims it. Never enqueue an inverse that could erase another device’s completion. See [notification rules](../../docs/ARCHITECTURE.md#notificações-push-e-cron).
 
 Refresh the in-app day summary after local writes, applied sync changes and foreground transitions. Keep it independent of push permissions and server delivery claims. Do not schedule a parallel local alert or modify native tray entries before the [device checks](../../docs/MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android).
 

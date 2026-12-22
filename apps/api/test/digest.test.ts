@@ -13,7 +13,7 @@ import {
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { reminderState } from "../src/db/schema.ts";
+import { pushTickets, reminderState } from "../src/db/schema.ts";
 import { runScheduled } from "../src/scheduled.ts";
 import {
 	createUser,
@@ -114,7 +114,154 @@ const digestsOf = (fake: ReturnType<typeof fakePushFetch>) =>
 		.flat()
 		.filter((m) => (m.data as { kind?: string }).kind === "digest");
 
+/** Interrupt the first habits query after the cron has loaded its candidates.
+ * Use the unwrapped D1 binding for the competing write. */
+function interruptRead(write: () => Promise<void>) {
+	let pending = true;
+	return new Proxy(env.DB, {
+		get(target, key) {
+			if (key === "prepare")
+				return (sql: string) => {
+					const statement = target.prepare(sql);
+					if (!/from "habits"/i.test(sql) || !pending) return statement;
+					return new Proxy(statement, {
+						get(st, method) {
+							if (method === "bind")
+								return (...params: unknown[]) => {
+									const bound = st.bind(...params);
+									return new Proxy(bound, {
+										get(inner, name) {
+											const value = Reflect.get(inner, name, inner);
+											if (name === "raw" || name === "all")
+												return async (...args: unknown[]) => {
+													if (pending) {
+														pending = false;
+														await write();
+													}
+													return value.apply(inner, args);
+												};
+											return typeof value === "function"
+												? value.bind(inner)
+												: value;
+										},
+									});
+								};
+							const value = Reflect.get(st, method, st);
+							return typeof value === "function" ? value.bind(st) : value;
+						},
+					});
+				};
+			const value = Reflect.get(target, key, target);
+			return typeof value === "function" ? value.bind(target) : value;
+		},
+	});
+}
+
+async function registerPhone(api: TestApi, user: TestUser) {
+	const response = await api.request(
+		"/v1/push/subscriptions",
+		json(
+			{ kind: "expo", token: EXPO_TOKEN, notification_version: 1 },
+			{ method: "POST", headers: user.auth() }
+		)
+	);
+	expect(response.status).toBe(200);
+	return PushSubscriptionResponse.parse(await response.json()).subscription;
+}
+
 describe("morning digest cron", () => {
+	it.each(["transfer", "disable"])(
+		"rechecks the reminder after %s during digest delivery",
+		async (scenario) => {
+			const { api, user, fake } = await setup();
+			const other = await createUser(api, "second@example.com");
+			await registerPhone(api, user);
+			await patchSettings(api, user, { reminder_time: "09:00" });
+			const report = await runScheduled({
+				env: { ...env, ...overrides } as Env,
+				now: Date.parse(AT_0900),
+				fetch: async (input, init) => {
+					const response = await fake.fetch(input, init);
+					if (scenario === "transfer") await registerPhone(api, other);
+					else await patchSettings(api, user, { reminder_time: null });
+					return response;
+				},
+			});
+			expect(report).toMatchObject({ digests: 1, reminders: 0, sent: 1 });
+			expect(fake.expoSends().flat()).toHaveLength(1);
+			expect(await db.select().from(pushTickets)).toHaveLength(
+				scenario === "transfer" ? 0 : 1
+			);
+			const [state] = await db
+				.select()
+				.from(reminderState)
+				.where(eq(reminderState.user_id, user.id));
+			expect(state?.last_reminder_date).toBeNull();
+		}
+	);
+	it.each(["legacy privacy", "current privacy", "transfer", "facts"] as const)(
+		"leaves the slot unclaimed after a concurrent change to %s",
+		async (scenario) => {
+			const { api, user, fake } = await setup();
+			if (scenario !== "legacy privacy") await registerPhone(api, user);
+			const other = await createUser(api, "second@example.com");
+			let changed = false;
+			const monitored = interruptRead(async () => {
+				api.setNow(at(TODAY, "09:01"));
+				if (scenario === "transfer") await registerPhone(api, other);
+				else if (scenario === "facts")
+					await createHabit(api, user, {
+						name: "Chegou",
+						schedule: { type: "once", date: TODAY },
+						start_date: TODAY,
+					});
+				else
+					await patchSettings(api, user, {
+						show_titles_in_notifications: false,
+					});
+				changed = true;
+			});
+			const report = await runScheduled({
+				env: { ...env, ...overrides, DB: monitored } as Env,
+				now: Date.parse(AT_0900),
+				fetch: fake.fetch,
+			});
+			expect(changed).toBe(true);
+			expect(fake.expoSends().flat()).toHaveLength(0);
+			expect(report.sent).toBe(0);
+			expect(
+				await db
+					.select()
+					.from(reminderState)
+					.where(eq(reminderState.user_id, user.id))
+			).toEqual([]);
+			const next = await runCron(at(TODAY, "09:15"), fake);
+			expect(next.sent).toBe(scenario === "transfer" ? 0 : 1);
+			if (scenario.endsWith("privacy"))
+				expect(JSON.stringify(digestsOf(fake))).not.toMatch(/filtro|Consulta/);
+		}
+	);
+	it("caps a 23:45 reminder at the local midnight even when UTC is already Sunday", async () => {
+		const { api, user, fake } = await setup();
+		const device = await registerPhone(api, user);
+		await patchSettings(api, user, { reminder_time: "23:45" });
+		const date = "2026-11-21";
+		const now = at(date, "23:45");
+		expect((await runCron(now, fake)).sent).toBe(1);
+		const [message] = fake.expoSends().flat();
+		expect(message).toMatchObject({ ttl: 900 });
+		expect(
+			NotificationNotice.parse(
+				JSON.parse((message!.data as { notice: string }).notice)
+			)
+		).toMatchObject({
+			date,
+			binding: device.notification_binding,
+			kind: "reminder",
+			expires_at: Date.parse(at("2026-11-22", "00:00")),
+		});
+		expect((await runCron(at("2026-11-22", "00:00"), fake)).sent).toBe(0);
+	});
 	it("delivers each slot once to mixed installs with constant D1 cost", async () => {
 		async function measure(extra: number) {
 			const { api, user, fake } = await setup();
@@ -220,6 +367,7 @@ describe("morning digest cron", () => {
 			return statements;
 		}
 		const baseline = await measure(0);
+		expect(baseline).toBe(16);
 		await resetDb();
 		expect(await measure(9)).toBe(baseline);
 	});
