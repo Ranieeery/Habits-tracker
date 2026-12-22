@@ -132,3 +132,15 @@ After a weekly push, reconcile a newer account sequence once in the same sync cy
 ## Data export
 
 Keep prepared files out of SQLite and query caches. The settings workflow in `src/data/account-export.ts` gates generation on sync and a clean outbox. Cancel active exports before account changes. The local `modules/habits-export` bridge uses Android's document picker and requires a new native build. See [device checks](../../docs/MANUAL-CHECKS.md#2460-exportação-de-dados).
+
+## Habit management cards
+
+Keep progress and overdue controls inside the management card. The shared CardHeader keeps editing, evolution and the action menu as independent touch targets. Archive placement follows the primary item for linked occurrences. Only management views pass card actions to WeeklyCard. See [device checks](../../docs/MANUAL-CHECKS.md#2510-cartões-de-hábitos-no-android).
+
+## Notification decisions
+
+Keep reminder confirmations inside the foreground app and opt-in per account on the device. Capture eligibility at receipt, revalidate in the SQLite transaction and pair the outbox mutation with the consumption marker. A system notification response can only navigate. Undo may discard an unsent reminder mutation before readOutboxForPush claims it. Never enqueue an inverse that could erase another device’s completion. See [notification rules](../../docs/ARCHITECTURE.md#notificações-push-e-cron).
+
+Refresh the in-app day summary after local writes, applied sync changes and foreground transitions. Keep it independent of push permissions and server delivery claims. Do not schedule a parallel local alert or modify native tray entries before the [device checks](../../docs/MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android).
+
+LocalStore.readNotification projects the signed-in account's local facts without network calls or writes. Verify the session before consuming it. Preserve unknown counts on incomplete sync and conflicts. Eligibility alone must never trigger a completion. Keep foreground receipt claims separate from default taps and native tray delivery. Invalidate registration on session changes. See [notification rules](../../docs/ARCHITECTURE.md#notificações-push-e-cron).

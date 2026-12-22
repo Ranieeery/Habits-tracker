@@ -4,6 +4,51 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.51.0 Cartões de Hábitos no Android
+
+- [ ] Em Ativos, conferir rotina simples, tarefa, meta quantitativa, prazo atrasado e meta semanal. Cada cartão deve ter uma só borda. Tocar no nome, no gráfico e em Mais ações separadamente. Verificar o mapa filtrado e o retorno à lista.
+- [ ] Registrar progresso e verificar que o atalho de incremento, os botões de atraso e o registro semanal não abrem o editor. Testar Reordenar por arraste e setas.
+- [ ] No Histórico, conferir o texto de conclusão anterior e as ocorrências vinculadas. Mover entre Geral e Arquivados usando ⋮, repetir pela busca e conferir o selo Em Arquivados. Validar a indisponibilidade da ação quando faltar a base do arquivo.
+- [ ] Conferir temas, nomes longos, fonte ampliada, foco ao fechar o menu e leitura dos ícones com TalkBack. Conferir Hoje e Insights sem os controles de gerenciamento.
+
+## P6 Viabilidade das notificações no Android
+
+**2.50.1 · Integração**
+
+- [x] Referência visual em Galaxy S23 Ultra, Android API 37, build nativo 16 (2.46.1), modo escuro, escala de fonte 115%, notificações permitidas. Conferidos Hoje, mapa anual, Insights, Hábitos, Histórico, Ajustes e criação com o teclado aberto. O formulário manteve o botão acima do teclado. Em Insights, o comparativo quebra linha. Em Hábitos, ações repetidas ocupam bastante altura. No Histórico, o estado cancelado junto da data de uma conclusão anterior pode gerar ambiguidade.
+- [ ] Repetir com o cliente do P6, fonte ampliada, tema claro e TalkBack. Medir a entrega real e o tempo até o retorno visual, sem registrar nomes ou identificadores. A inspeção do build 16 não validou a interface nova.
+- [ ] Em duas contas sintéticas, trocar um aparelho de conta entre o resumo e o lembrete. Conferir os destinos dos dois envios. Em dois aparelhos da mesma conta, concluir em ambos, desfazer offline em um e conferir que a conclusão independente permanece após a reconexão.
+
+**2.50.0 · Revisar lembrete no app**
+
+- [ ] Com uma conta de teste, habilitar lembrete, exibição de nomes e notificações. Receber o aviso com o app aberto e a preferência de confirmação desligada. Revisar deve abrir Hoje na data atual, sem filtros e sem alterar a contagem.
+- [ ] Em outro ciclo, ativar **Ajustes → Notificações → Confirmar conclusão no app**. Sincronizar uma única tarefa binária de hoje antes do envio. Conferir nome, Cancelar, botão Voltar, TalkBack e foco com fonte ampliada. Bloquear ou minimizar o app deve descartar o diálogo.
+- [ ] Desconectar após a entrega e antes de confirmar. Tocar duas vezes em Concluir. Conferir 1/1 em Hoje e no widget. Desfazer antes de reconectar e conferir 0/1 nos dois aparelhos após a sincronização. Repetir a entrega e reiniciar sem reaplicar a ação.
+- [ ] Com várias pendências, meta quantitativa, nomes ocultos ou fila anterior, verificar que Revisar só navega. Testar expiração, pausa, adiamento, troca de conta e sincronização antes de desfazer. O toque na bandeja nunca grava nem apresenta automaticamente o diálogo.
+
+**2.49.0 · Resumo do dia**
+
+- [ ] Com resumo habilitado, criar uma tarefa offline às 08h50 no fuso da conta. Às 09h, em Hoje, abrir o ícone de amanhecer ao lado de Exibir histórico. Conferir contagens, texto, indicação de sincronização pendente e ausência de um segundo alerta. Verificar também sem permissão de push.
+- [ ] Testar os dois temas, tela estreita e fonte ampliada. Com TalkBack, conferir o nome do botão, foco no título ao abrir e retorno ao botão ao fechar. Conferir que a lista e a meta diária mantêm a posição e os totais.
+- [ ] Reconectar, verificar que a indicação de pendência desaparece e concluir a última ocorrência offline. Com vencimento amanhã, manter o resumo. Sem conteúdo, retirar o acesso. Desfazer deve atualizar a consulta sem repetir o aviso.
+- [ ] Ocultar títulos, desligar o resumo, trocar fuso e conta, retomar após meio-dia e consultar um dia anterior. Conferir que nenhum título antigo reaparece. Comparar o aviso dentro do app com a bandeja, que pode conservar o texto do servidor.
+
+Na 2.48.0, testar com dois aparelhos (atual e anterior) e um navegador na mesma conta. Programar resumo e lembrete às 09h. Conferir os dois tipos, repetir a entrega em primeiro plano e reabrir o app. O aviso interno com vínculo só deve aparecer uma vez por tipo no dia. Verificar toque em Hoje com app fechado, troca de conta com entrega atrasada, títulos ocultos, sessão expirada e API anterior. Registrar separadamente o que o sistema exibiu antes da execução do app, sem capturar nomes ou tokens reais.
+
+Usar conta sintética e o [roteiro de medição](../prototypes/android-notifications/README.md#repetir-no-aparelho). Manter separados o build 16 de referência, o protótipo local e o futuro cliente instrumentado.
+
+- [ ] No build 16, registrar entrega visível, mensagem interna e toque padrão com o app aberto, ao fundo e encerrado. Comparar com rede, sem rede após entrega, em economia de bateria e após parada forçada e reabertura.
+- [ ] No protótipo, conferir permissão negada, retirada, substituição sem novo alerta, descarte manual, reinício, abertura a frio e cancelamento do desbloqueio. Comparar Android 12 ou superior com a alternativa sem suporte.
+- [ ] Em cliente de teste instrumentado, medir separadamente envio, recepção, apresentação, execução do botão e conclusão da escrita. Testar mensagem só com dados, categoria desconhecida, SQLite indisponível, resposta repetida após desfazer e sessão trocada. Verificar que nenhum dado aparece na conta seguinte.
+
+## 2.47.0 Paridade de notificações
+
+Usar conta de teste com um Android e um navegador registrados. Esta etapa não exibe botões novos nem atualiza a bandeja offline. Comparar a entrega com as [regras do P6](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#1-regras-e-paridade).
+
+- [ ] Habilitar os dois avisos às 09:00 locais. Sem itens previstos, aguardar o primeiro ciclo. Criar e sincronizar uma tarefa para hoje antes das 10:00. Conferir um resumo e um lembrete no ciclo seguinte. Sincronizar outra tarefa depois do envio e verificar que os avisos não se repetem.
+- [ ] Em outra manhã, deixar somente um prazo em aberto para amanhã. Com os títulos ocultos, esperar um resumo sem o nome do item e nenhum lembrete diário. Conferir o toque padrão em Hoje.
+- [ ] Enviar uma notificação de teste e verificar que não consome os horários do dia. Repetir a abertura com uma versão anterior do app.
+
 ## 2.46.0 Exportação de dados
 
 Usar contas de teste, navegador e um APK com HabitsExport. Conferir [o fluxo esperado](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#5-exportar-na-web-e-no-android).

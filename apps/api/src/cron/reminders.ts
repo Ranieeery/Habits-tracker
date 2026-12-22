@@ -5,18 +5,12 @@
 // own time zone.
 import type { CalendarDate } from "@habits/contracts";
 import {
+	widgetExpiry,
 	startOfWeek,
-	weeklyNotificationCounts,
-	digestMessage,
+	scheduledNotifications,
 	isDigestDue,
 	isReminderDue,
 	overdueRange,
-	pendingTodayCount,
-	rescheduleIndex,
-	reminderMessage,
-	selectDigestContent,
-	shouldSendMorningDigest,
-	shouldSendReminder,
 } from "@habits/core";
 import type { AppConfig } from "../config.ts";
 import type { Db } from "../db/client.ts";
@@ -44,6 +38,7 @@ import {
 	claimReminderDay,
 	deleteTickets,
 	listDueTickets,
+	noticeStillCurrent,
 	listReminderCandidates,
 	type PendingTicket,
 } from "../repos/reminders.ts";
@@ -129,12 +124,6 @@ export async function runReminderJob(
 		report.usersDue += 1;
 		const today = digestDue.today;
 
-		const targets = withinFetchLimit(
-			await listPushTargets(db, candidate.user_id),
-			MAX_FETCHES_PER_RUN
-		);
-		if (targets.length === 0) continue;
-
 		// Decide with the data before claiming: a run with nothing to send leaves
 		// the day unclaimed (a single date added later today still gets in).
 		// The completions cover the overdue window (2.8.0): same query. The
@@ -163,73 +152,73 @@ export async function runReminderJob(
 					today
 				),
 			]);
-		const { inProgress, urgent } = weeklyNotificationCounts(
-			weekly.routines,
-			weekly.entries,
-			today
-		);
-		const options = {
-			timeZone,
-			reschedules: rescheduleIndex(reschedules, completions),
-			...(effectiveRecurringFrom && {
-				recurringOverdueFrom: effectiveRecurringFrom,
-			}),
-			merges: organization.merges,
-		};
-		const outgoing: Outgoing[] = [];
-		if (digestDue.due) {
-			const content = selectDigestContent(habits, completions, today, options);
-			content.weeklyPending = inProgress;
-			const wanted = shouldSendMorningDigest({
-				nowMs: now,
-				timeZone,
-				enabled: candidate.morning_digest_enabled,
-				lastDigestDate: candidate.last_digest_date,
-				content,
-			});
-			if (wanted) {
-				outgoing.push({
-					claim: claimDigestDay,
-					message: {
-						kind: "digest",
-						...digestMessage(content, candidate.show_titles_in_notifications),
-						tag: `digest-${today}`,
-						ttl: DIGEST_TTL_SECONDS,
-					},
-				});
-			}
-		}
-		if (reminderDue.due) {
-			// Today's pending habits plus the overdue ones not done yet.
-			const pendingCount = pendingTodayCount(
+		const { digest, reminder } = scheduledNotifications({
+			nowMs: now,
+			date: today,
+			settings: candidate,
+			state: "ready",
+			facts: {
 				habits,
 				completions,
-				today,
-				options
-			);
-			const wanted = shouldSendReminder({
-				nowMs: now,
-				timeZone,
-				reminderTime: candidate.reminder_time,
-				lastReminderDate: candidate.last_reminder_date,
-				weeklyPending: urgent,
-				pendingCount,
+				reschedules,
+				merges: organization.merges,
+				weeklyRoutines: weekly.routines,
+				weeklyEntries: weekly.entries,
+				...(effectiveRecurringFrom && {
+					recurringOverdueFrom: effectiveRecurringFrom,
+				}),
+			},
+		});
+		const outgoing: Outgoing[] = [];
+		if (digestDue.due && digest.message) {
+			outgoing.push({
+				claim: claimDigestDay,
+				message: {
+					kind: "digest",
+					...digest.message,
+					tag: "digest-" + today,
+					ttl: DIGEST_TTL_SECONDS,
+				},
 			});
-			if (wanted) {
-				outgoing.push({
-					claim: claimReminderDay,
-					message: {
-						kind: "reminder",
-						...reminderMessage(pendingCount, urgent),
-						tag: `reminder-${today}`,
-						ttl: REMINDER_TTL_SECONDS,
-					},
-				});
-			}
+		}
+		if (reminderDue.due && reminder.message) {
+			outgoing.push({
+				claim: claimReminderDay,
+				message: {
+					kind: "reminder",
+					...reminder.message,
+					tag: "reminder-" + today,
+					ttl: REMINDER_TTL_SECONDS,
+				},
+			});
 		}
 
 		let notified = false;
+		let midnight: number | undefined;
 		for (const { claim, message } of outgoing) {
+			// The facts may have changed during calculation or a previous send.
+			// Never reuse a destination after waiting for a network request:
+			// the token may now belong to another account.
+			if (!(await noticeStillCurrent(db, candidate))) {
+				report.usersDeferred++;
+				break;
+			}
+			const targets = withinFetchLimit(
+				await listPushTargets(db, candidate.user_id),
+				MAX_FETCHES_PER_RUN
+			);
+			if (targets.length === 0) break;
+			if (targets.some((t) => t.kind === "expo" && t.notification_binding)) {
+				midnight ??= widgetExpiry(timeZone, now);
+				message.notice = {
+					date: today,
+					generated_at: now,
+					expires_at: Math.min(midnight, now + message.ttl * 1000),
+					facts_seq: candidate.facts_seq,
+					organization_version: candidate.organization_version,
+					show_titles: candidate.show_titles_in_notifications,
+				};
+			}
 			const cost = fetchCost(targets);
 			if (!budget.canAfford(cost)) {
 				// Not claimed: the next run picks this user up.

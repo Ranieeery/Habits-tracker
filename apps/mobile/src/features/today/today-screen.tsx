@@ -46,6 +46,7 @@ import { FocusPressable } from "@/ui/focus-pressable.tsx";
 import { DisplayText } from "@/ui/display-text.tsx";
 import { useTodayState } from "./today-state.tsx";
 import { WeekStrip } from "./week-strip.tsx";
+import { DaySummarySheet } from "./day-summary-sheet.tsx";
 
 /**
  * The Hoje tab: WeekStrip + expandable heatmap + selected day's
@@ -241,28 +242,31 @@ export function TodayScreen() {
 						filteredHabit={filteredHabit}
 						onSelect={selectDate}
 					/>
-					<Pressable
-						accessibilityRole="button"
-						accessibilityState={{ expanded: historyExpanded }}
-						onPress={() => setHistoryExpanded(!historyExpanded)}
-						className="min-h-touch flex-row items-center justify-between rounded-xl border border-night-border bg-night-surface px-4 py-2.5 active:bg-night-surface-raised"
-					>
-						<View className="flex-row items-center gap-2">
+					<View className="flex-row items-center gap-2">
+						<Pressable
+							accessibilityRole="button"
+							accessibilityState={{ expanded: historyExpanded }}
+							onPress={() => setHistoryExpanded(!historyExpanded)}
+							className="min-h-touch flex-1 flex-row items-center justify-between rounded-xl border border-night-border bg-night-surface px-4 py-2.5 active:bg-night-surface-raised"
+						>
+							<View className="flex-1 flex-row items-center gap-2">
+								<MaterialCommunityIcons
+									name="view-grid-outline"
+									size={18}
+									color={palette.accent.text}
+								/>
+								<Text className="shrink text-sm font-semibold text-night-foreground">
+									{historyExpanded ? "Ocultar histórico" : "Exibir histórico"}
+								</Text>
+							</View>
 							<MaterialCommunityIcons
-								name="view-grid-outline"
-								size={18}
-								color={palette.accent.text}
+								name={historyExpanded ? "chevron-up" : "chevron-down"}
+								size={20}
+								color={palette.muted}
 							/>
-							<Text className="text-sm font-semibold text-night-foreground">
-								{historyExpanded ? "Ocultar histórico" : "Exibir histórico"}
-							</Text>
-						</View>
-						<MaterialCommunityIcons
-							name={historyExpanded ? "chevron-up" : "chevron-down"}
-							size={20}
-							color={palette.muted}
-						/>
-					</Pressable>
+						</Pressable>
+						{date === today ? <DaySummarySheet key={today} /> : null}
+					</View>
 
 					{historyExpanded ? (
 						<View className="gap-4">

@@ -3,6 +3,7 @@ import "../global.css";
 // starts the app headless only to run it).
 import "@/data/sync/background.ts";
 
+import { invalidatePushRegistration } from "@/data/push-registration.ts";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { ThemeProvider, usePalette } from "@/ui/theme.tsx";
@@ -42,8 +43,10 @@ function onUnauthorized() {
 	signingOut = true;
 	services.cancelExports();
 	services.widget.clear();
-	void services.sync
-		.stop()
+	void Promise.all([
+		invalidatePushRegistration(services.local),
+		services.sync.stop(),
+	])
 		.then(() => services.auth.signOut())
 		.finally(() => {
 			resetToSignedOut(queryClient);

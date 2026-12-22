@@ -267,6 +267,7 @@ export const pushSubscriptions = sqliteTable(
 		p256dh: text(),
 		auth: text(),
 		token: text(),
+		notification_binding: text(),
 		device_label: text(),
 		last_seen_at: timestampMs().notNull(),
 		...timestamps,

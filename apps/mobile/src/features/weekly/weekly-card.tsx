@@ -1,3 +1,5 @@
+import { CardHeader } from "../habits/card-header.tsx";
+import type { CardActions } from "../habits/card-model.ts";
 import { weeklyOrder, weeklyReorder, weeklyDayLabel } from "./weekly-model.ts";
 import { useRef, useState, useEffect } from "react";
 import { View, Text, ScrollView } from "react-native";
@@ -47,10 +49,12 @@ export function WeeklyCard({
 	today,
 	date,
 	management = false,
+	actions,
 	onDismissDetail,
 }: {
 	date: string;
 	management?: boolean;
+	actions?: CardActions;
 	onDismissDetail?: () => void;
 } & WeeklyProps) {
 	const { newId, now } = useServices();
@@ -382,12 +386,43 @@ export function WeeklyCard({
 		<>
 			{!onDismissDetail ? (
 				<View className="gap-2 rounded-xl border border-night-border bg-night-surface p-3">
-					<Button
-						variant="ghost"
-						label={r.name}
-						accessibilityHint="Abrir detalhe semanal"
-						onPress={begin}
-					/>
+					{actions ? (
+						<View className="-mx-3 -mt-2">
+							<CardHeader
+								name={r.name}
+								label={
+									r.name + (actions.archive?.archived ? ", Em Arquivados" : "")
+								}
+								hint="Abrir detalhe semanal"
+								onPress={begin}
+								actions={actions}
+								edit={
+									!disabled && (date <= today || status === "scheduled")
+										? {
+												label: "Editar rotina",
+												run: () => {
+													begin();
+													setEditing(true);
+												},
+											}
+										: undefined
+								}
+							>
+								<Text className="text-sm font-semibold text-night-accent-text">
+									{actions.archive?.archived
+										? "Meta semanal · Em Arquivados"
+										: "Meta semanal"}
+								</Text>
+							</CardHeader>
+						</View>
+					) : (
+						<Button
+							variant="ghost"
+							label={r.name}
+							accessibilityHint="Abrir detalhe semanal"
+							onPress={begin}
+						/>
+					)}
 					{!open ? info : null}
 					{!open && goal.type === "days" ? (
 						<View className="flex-row flex-wrap gap-1">

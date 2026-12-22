@@ -2,6 +2,7 @@
 // foreground, when the network returns, every few minutes while active, and
 // shortly after each local write (the repository calls `notifyLocalWrite`).
 // The background task covers the time the app is closed.
+import { invalidateNotifications } from "../notification-revision.ts";
 import { addNetworkStateListener, getNetworkStateAsync } from "expo-network";
 import { useEffect } from "react";
 import { AppState } from "react-native";
@@ -19,13 +20,14 @@ function isOnline(state: {
 }
 
 export function useSyncTriggers() {
-	const { sync, widget } = useServices();
+	const { sync, widget, local } = useServices();
 	const { initialSyncDone } = useSyncStatus();
 
 	useEffect(() => {
 		void sync.sync("launch");
 		const appState = AppState.addEventListener("change", (status) => {
 			if (status === "active") {
+				invalidateNotifications(local);
 				widget.schedule();
 				void sync.sync("foreground");
 			} else if (status === "background") void widget.flush();
@@ -44,7 +46,7 @@ export function useSyncTriggers() {
 			network.remove();
 			clearInterval(timer);
 		};
-	}, [sync, widget]);
+	}, [sync, widget, local]);
 
 	useEffect(() => {
 		if (initialSyncDone) void registerBackgroundSync();

@@ -48,7 +48,10 @@ import {
 	undoTaskMergeAction,
 	updateClassificationAction,
 } from "./organization-actions.ts";
-import { unregisterThisDevice } from "./push-registration.ts";
+import {
+	invalidatePushRegistration,
+	unregisterThisDevice,
+} from "./push-registration.ts";
 import { invalidateHabitData, queryKeys } from "./query-keys.ts";
 import type { DayData } from "./repository.ts";
 import { prepareLocalData, useServices } from "./services.ts";
@@ -150,7 +153,10 @@ export function useSession() {
 					await services.sync.refresh();
 					services.sync.start();
 				}
-			} else services.widget.clear();
+			} else {
+				services.widget.clear();
+				await invalidatePushRegistration(services.local);
+			}
 			return session;
 		},
 		// Checked once per launch; any 401 afterwards signs out.
@@ -177,6 +183,7 @@ export function useSignIn() {
 		mutationFn: async (
 			credentials: Parameters<typeof services.auth.signIn>[0]
 		) => {
+			await invalidatePushRegistration(services.local);
 			const user = await services.auth.signIn(credentials);
 			// Another user's data on this device is wiped before anything shows.
 			await prepareLocalData(services, user.id);
@@ -197,7 +204,10 @@ export function useSignOut() {
 		mutationFn: async () => {
 			services.cancelExports();
 			services.widget.clear();
-			await services.sync.stop();
+			await Promise.all([
+				invalidatePushRegistration(services.local),
+				services.sync.stop(),
+			]);
 			await unregisterBackgroundSync();
 			// While the session exists: this device stops receiving reminders.
 			await unregisterThisDevice(services);

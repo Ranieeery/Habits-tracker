@@ -1,3 +1,5 @@
+import { useTodayState } from "../today/today-state.tsx";
+import type { CardActions } from "./card-model.ts";
 import { detailHref } from "../insights/detail-model.ts";
 import { GoalControls, useGoalEntry } from "./goal-controls.tsx";
 import { useDayGoals } from "@/data/hooks.ts";
@@ -210,6 +212,36 @@ export function HabitsScreen() {
 		: lists.active;
 	const selected = rows.find((row) => row.habit.id === detail);
 	const reorderAvailable = canMoveItems(active.length, activeWeekly.length);
+	const { openHabitInHistory } = useTodayState();
+	function cardActions(
+		id: string,
+		inArchive: boolean,
+		source = false
+	): CardActions {
+		return {
+			...(!source && { evolution: () => router.push(detailHref(id)) }),
+			...(!historyOpen &&
+				!source && {
+					map: () => {
+						openHabitInHistory(id);
+						router.navigate("/");
+					},
+				}),
+			...(historyOpen && {
+				archive: {
+					archived: inArchive,
+					disabled:
+						!archive.placements ||
+						archive.unavailable ||
+						archive.move.isPending,
+					pending:
+						archive.move.isPending && archive.move.variables.habitId === id,
+					move: () =>
+						archive.move.mutate({ habitId: id, archived: !inArchive }),
+				},
+			}),
+		};
+	}
 	const renderRow = ({ item }: { item: ManagementItem }) => {
 		const { habit } = item;
 		const inArchive = isHistoryArchived(item, archive.placements);
@@ -220,84 +252,44 @@ export function HabitsScreen() {
 			!historyOpen && !source && item.status === "overdue"
 				? pending.get(habit.id)
 				: undefined;
+		const tools = cardActions(item.primaryId, inArchive, source);
+		if (item.occurrences.length)
+			tools.occurrences = {
+				count: item.occurrences.length,
+				open: () => setDetail(habit.id),
+			};
 		return (
-			<View className="mb-2">
-				{historyOpen && searching && inArchive ? (
-					<Text className="self-start rounded-md bg-night-surface-raised px-2 py-1 text-sm font-semibold text-night-muted">
-						Em Arquivados
-					</Text>
-				) : null}
+			<View className="mb-3">
 				<HabitCard
-					habit={habit}
 					today={today}
 					muted={historyOpen}
-					classification={item.kind}
 					management={item}
-					merged={!!item.occurrences.length}
+					actions={tools}
 					onPress={source ? () => setDetail(habit.id) : () => open(habit)}
-				/>
-				{!source ? (
-					<Button
-						label="Ver evolução"
-						accessibilityHint={habit.name}
-						variant="ghost"
-						icon="chart-line"
-						onPress={() => router.push(detailHref(habit.id))}
-					/>
-				) : null}
-				{goal && !historyOpen && !source ? (
-					<GoalControls
-						target={{ habit, date: today, summary: goal, editable: true }}
-						entry={entry}
-						showLabel
-					/>
-				) : null}
-				{historyOpen ? (
-					<Button
-						variant="ghost"
-						icon={
-							inArchive
-								? "archive-arrow-up-outline"
-								: "archive-arrow-down-outline"
-						}
-						label={inArchive ? "Voltar ao Geral" : "Mover para Arquivados"}
-						accessibilityHint={habit.name}
-						disabled={
-							!archive.placements ||
-							archive.unavailable ||
-							archive.move.isPending
-						}
-						pending={
-							archive.move.isPending &&
-							archive.move.variables.habitId === item.primaryId
-						}
-						onPress={() =>
-							archive.move.mutate({
-								habitId: item.primaryId,
-								archived: !inArchive,
-							})
-						}
-					/>
-				) : null}
-				{overdue ? (
-					<OverdueActions
-						habit={habit}
-						since={overdue.since}
-						today={today}
-						options={options}
-						write={rowStates[habit.id]}
-						onComplete={goal || !goals ? undefined : () => change(habit, true)}
-						onAction={actions.show}
-					/>
-				) : null}
-				{item.occurrences.length > 0 ? (
-					<Button
-						variant="ghost"
-						icon="history"
-						label={`Ocorrências vinculadas (${item.occurrences.length})`}
-						onPress={() => setDetail(habit.id)}
-					/>
-				) : null}
+				>
+					{goal && !historyOpen && !source ? (
+						<GoalControls
+							target={{ habit, date: today, summary: goal, editable: true }}
+							entry={entry}
+							showLabel
+						/>
+					) : null}
+					{overdue ? (
+						<View className="mx-4 border-t border-night-border pb-2 pt-1">
+							<OverdueActions
+								habit={habit}
+								since={overdue.since}
+								today={today}
+								options={options}
+								write={rowStates[habit.id]}
+								onComplete={
+									goal || !goals ? undefined : () => change(habit, true)
+								}
+								onAction={actions.show}
+							/>
+						</View>
+					) : null}
+				</HabitCard>
 			</View>
 		);
 	};
@@ -543,54 +535,21 @@ export function HabitsScreen() {
 									Metas semanais
 								</Text>
 								{weeklyRows.map((r) => (
-									<View key={r.id} className="gap-2">
-										{historyOpen && searching && archive.placements?.[r.id] ? (
-											<Text className="text-sm text-night-muted">
-												Arquivada
-											</Text>
-										) : null}
-										<WeeklyCard
-											weeks={weeks}
-											routine={r}
-											management
-											today={today}
-											date={
-												historyOpen
-													? (r.lifecycle.end_date ?? today)
-													: r.start_date > today
-														? r.start_date
-														: today
-											}
-										/>
-										<Button
-											label="Ver evolução"
-											accessibilityHint={r.name}
-											variant="ghost"
-											icon="chart-line"
-											onPress={() => router.push(detailHref(r.id))}
-										/>
-										{historyOpen ? (
-											<Button
-												variant="ghost"
-												label={
-													archive.placements?.[r.id]
-														? "Voltar ao Geral"
-														: "Mover para Arquivados"
-												}
-												disabled={
-													!archive.placements ||
-													archive.unavailable ||
-													archive.move.isPending
-												}
-												onPress={() =>
-													archive.move.mutate({
-														habitId: r.id,
-														archived: !archive.placements?.[r.id],
-													})
-												}
-											/>
-										) : null}
-									</View>
+									<WeeklyCard
+										key={r.id}
+										weeks={weeks}
+										routine={r}
+										management
+										actions={cardActions(r.id, !!archive.placements?.[r.id])}
+										today={today}
+										date={
+											historyOpen
+												? (r.lifecycle.end_date ?? today)
+												: r.start_date > today
+													? r.start_date
+													: today
+										}
+									/>
 								))}
 							</View>
 						) : null
@@ -621,7 +580,7 @@ export function HabitsScreen() {
 												? historyCount
 													? !searching && !filters.kind && !filters.status
 														? archived
-															? "Use Mover para Arquivados na aba Geral."
+															? "Na aba Geral, abra Mais ações e escolha Mover para Arquivados."
 															: "Veja a aba Arquivados ou busque pelo nome."
 														: "Tente outro nome ou altere os filtros."
 													: "Aqui ficam tarefas concluídas, canceladas ou expiradas, rotinas encerradas e itens arquivados."

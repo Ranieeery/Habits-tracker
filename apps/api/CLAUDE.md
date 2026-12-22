@@ -71,3 +71,7 @@ History placements accept daily and weekly IDs. Keep both branches of the owners
 Keep [exports](../../docs/ARCHITECTURE.md#exportação-de-dados) scoped to the session. Bind every cursor to the selection and account revisions. Only send live, allowlisted facts. Keep the export route read-only and independent of sync cursors.
 
 Keep [interval reads](../../docs/ARCHITECTURE.md#insights-por-intervalo) separate from the legacy Insights window. Never reuse a report cursor as a sync checkpoint.
+
+## Notification decisions
+
+Use the shared scheduledNotifications projection after checking the send windows. Keep the per-user daily claims in the cron. Only attach notice metadata to registered Expo bindings. Recheck snapshot versions and reload device ownership before each claim, including legacy deliveries. Check ownership again when recording tickets. Never send the local action target. See [notification rules](../../docs/ARCHITECTURE.md#notificações-push-e-cron).

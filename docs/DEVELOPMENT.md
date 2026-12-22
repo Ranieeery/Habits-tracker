@@ -123,6 +123,10 @@ Notas:
 
 ## Testes e qualidade
 
+### Ensaio de notificações Android
+
+Na raiz, executar `node prototypes/android-notifications/checks.mjs` com Node 24. O [guia do ensaio](../prototypes/android-notifications/README.md) descreve a base sintética, as medições locais e a compilação independente do aplicativo de teste.
+
 ### Exportação Android
 
 Em `apps/mobile/modules/habits-export`, valide o controle de gravação e cancelamento com JDK 17 ou superior. O [teste do seletor](MANUAL-CHECKS.md#2460-exportação-de-dados) exige um APK com o módulo.

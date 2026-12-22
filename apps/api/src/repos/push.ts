@@ -10,6 +10,7 @@ import {
 	toPushSubscriptionRow,
 } from "../db/records.ts";
 import { pushSubscriptions, pushTickets } from "../db/schema.ts";
+import { uuidV7 } from "../lib/ids.ts";
 
 /** Drops the endpoint, keys and token: they never leave the server. */
 export function toView(subscription: PushSubscription): PushSubscriptionView {
@@ -51,7 +52,14 @@ export async function registerPushSubscription(
 					p256dh: request.keys.p256dh,
 					auth: request.keys.auth,
 				}
-			: { ...common, kind: "expo", token: request.token };
+			: {
+					...common,
+					kind: "expo",
+					token: request.token,
+					...(request.notification_version === 1 && {
+						notification_binding: uuidV7(now),
+					}),
+				};
 	const row = toPushSubscriptionRow(userId, record);
 	const deviceColumn =
 		record.kind === "webpush"
@@ -74,6 +82,10 @@ export async function registerPushSubscription(
 					set: {
 						p256dh: row.p256dh,
 						auth: row.auth,
+						// Keep the binding on concurrent refreshes. Legacy clients revoke it.
+						notification_binding: row.notification_binding
+							? sql`coalesce(${pushSubscriptions.notification_binding}, ${row.notification_binding})`
+							: null,
 						device_label:
 							request.device_label === undefined
 								? sql`${pushSubscriptions.device_label}`
@@ -155,15 +167,20 @@ export async function insertPushTickets(
 	tickets: { id: string; subscription_id: string }[],
 	now: number
 ): Promise<void> {
-	// 4 parameters per row; D1 allows 100 per statement.
+	// A device may have moved accounts while Expo was accepting this batch.
+	// Check ownership inside the INSERT so missing devices don't break other
+	// tickets or attach old receipts to a new owner.
 	for (let i = 0; i < tickets.length; i += 25) {
-		await db
-			.insert(pushTickets)
-			.values(
-				tickets
-					.slice(i, i + 25)
-					.map((ticket) => ({ ...ticket, user_id: userId, created_at: now }))
-			)
-			.onConflictDoNothing();
+		const rows = tickets
+			.slice(i, i + 25)
+			.map((ticket) => sql`(${ticket.id}, ${ticket.subscription_id})`);
+		await db.run(sql`
+			WITH incoming(ticket_id, device_id) AS (VALUES ${sql.join(rows, sql`, `)})
+			INSERT INTO ${pushTickets} (id, user_id, subscription_id, created_at)
+			SELECT incoming.ticket_id, device.user_id, device.id, ${now}
+			FROM incoming JOIN ${pushSubscriptions} AS device ON device.id = incoming.device_id
+			WHERE device.user_id = ${userId}
+			ON CONFLICT(id) DO NOTHING
+		`);
 	}
 }

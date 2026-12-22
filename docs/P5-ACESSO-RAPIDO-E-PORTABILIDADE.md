@@ -1,6 +1,6 @@
 # P5 · Acesso rápido e portabilidade
 
-**Integração local concluída na 2.46.1.** A validação física, a conferência no LibreOffice e a entrega seguem abertas no [roadmap](ROADMAP.md#p5--acesso-rápido-e-portabilidade). Mudanças de contrato e publicação dependem de aprovação específica.
+**Publicado na [2.46.1](#publicação-da-2461).** As verificações em aparelho e no LibreOffice seguem abertas no [roadmap](ROADMAP.md#p5--acesso-rápido-e-portabilidade).
 
 ## Resultado esperado
 
@@ -67,14 +67,14 @@ No Android, [a projeção](../apps/mobile/src/data/local/widget-projection.ts) l
 
 Os [testes locais](../apps/mobile/src/data/local/widget-projection.test.ts) conferem reinício com gravações pendentes, conclusão e desfazer, progresso parcial, estorno, mudança de fuso, troca de conta e respostas tardias. A data expira na próxima virada no fuso da conta. Ao receber uma atualização, invalidar a anterior, inclusive ao sair sem apagar o SQLite. A integração limpa as instâncias ao encerrar ou invalidar a sessão.
 
-**Decisão para a primeira integração.** Começar com totais. O [protótipo nativo independente](../prototypes/android-widget/README.md) usa dados sintéticos e mantém em arquivo privado somente as três contagens, a situação diária, a data, o instante de cálculo, a expiração e o indicador de fila. O aplicativo de teste não recebe credenciais nem nomes. O teste Java cobre o registro em cache e a rejeição de resultados antigos. O provedor Android ainda precisa ser compilado e exercitado em aparelho. A demonstração não está ligada ao SQLite do Habits.
+**Decisão para a primeira integração.** Começar com totais. O [protótipo nativo independente](../prototypes/android-widget/README.md) usa dados sintéticos e mantém em arquivo privado somente as três contagens, a situação diária, a data, o instante de cálculo, a expiração e o indicador de fila. O aplicativo de teste não recebe credenciais nem nomes. O teste Java cobre o registro em cache e a rejeição de resultados antigos. O provedor integrado foi compilado no build 16 e ainda precisa ser exercitado em aparelho. A demonstração não está ligada ao SQLite do Habits.
 
-| Questão           | Encaminhamento                                                                                                                                                                                                                                                                                                                       |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Atualização       | Publicar a projeção após eventos locais e sincronização, agrupando mudanças próximas. Ao reativar o provedor, reler o cache. Se vencido, orientar a abrir o app. O launcher pode conservar a tela anterior até o [próximo processamento pelo Android](https://developer.android.com/develop/ui/views/appwidgets/advanced).           |
-| Privacidade       | Limpar todas as instâncias na saída e testar a retenção pelo launcher. Manter a opção de exibir nomes adiada até passar pelo [roteiro em aparelho](MANUAL-CHECKS.md#2430-protótipo-do-widget).                                                                                                                                       |
-| Compatibilidade   | O protótipo fica fora do projeto Expo. Para integrar o receptor, os recursos e a ponte com o app na etapa 3, será necessário um novo build Android. Proteger a chamada nativa em instalações anteriores e conferir o fingerprint conforme a [D12](DECISIONS.md#d12-builds-e-ota-do-mobile).                                          |
-| Exportação futura | A etapa 1 reutilizou a biblioteca de gestos já instalada. Para a etapa 5, avaliar no mesmo build a necessidade de uma ponte para o [seletor de destino do Android](https://developer.android.com/training/data-storage/shared/documents-files). O protótipo não adiciona essa permissão nem depende de uma biblioteca de exportação. |
+| Questão         | Encaminhamento                                                                                                                                                                                                                                                                                                             |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Atualização     | Publicar a projeção após eventos locais e sincronização, agrupando mudanças próximas. Ao reativar o provedor, reler o cache. Se vencido, orientar a abrir o app. O launcher pode conservar a tela anterior até o [próximo processamento pelo Android](https://developer.android.com/develop/ui/views/appwidgets/advanced). |
+| Privacidade     | Limpar todas as instâncias na saída e testar a retenção pelo launcher. Manter a opção de exibir nomes adiada até passar pelo [roteiro em aparelho](MANUAL-CHECKS.md#2440-widget-android).                                                                                                                                  |
+| Compatibilidade | O protótipo fica fora do projeto Expo. A integração do receptor, dos recursos e da ponte com o app exigiu um novo build Android. Proteger a chamada nativa em instalações anteriores e conferir o fingerprint conforme a [D12](DECISIONS.md#d12-builds-e-ota-do-mobile).                                                   |
+| Exportação      | A etapa 1 reutilizou a biblioteca de gestos já instalada. A etapa 5 incluiu no mesmo APK uma ponte para o [seletor de destino do Android](https://developer.android.com/training/data-storage/shared/documents-files). O protótipo não adiciona essa permissão nem depende de uma biblioteca de exportação.                |
 
 ## 3. Widget na tela inicial
 
@@ -183,7 +183,7 @@ As etapas 2 e 3 dependem da projeção local. A etapa 4 pode avançar se a valid
 
 ## Validação local da 2.46.1
 
-- **Android.** Os testes cobrem 250 linhas de alturas diferentes e o descarte da prévia após renomeação. Em SQLite isolado, o reinício e a reconexão preservaram uma renomeação e uma conclusão remotas. Um conflito de ordem semanal manteve saldo e revisão. A projeção do widget indicou duas pendências no exemplo de quatro ocorrências e uma após a dispensa. Passaram os testes Java de estado e gravação e a geração do pacote JavaScript. Sem aparelho no ADB ou SDK Android local, a compilação Kotlin e a interação nativa seguem pendentes.
+- **Android.** Os testes cobrem 250 linhas de alturas diferentes e o descarte da prévia após renomeação. Em SQLite isolado, o reinício e a reconexão preservaram uma renomeação e uma conclusão remotas. Um conflito de ordem semanal manteve saldo e revisão. A projeção do widget indicou duas pendências no exemplo de quatro ocorrências e uma após a dispensa. Passaram os testes Java de estado e gravação e a geração do pacote JavaScript. O ensaio local não incluiu compilação Kotlin nem interação nativa. A compilação foi validada no EAS durante a publicação.
 - **Leitura e isolamento.** Com contas sintéticas, as leituras concorrentes respeitaram a conta e a versão. Os testes cobrem expiração de sessão, interrupção, cancelamento, nova tentativa e servidor sem a rota. Uma página vazia após promessa de continuação invalida a leitura. A primeira página pode ser vazia. O protocolo de sincronização continua em 1.
 - **Arquivos.** No Edge com perfis isolados e respostas locais simuladas, os downloads reais do CSV diário e do JSON preservaram a seleção. O Excel 16 separou um nome multilinha em duas linhas mesmo entre aspas. Após o ajuste, a importação UTF-8 com ponto e vírgula produziu 12 colunas e uma ocorrência, com acento, aspas e prefixo de fórmula como texto. O JSON manteve a quebra original. Nos CSV gerados pelo core, o Excel leu 11 colunas semanais e 12 de lançamentos, com estorno de −12,501. O LibreOffice não estava instalado.
 - **Entrega.** Seguir a [ordem do runbook](DEPLOYMENT.md#mobile-builds-e-updates-eas) e concluir as [verificações manuais](MANUAL-CHECKS.md#2460-exportação-de-dados). Nenhum teste local substitui a atualização sobre um APK anterior.
@@ -198,6 +198,12 @@ No Windows com Node 24.22.3, o [ensaio reproduzível](DEVELOPMENT.md) usa 20 rot
 | JSON       |    29.236 | 7.426.834 |  242 ms |            7 ms |
 
 A medição parte dos fatos em memória e exclui rede, D1, gravação e custo do seletor. O app mantém fatos e trechos do arquivo em memória durante a geração. A velocidade e o consumo de memória no aparelho precisam de medição própria. Com o limite padrão de 100 fatos, esse volume exigiria 293 páginas, inclusive para um CSV filtrado. Pelo código dos dois lotes, são 16 instruções D1 por página além da autenticação. A latência total e o custo de CPU em produção não foram medidos.
+
+## Publicação da 2.46.1
+
+O [PR 31](https://github.com/Ranieeery/Habits-tracker/pull/31) entregou o P5. O primeiro build Android falhou na configuração do Gradle. O [PR 32](https://github.com/Ranieeery/Habits-tracker/pull/32) declarou a versão das bibliotecas do widget e da exportação. O [deploy final](https://github.com/Ranieeery/Habits-tracker/actions/runs/50720614350) concluiu backup, migrações, API, web, testes de produção e OTA.
+
+O [workflow Android](https://github.com/Ranieeery/Habits-tracker/actions/runs/50721162575) gerou o [APK 2.46.1, build 16](https://expo.dev/accounts/ranieeery/projects/habits/builds/c8b21791-77a7-4e7a-a428-d0173aa085e3) com o mesmo fingerprint da OTA. Instalar o APK sobre o anterior para obter os dois módulos nativos. A validação do produto no launcher substitui o ensaio separado do protótipo.
 
 ## Matriz mínima de aceite
 

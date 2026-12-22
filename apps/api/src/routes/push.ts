@@ -1,3 +1,4 @@
+import { TEST_NOTIFICATION_MESSAGE } from "@habits/core";
 import {
 	PushSubscriptionParams,
 	PushSubscriptionResponse,
@@ -117,8 +118,7 @@ export const pushRoutes = router()
 		});
 		const result = await send(userId, targets, {
 			kind: "test",
-			title: "Habits",
-			body: "Notificações funcionando neste aparelho.",
+			...TEST_NOTIFICATION_MESSAGE,
 			tag: "test",
 			ttl: 60 * 60,
 		});

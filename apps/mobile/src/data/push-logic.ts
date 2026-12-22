@@ -27,6 +27,8 @@ const LEGACY_TODAY_PATH = "/day/hoje";
 
 /** The app route a notification opens: its own path, or today. */
 export function notificationPath(data: unknown): string {
+	if (typeof data === "object" && data !== null && "notice" in data)
+		return TODAY_PATH;
 	const url =
 		typeof data === "object" && data !== null && "url" in data
 			? (data as { url: unknown }).url

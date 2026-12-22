@@ -1,5 +1,6 @@
 // Everything the UI needs from the outside world, created once per JS context
 // (the app, or the background sync task when the app is not running).
+import { invalidateNotifications } from "./notification-revision.ts";
 import type { ExportDestination } from "./account-export.ts";
 import type { UserSettings } from "@habits/contracts";
 import { uuidV7 } from "@habits/core";
@@ -15,6 +16,10 @@ import { type AuthService, createAuthService } from "./auth.ts";
 import { openExpoDatabase } from "./local/expo-sql.ts";
 import { createLocalRepository } from "./local/local-repository.ts";
 import { createLocalStore, type LocalStore } from "./local/store.ts";
+import {
+	invalidatePushRegistration,
+	startNotificationSession,
+} from "./push-registration.ts";
 import { createPushDevice, type PushDevice } from "./push.ts";
 import {
 	authenticatedFetch,
@@ -97,7 +102,7 @@ function createServices(): Services {
 	const newId = () => uuidV7(systemClock(), getRandomBytes(16));
 
 	const handlers: SyncHandlers = {
-		onUnauthorized: () => undefined,
+		onUnauthorized: () => void invalidatePushRegistration(local),
 		onDataChanged: () => undefined,
 		onSettingsChanged: () => undefined,
 	};
@@ -110,7 +115,10 @@ function createServices(): Services {
 		requireOptionalNativeModule<WidgetBridge>("HabitsWidget")
 	);
 	const engine = createSyncEngine({
-		onLocalWrite: widget.schedule,
+		onLocalWrite: () => {
+			invalidateNotifications(local);
+			widget.schedule();
+		},
 		store: local,
 		transport: createSyncTransport(syncApi, sync.observer),
 		now: systemClock,
@@ -126,6 +134,7 @@ function createServices(): Services {
 			handlers.onUnauthorized();
 		},
 		onDataChanged: () => {
+			invalidateNotifications(local);
 			widget.schedule();
 			handlers.onDataChanged();
 		},
@@ -181,8 +190,10 @@ export async function prepareLocalData(
 	if ((await services.local.getMeta("user_id")) !== userId) {
 		services.cancelExports();
 		services.widget.clear();
+		await invalidatePushRegistration(services.local);
 	}
 	await services.local.ensureUser(userId);
+	startNotificationSession(services.local);
 	services.widget.start(userId);
 	await services.sync.refresh();
 	services.sync.start();

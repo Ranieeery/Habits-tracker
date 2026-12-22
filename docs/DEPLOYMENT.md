@@ -465,6 +465,10 @@ Fica de fora: alerta em tempo real de erros 5xx, CPU ou cron, e monitoramento de
 
 ### Checklist pós-deploy
 
+**Entrega do P6.** Usar o fluxo normal de backup, migração, API, web e OTA. Conferir no Linux se o runtime do Android coincide com o do build 16 antes de contar com a OTA. Manter a confirmação local desligada por padrão e a ação direta na bandeja indisponível. Se houver gravação indevida, interromper a distribuição e voltar ao bundle compatível anterior, preservando a base e a fila. Não desfazer conclusões em massa. Repetir o [roteiro do P6](MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android) com conta de teste.
+
+**Notificações a partir da 2.48.0.** Aplicar `0018_notification_binding.sql` antes da API e atualizar o Android depois. A coluna aceita nulo e dispensa preenchimento retroativo. Ao reverter a API, manter a coluna e conferir o [formato anterior](ARCHITECTURE.md#notificações-push-e-cron) em registro e envio.
+
 **Metas semanais a partir da 2.33.0.** Aplicar `0017_weekly_goals.sql` antes da API. Em restauração isolada, comparar as duas tabelas semanais e verificar se reenviar uma operação preserva o recibo e o total. Manter a [API semanal](ARCHITECTURE.md#metas-semanais) ao reverter clientes que já registraram progresso.
 
 **Metas a partir da 2.30.0.** Aplicar `0016_quantitative_goals.sql` antes da API pelo workflow normal. Conferir as duas tabelas de metas na contagem de restauração. Antes de habilitar clientes, validar a [negociação de suporte](ARCHITECTURE.md#metas-quantitativas). Depois da primeira gravação quantitativa, manter uma API com proteção contra escritas binárias durante qualquer reversão de cliente. Uma API anterior desconhece essa proteção.

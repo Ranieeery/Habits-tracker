@@ -9,6 +9,7 @@ export * from "./day-edit.ts";
 export * from "./deadline.ts";
 export * from "./description.ts";
 export * from "./digest.ts";
+export * from "./notification.ts";
 export * from "./grid.ts";
 export * from "./heatmap.ts";
 export * from "./goal.ts";

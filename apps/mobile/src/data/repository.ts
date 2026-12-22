@@ -24,6 +24,7 @@ import type {
 	ReschedulesResponse,
 	ReuseArchivedTaskRequest,
 	SummaryDay,
+	PushSubscriptionView,
 	UpdateDesktopOrganizationRequest,
 	UpdateHabitRequest,
 	UpdateUserSettingsRequest,
@@ -151,7 +152,11 @@ export interface RemoteRepository {
  */
 export interface NotificationsRepository {
 	/** Registers or refreshes an Expo push token; returns the device id. */
-	registerDevice(token: string, label: string | null): Promise<string>;
+	registerDevice(
+		token: string,
+		label: string | null,
+		signal: AbortSignal
+	): Promise<Pick<PushSubscriptionView, "id" | "notification_binding">>;
 	unregisterDevice(deviceId: string): Promise<void>;
 	/** Rate limited (one per minute): `DataError` kind `rate_limited`. */
 	sendTest(): Promise<PushTestResponse>;

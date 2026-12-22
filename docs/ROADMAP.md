@@ -33,22 +33,30 @@ As seis etapas foram implementadas e publicadas até a 2.41.1. Ver [validações
 
 ## P5 · Acesso rápido e portabilidade
 
-**Em andamento.** [Plano funcional e critérios de aceite](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md). Conferir a [reordenação em aparelho](MANUAL-CHECKS.md#2420-ordem-manual-no-android).
+As seis etapas foram implementadas e publicadas na [2.46.1](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#publicação-da-2461). O APK de produção é o build 16. Ver [resultados locais](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#validação-local-da-2461).
 
-- [x] **1. Ordem manual no Android.** A 2.42.0 permite arrastar em Ativos e mantém as setas acessíveis nas duas listas.
-- [x] **2. Projeção local e protótipo isolado.** A 2.43.0 calcula pendências e contém os [resultados da avaliação nativa](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#resultado-da-etapa-2).
-- [ ] **2. Verificação em aparelho.** Compilar e testar o [protótipo](../prototypes/android-widget/README.md#testar-com-aparelho) no launcher, incluindo encerramento do processo, troca de conta e privacidade.
-- [x] **3. Widget Android.** A 2.44.0 integra [totais redimensionáveis e abertura de Hoje](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#3-widget-na-tela-inicial). A exibição de nomes fica adiada por privacidade.
-- [ ] **3. Validação nativa.** Gerar um APK após autorização e [conferir o widget no launcher](MANUAL-CHECKS.md#2440-widget-android).
-- [x] **4. Dados e formatos.** A 2.45.0 implementa a [leitura por conta e a geração de arquivos](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#4-dados-e-formatos-de-exportação) em JSON e três tabelas CSV.
-- [x] **5. Exportação na web e no Android.** A 2.46.0 adiciona [Ajustes → Dados → Exportar](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#5-exportar-na-web-e-no-android). Falta [validar o seletor em aparelho](MANUAL-CHECKS.md#2460-exportação-de-dados) com um novo APK.
-- [x] **6. Integração local.** A 2.46.1 inclui [correções, medições e validação no Edge e no Excel](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#validação-local-da-2461).
-- [ ] **Aceite e entrega.** Concluir os [testes físicos e no LibreOffice](MANUAL-CHECKS.md#2460-exportação-de-dados). A publicação e o novo APK dependem de autorização.
+- [ ] Atualizar sobre a instalação anterior e conferir [arraste e acessibilidade](MANUAL-CHECKS.md#2420-ordem-manual-no-android), [widget no launcher](MANUAL-CHECKS.md#2440-widget-android), [salvamento no Android e leitura no LibreOffice](MANUAL-CHECKS.md#2460-exportação-de-dados).
 
 ## P6 · Notificações e experiência offline
 
-- [ ] Reduzir lembretes de ocorrências já concluídas offline e evitar que hábitos recém-criados fiquem de fora do resumo da manhã. Verificar o que o aparelho consegue reconciliar antes da sincronização com a API.
-- [ ] Permitir concluir hábitos pela notificação no Android. Decidir entre uma ação coletiva e ações por hábito. Testar com o app fechado e sem rede antes de definir se será necessária uma tarefa em segundo plano ou um novo build. Manter o toque padrão para clientes antigos.
+**Em andamento.** [Plano funcional e critérios de aceite](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md). Reduzir avisos desatualizados e permitir concluir uma ocorrência pelo Android com segurança, mesmo sem rede. Preservar o toque habitual e as preferências de privacidade.
+
+- [x] **1. Regras e paridade.** A 2.47.0 compartilha [conteúdo, validade e ações elegíveis](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#1-regras-e-paridade) entre o cron e a leitura local do Android. A entrega permanece inalterada.
+- [x] **2. Viabilidade local.** O [ensaio com SQLite e entrega simulada](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#resultado-do-ensaio-local) recomenda preservar o push visível e não agendar um segundo resumo.
+- [ ] **2. Validação no Android.** Executar o [roteiro em aparelho](MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android). Confirmar entrega, descarte, atualização silenciosa e desbloqueio antes de habilitar ações diretas.
+- [x] **3. Entrega compatível.** A 2.48.0 identifica avisos por instalação, tipo e dia e evita repetições no app aberto. [Teste com versões mistas](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#3-entrega-compatível) concluído localmente.
+- [x] **4. Reconciliação no app.** A 2.49.0 inclui [Resumo do dia em Hoje e revisão dos avisos internos](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#4-reconciliação-local-e-resumo-da-manhã) com alterações offline no Android.
+- [ ] **4. Bandeja do Android.** Após a validação física da etapa 2, confirmar a identificação de cada aviso antes de retirar ou substituir os que continuam presentes.
+- [x] **5. Revisão dentro do app.** A 2.50.0 oferece [Revisar e confirmação opcional](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#5-ações-na-notificação-android) nos lembretes em primeiro plano, com fila offline e Desfazer.
+- [ ] **5. Ação direta na bandeja.** Depende da validação de desbloqueio, identidade e execução segura no Android. Manter o toque padrão até essa decisão.
+- [x] **6. Integração local.** A 2.50.1 corrige [concorrência na fila e no envio](P6-NOTIFICACOES-E-EXPERIENCIA-OFFLINE.md#6-integração-e-entrega). Validação automatizada com contas sintéticas e inspeção visual do build 16.
+- [ ] **6. Entrega.** Validar o cliente com P6 em aparelho e conferir o runtime do build no Linux. Publicação e APK dependem de autorização.
+
+## Cartões de Hábitos no Android
+
+A 2.51.0 reúne as ações dentro dos cartões de Ativos e Histórico, incluindo metas semanais. Implementada localmente.
+
+- [ ] Conferir os [cartões em aparelho](MANUAL-CHECKS.md#2510-cartões-de-hábitos-no-android) com o cliente atualizado.
 
 ## Monitoramento e atualizações condicionais
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TimestampMs, Uuid } from "./primitives.ts";
+import { CalendarDate, TimestampMs, Uuid } from "./primitives.ts";
 
 const PushSubscriptionBase = {
 	id: Uuid,
@@ -27,6 +27,7 @@ export type WebPushSubscription = z.infer<typeof WebPushSubscription>;
 export const ExpoPushSubscription = z.object({
 	...PushSubscriptionBase,
 	kind: z.literal("expo"),
+	notification_binding: Uuid.optional(),
 	token: z.string().regex(/^Expo(nent)?PushToken\[.+\]$/, {
 		message: "Expected an Expo push token",
 	}),
@@ -65,6 +66,7 @@ export const RegisterPushSubscriptionRequest = z.discriminatedUnion("kind", [
 		...RegisterPushSubscriptionBase,
 		kind: z.literal("expo"),
 		token: ExpoPushSubscription.shape.token,
+		notification_version: z.literal(1).optional(),
 	}),
 ]);
 export type RegisterPushSubscriptionRequest = z.infer<
@@ -78,6 +80,7 @@ export type RegisterPushSubscriptionRequest = z.infer<
 export const PushSubscriptionView = z.object({
 	...PushSubscriptionBase,
 	kind: z.enum(["webpush", "expo"]),
+	notification_binding: Uuid.optional(),
 });
 export type PushSubscriptionView = z.infer<typeof PushSubscriptionView>;
 
@@ -117,3 +120,20 @@ export const PushNotificationPayload = z.object({
 	tag: z.string().min(1).max(64),
 });
 export type PushNotificationPayload = z.infer<typeof PushNotificationPayload>;
+
+/** Optional Expo data.notice, encoded as JSON for string-only transports.
+ * The binding, kind and date identify one slot. No write capability. */
+export const NotificationNotice = z
+	.strictObject({
+		v: z.literal(1),
+		binding: Uuid,
+		kind: z.enum(["digest", "reminder"]),
+		date: CalendarDate,
+		generated_at: TimestampMs,
+		expires_at: TimestampMs,
+		facts_seq: z.int().nonnegative(),
+		organization_version: z.int().nonnegative(),
+		show_titles: z.boolean(),
+	})
+	.refine((notice) => notice.expires_at > notice.generated_at);
+export type NotificationNotice = z.infer<typeof NotificationNotice>;

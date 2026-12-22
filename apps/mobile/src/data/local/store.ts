@@ -1,3 +1,6 @@
+import { invalidateNotifications } from "../notification-revision.ts";
+import { createReminderActions } from "./reminder-actions.ts";
+export type { ReminderPreview } from "./reminder-actions.ts";
 import {
 	fullHistoryIds,
 	readInsightSnapshot,
@@ -19,6 +22,7 @@ import {
 	type HabitReschedule,
 	type Mutation,
 	type MutationResult,
+	type NotificationNotice,
 	OccurrenceException,
 	RoutineLifecycle,
 	ScheduleHistory,
@@ -29,6 +33,7 @@ import {
 	addDays,
 	habitDependency,
 	isCalendarDate,
+	isCurrentNotice,
 	remapIds,
 } from "@habits/core";
 import {
@@ -47,6 +52,11 @@ import {
 	type GoalCommit,
 } from "./goal-outbox.ts";
 import { migrate } from "./migrations.ts";
+import {
+	projectNotification,
+	type LocalNotificationInput,
+	type LocalNotification,
+} from "./notification-projection.ts";
 import { projectWidget, type WidgetSnapshot } from "./widget-projection.ts";
 import type { SqlDatabase, SqlExecutor, SqlValue } from "./sql.ts";
 
@@ -92,6 +102,12 @@ export interface CommitSyncPullInput {
 }
 
 type MetaKey =
+	| "reminder_confirmation"
+	| "confirmed_reminder_date"
+	| "confirmed_reminder_mutation"
+	| "notification_binding"
+	| "notice_digest"
+	| "notice_reminder"
 	| "weekly_version"
 	| "history_archive"
 	| "user_id"
@@ -322,7 +338,12 @@ export interface LocalStore
 		ReturnType<typeof createWeeklyOutbox>,
 		GoalMirror,
 		WeeklyMirror,
+		ReturnType<typeof createReminderActions>,
 		ReturnType<typeof createGoalOutbox> {
+	readNotification(
+		user: string,
+		input: LocalNotificationInput
+	): Promise<LocalNotification | null>;
 	readWidget(user: string, at: number): Promise<WidgetSnapshot | null>;
 	readInsightRange(
 		user: string,
@@ -335,6 +356,13 @@ export interface LocalStore
 		archive: HistoryArchive | null;
 	}>;
 	saveHistoryArchive(userId: string, archive: HistoryArchive): Promise<boolean>;
+	readPushBinding(user: string): Promise<string | null>;
+	setPushBinding(user: string, binding: string | null): Promise<boolean>;
+	claimPushNotice(
+		user: string,
+		notice: NotificationNotice,
+		now: number
+	): Promise<"generic" | LocalNotification["message"]>;
 	getMeta(key: MetaKey): Promise<string | null>;
 	setMeta(key: MetaKey, value: string | null): Promise<void>;
 	/**
@@ -355,6 +383,8 @@ export interface LocalStore
 	): Promise<Mirror>;
 	/** Every outbox entry, in insertion order. */
 	readOutbox(): Promise<OutboxEntry[]>;
+	/** Atomically closes reminder undo before returning a queue to the sender. */
+	readOutboxForPush(user: string): Promise<OutboxEntry[]>;
 	counts(): Promise<OutboxCounts>;
 
 	/** A local change: one transaction inserting the mutation. */
@@ -436,7 +466,8 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 		return ready;
 	};
 
-	return bindStore(db);
+	const local: LocalStore = bindStore(db, () => invalidateNotifications(local));
+	return local;
 }
 
 // Reuse getDay and localWeekly on a single transaction. Their usual nested
@@ -454,7 +485,10 @@ function readOnlyDatabase(tx: SqlExecutor): SqlDatabase {
 	};
 }
 
-function bindStore(db: () => Promise<SqlDatabase>): LocalStore {
+function bindStore(
+	db: () => Promise<SqlDatabase>,
+	onPreferencesChanged?: () => void
+): LocalStore {
 	const readOutboxWith = async (tx: SqlExecutor) =>
 		(
 			await tx.all<OutboxRow>(
@@ -487,11 +521,115 @@ function bindStore(db: () => Promise<SqlDatabase>): LocalStore {
 	};
 
 	return {
+		...createReminderActions(async (task) =>
+			(await db()).transaction((tx) => {
+				// Keep all nested repository calls in this single exclusive transaction.
+				const connection: SqlDatabase = {
+					...readOnlyDatabase(tx),
+					run: tx.run,
+					transaction: (fn) => fn(tx),
+				};
+				return task(bindStore(async () => connection));
+			})
+		),
 		...createGoalMirror(db, currentUserIdIn),
 		...createWeeklyMirror(db, currentUserIdIn),
 		...createWeeklyOutbox(db, currentUserIdIn),
 		...createGoalOutbox(db, currentUserIdIn),
 		getMeta,
+		async readPushBinding(user) {
+			return (await db()).transaction(async (tx) => {
+				if (!user || (await currentUserIdIn(tx)) !== user) return null;
+				return bindStore(async () => readOnlyDatabase(tx)).getMeta(
+					"notification_binding"
+				);
+			});
+		},
+		async setPushBinding(user, binding) {
+			return (await db()).transaction(async (tx) => {
+				if (!user || (await currentUserIdIn(tx)) !== user) return false;
+				const snapshot = bindStore(async () => readOnlyDatabase(tx));
+				if ((await snapshot.getMeta("notification_binding")) !== binding) {
+					await setMetaIn(tx, "notification_binding", binding);
+					await setMetaIn(tx, "notice_digest", null);
+					await setMetaIn(tx, "notice_reminder", null);
+				}
+				return true;
+			});
+		},
+		// One high-water mark per kind, shared by all foreground listeners. It
+		// survives restarts and never stores the notification text or a target.
+		async claimPushNotice(user, notice, now) {
+			return (await db()).transaction(async (tx) => {
+				if (!user || (await currentUserIdIn(tx)) !== user) return null;
+				const snapshot = bindStore(async () => readOnlyDatabase(tx));
+				if ((await snapshot.getMeta("notification_binding")) !== notice.binding)
+					return null;
+				const key =
+					notice.kind === "digest" ? "notice_digest" : "notice_reminder";
+				const last = await snapshot.getMeta(key);
+				if (last && last >= notice.date) return null;
+				const settings = UserSettings.safeParse(await snapshot.getSettings());
+				if (!settings.success) return null;
+				const row = await tx.first<{ seq: number; version: number }>(
+					`SELECT
+ max(coalesce((SELECT facts_seq FROM goal_sync WHERE user_id=?),0),
+ coalesce((SELECT facts_seq FROM weekly_sync WHERE user_id=?),0),
+ coalesce((SELECT snapshot_seq FROM desktop_organization WHERE user_id=?),0)) AS seq,
+ coalesce((SELECT version FROM desktop_organization WHERE user_id=?),0) AS version`,
+					[user, user, user, user]
+				);
+				if (
+					!row ||
+					!isCurrentNotice(notice, now, {
+						timezone: settings.data.timezone,
+						factsSeq: row.seq,
+						organizationVersion: row.version,
+					})
+				)
+					return null;
+				await setMetaIn(tx, key, notice.date);
+				// Local edits can supersede the server text only on a matching
+				// snapshot. Consume empty slots too so undo never revives them.
+				if (
+					notice.kind === "digest"
+						? !settings.data.morning_digest_enabled
+						: settings.data.reminder_time === null
+				)
+					return null;
+				if (
+					notice.facts_seq !== row.seq ||
+					notice.organization_version !== row.version
+				)
+					return "generic";
+				const decision = await projectNotification(snapshot, user, {
+					kind: notice.kind,
+					date: notice.date,
+					nowMs: now,
+					allowCompletion: false,
+				});
+				if (!decision || decision.status === "preserve") return "generic";
+				if (decision.status === "remove") return null;
+				return notice.show_titles && settings.data.show_titles_in_notifications
+					? decision.message
+					: "generic";
+			});
+		},
+		async readNotification(user, input) {
+			if (!user) return null;
+			const database = await db();
+			const decision = await database.transaction(async (tx) => {
+				if ((await currentUserIdIn(tx)) !== user) return null;
+				const snapshot = readOnlyDatabase(tx);
+				return projectNotification(
+					bindStore(async () => snapshot),
+					user,
+					input
+				);
+			});
+			// The account may have been replaced as the read transaction ended.
+			return (await currentUserIdIn(database)) === user ? decision : null;
+		},
 		async readWidget(user, at) {
 			if (!user) return null;
 			return (await db()).transaction(async (tx) => {
@@ -599,6 +737,23 @@ function bindStore(db: () => Promise<SqlDatabase>): LocalStore {
 		},
 		async readOutbox() {
 			return readOutboxWith(await db());
+		},
+		async readOutboxForPush(user) {
+			return (await db()).transaction(async (tx) => {
+				if (!user || (await currentUserIdIn(tx)) !== user)
+					throw new Error("Account changed");
+				const entries = await readOutboxWith(tx);
+				// A lost response cannot prove a write never reached the server.
+				// Serialize the handoff with undo, even across background processes.
+				if (
+					entries.some(
+						(e) => e.state === "pending" && e.mutation.type === "completion.set"
+					)
+				) {
+					await setMetaIn(tx, "confirmed_reminder_mutation", null);
+				}
+				return entries;
+			});
 		},
 		async counts() {
 			const rows = await (
@@ -863,6 +1018,7 @@ function bindStore(db: () => Promise<SqlDatabase>): LocalStore {
 				const userId = await currentUserIdIn(tx);
 				await writeDesktopOrganizationIn(tx, userId, org, options);
 			});
+			onPreferencesChanged?.();
 		},
 		async getRecurringOverdueFrom() {
 			const value = await getMeta("recurring_overdue_from");
@@ -880,6 +1036,7 @@ function bindStore(db: () => Promise<SqlDatabase>): LocalStore {
 		},
 		async setSettings(settings) {
 			await setMetaIn(await db(), "settings", JSON.stringify(settings));
+			onPreferencesChanged?.();
 		},
 
 		async acquireLease(owner, now, ttlMs) {

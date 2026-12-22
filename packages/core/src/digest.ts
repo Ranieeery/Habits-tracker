@@ -69,6 +69,18 @@ export function selectDigestContent(
 	today: CalendarDate,
 	options: OverdueOptions & { merges?: readonly DesktopTaskMerge[] }
 ): DigestContent {
+	return selectNotificationContent(habits, completions, today, options).content;
+}
+
+// Collect the single possible target while deciding what counts, without
+// exposing identifiers in DigestContent or matching a habit by display name.
+export function selectNotificationContent(
+	habits: readonly DigestHabit[],
+	completions: readonly CompletionFacts[],
+	today: CalendarDate,
+	options: OverdueOptions & { merges?: readonly DesktopTaskMerge[] }
+) {
+	let pendingId: string | null = null;
 	const hidden = options.merges?.length
 		? mergedSourceIds(habits, { merges: options.merges })
 		: null;
@@ -111,6 +123,7 @@ export function selectDigestContent(
 			content.todayTotal += 1;
 			if (!count.done) {
 				content.todayPending += 1;
+				pendingId = habit.id;
 				if (supported?.type === "deadline") content.dueToday.push(habit.name);
 				else if (supported && supported.type !== "weekdays") {
 					content.highlights.push(habit.name);
@@ -134,7 +147,10 @@ export function selectDigestContent(
 			content.tomorrow.push(habit.name);
 		}
 	}
-	return content;
+	return {
+		content,
+		singlePendingId: content.todayPending === 1 ? pendingId : null,
+	};
 }
 
 export interface DigestTimingInput {
@@ -191,11 +207,10 @@ export interface ShouldSendDigestInput extends DigestTimingInput {
  * tomorrow or a weekly goal is in progress.
  */
 export function shouldSendMorningDigest(input: ShouldSendDigestInput): boolean {
-	return (
-		(hasDailyContent(input.content) ||
-			(input.content.weeklyPending ?? 0) > 0) &&
-		isDigestDue(input).due
-	);
+	return hasDigestContent(input.content) && isDigestDue(input).due;
+}
+export function hasDigestContent(content: DigestContent) {
+	return hasDailyContent(content) || (content.weeklyPending ?? 0) > 0;
 }
 function hasDailyContent(content: DigestContent) {
 	return (

@@ -1,6 +1,8 @@
 // Morning digest (2.2.0): fixed 09:00 in the user's zone, independent of the
 // reminder, at most once a day, titles only when the user allows them.
 import {
+	NotificationNotice,
+	PushSubscriptionResponse,
 	WEEKLY_VERSION_HEADER,
 	type WeeklyMutation,
 	type WeeklyGoal,
@@ -11,7 +13,7 @@ import {
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { reminderState } from "../src/db/schema.ts";
+import { pushTickets, reminderState } from "../src/db/schema.ts";
 import { runScheduled } from "../src/scheduled.ts";
 import {
 	createUser,
@@ -112,7 +114,299 @@ const digestsOf = (fake: ReturnType<typeof fakePushFetch>) =>
 		.flat()
 		.filter((m) => (m.data as { kind?: string }).kind === "digest");
 
+/** Interrupt the first habits query after the cron has loaded its candidates.
+ * Use the unwrapped D1 binding for the competing write. */
+function interruptRead(write: () => Promise<void>) {
+	let pending = true;
+	return new Proxy(env.DB, {
+		get(target, key) {
+			if (key === "prepare")
+				return (sql: string) => {
+					const statement = target.prepare(sql);
+					if (!/from "habits"/i.test(sql) || !pending) return statement;
+					return new Proxy(statement, {
+						get(st, method) {
+							if (method === "bind")
+								return (...params: unknown[]) => {
+									const bound = st.bind(...params);
+									return new Proxy(bound, {
+										get(inner, name) {
+											const value = Reflect.get(inner, name, inner);
+											if (name === "raw" || name === "all")
+												return async (...args: unknown[]) => {
+													if (pending) {
+														pending = false;
+														await write();
+													}
+													return value.apply(inner, args);
+												};
+											return typeof value === "function"
+												? value.bind(inner)
+												: value;
+										},
+									});
+								};
+							const value = Reflect.get(st, method, st);
+							return typeof value === "function" ? value.bind(st) : value;
+						},
+					});
+				};
+			const value = Reflect.get(target, key, target);
+			return typeof value === "function" ? value.bind(target) : value;
+		},
+	});
+}
+
+async function registerPhone(api: TestApi, user: TestUser) {
+	const response = await api.request(
+		"/v1/push/subscriptions",
+		json(
+			{ kind: "expo", token: EXPO_TOKEN, notification_version: 1 },
+			{ method: "POST", headers: user.auth() }
+		)
+	);
+	expect(response.status).toBe(200);
+	return PushSubscriptionResponse.parse(await response.json()).subscription;
+}
+
 describe("morning digest cron", () => {
+	it.each(["transfer", "disable"])(
+		"rechecks the reminder after %s during digest delivery",
+		async (scenario) => {
+			const { api, user, fake } = await setup();
+			const other = await createUser(api, "second@example.com");
+			await registerPhone(api, user);
+			await patchSettings(api, user, { reminder_time: "09:00" });
+			const report = await runScheduled({
+				env: { ...env, ...overrides } as Env,
+				now: Date.parse(AT_0900),
+				fetch: async (input, init) => {
+					const response = await fake.fetch(input, init);
+					if (scenario === "transfer") await registerPhone(api, other);
+					else await patchSettings(api, user, { reminder_time: null });
+					return response;
+				},
+			});
+			expect(report).toMatchObject({ digests: 1, reminders: 0, sent: 1 });
+			expect(fake.expoSends().flat()).toHaveLength(1);
+			expect(await db.select().from(pushTickets)).toHaveLength(
+				scenario === "transfer" ? 0 : 1
+			);
+			const [state] = await db
+				.select()
+				.from(reminderState)
+				.where(eq(reminderState.user_id, user.id));
+			expect(state?.last_reminder_date).toBeNull();
+		}
+	);
+	it.each(["legacy privacy", "current privacy", "transfer", "facts"] as const)(
+		"leaves the slot unclaimed after a concurrent change to %s",
+		async (scenario) => {
+			const { api, user, fake } = await setup();
+			if (scenario !== "legacy privacy") await registerPhone(api, user);
+			const other = await createUser(api, "second@example.com");
+			let changed = false;
+			const monitored = interruptRead(async () => {
+				api.setNow(at(TODAY, "09:01"));
+				if (scenario === "transfer") await registerPhone(api, other);
+				else if (scenario === "facts")
+					await createHabit(api, user, {
+						name: "Chegou",
+						schedule: { type: "once", date: TODAY },
+						start_date: TODAY,
+					});
+				else
+					await patchSettings(api, user, {
+						show_titles_in_notifications: false,
+					});
+				changed = true;
+			});
+			const report = await runScheduled({
+				env: { ...env, ...overrides, DB: monitored } as Env,
+				now: Date.parse(AT_0900),
+				fetch: fake.fetch,
+			});
+			expect(changed).toBe(true);
+			expect(fake.expoSends().flat()).toHaveLength(0);
+			expect(report.sent).toBe(0);
+			expect(
+				await db
+					.select()
+					.from(reminderState)
+					.where(eq(reminderState.user_id, user.id))
+			).toEqual([]);
+			const next = await runCron(at(TODAY, "09:15"), fake);
+			expect(next.sent).toBe(scenario === "transfer" ? 0 : 1);
+			if (scenario.endsWith("privacy"))
+				expect(JSON.stringify(digestsOf(fake))).not.toMatch(/filtro|Consulta/);
+		}
+	);
+	it("caps a 23:45 reminder at the local midnight even when UTC is already Sunday", async () => {
+		const { api, user, fake } = await setup();
+		const device = await registerPhone(api, user);
+		await patchSettings(api, user, { reminder_time: "23:45" });
+		const date = "2026-11-21";
+		const now = at(date, "23:45");
+		expect((await runCron(now, fake)).sent).toBe(1);
+		const [message] = fake.expoSends().flat();
+		expect(message).toMatchObject({ ttl: 900 });
+		expect(
+			NotificationNotice.parse(
+				JSON.parse((message!.data as { notice: string }).notice)
+			)
+		).toMatchObject({
+			date,
+			binding: device.notification_binding,
+			kind: "reminder",
+			expires_at: Date.parse(at("2026-11-22", "00:00")),
+		});
+		expect((await runCron(at("2026-11-22", "00:00"), fake)).sent).toBe(0);
+	});
+	it("delivers each slot once to mixed installs with constant D1 cost", async () => {
+		async function measure(extra: number) {
+			const { api, user, fake } = await setup();
+			for (let i = 0; i < extra; i++) {
+				await createHabit(api, user, {
+					name: "Privado " + i,
+					schedule: { type: "once", date: TODAY },
+					start_date: TODAY,
+				});
+			}
+			await patchSettings(api, user, {
+				reminder_time: "09:00",
+				show_titles_in_notifications: false,
+			});
+			const register = async (body: unknown) => {
+				const response = await api.request(
+					"/v1/push/subscriptions",
+					json(body, { method: "POST", headers: user.auth() })
+				);
+				expect(response.status).toBe(200);
+				return PushSubscriptionResponse.parse(await response.json())
+					.subscription;
+			};
+			const token = "ExponentPushToken[new-phone]";
+			const device = await register({
+				kind: "expo",
+				token,
+				notification_version: 1,
+			});
+			await register({
+				kind: "webpush",
+				endpoint: "https://push.example.com/browser",
+				keys: await newWebPushKeys(),
+			});
+
+			// Count individual prepared statements, including those in batches.
+			let statements = 0;
+			const monitored = new Proxy(env.DB, {
+				get(target, key) {
+					if (key === "prepare")
+						return (sql: string) => {
+							statements++;
+							return target.prepare(sql);
+						};
+					const value = Reflect.get(target, key, target);
+					return typeof value === "function" ? value.bind(target) : value;
+				},
+			});
+			const now = Date.parse(AT_0900);
+			const report = await runScheduled({
+				env: { ...env, ...overrides, DB: monitored } as Env,
+				now,
+				fetch: fake.fetch,
+			});
+			expect(report).toMatchObject({ digests: 1, reminders: 1, sent: 6 });
+			expect(statements).toBeGreaterThan(0);
+			expect(statements).toBeLessThanOrEqual(50);
+			expect(await runCron(AT_0900, fake)).toMatchObject({ sent: 0 });
+			expect(fake.web().map((r) => r.headers.get("Topic"))).toEqual([
+				"digest",
+				"reminder",
+			]);
+			const messages = fake.expoSends().flat();
+			expect(messages).toHaveLength(4);
+			expect(JSON.stringify(messages)).not.toMatch(
+				/filtro|Consulta|Privado|owner@/
+			);
+			expect(JSON.stringify(messages)).not.toContain(user.id);
+			const legacy = messages.filter((m) => m.to === EXPO_TOKEN);
+			expect(legacy.map((m) => m.data)).toEqual([
+				{ kind: "digest", url: "/day/hoje" },
+				{ kind: "reminder", url: "/day/hoje" },
+			]);
+			const modern = messages.filter((m) => m.to === token);
+			expect(modern).toHaveLength(2);
+			const sizes = modern.map((message, i) => {
+				const kind = i === 0 ? "digest" : "reminder";
+				expect(message.body).toBe(legacy[i]?.body);
+				expect(String(message.body).length).toBeLessThanOrEqual(240);
+				expect(message.data).toEqual({
+					kind,
+					url: "/day/hoje",
+					notice: expect.any(String),
+				});
+				const notice = NotificationNotice.parse(
+					JSON.parse((message.data as { notice: string }).notice)
+				);
+				expect(notice).toEqual({
+					v: 1,
+					kind,
+					date: TODAY,
+					binding: device.notification_binding,
+					generated_at: now,
+					expires_at: now + (i === 0 ? 6 : 12) * 3600000,
+					facts_seq: expect.any(Number),
+					organization_version: 0,
+					show_titles: false,
+				});
+				expect(notice.facts_seq).toBeGreaterThan(0);
+				return new TextEncoder().encode(JSON.stringify(message)).byteLength;
+			});
+			expect(Math.max(...sizes)).toBeLessThan(1024);
+			return statements;
+		}
+		const baseline = await measure(0);
+		expect(baseline).toBe(16);
+		await resetDb();
+		expect(await measure(9)).toBe(baseline);
+	});
+
+	it("keeps both slots open for a late sync and sends only the legacy payload once", async () => {
+		const { api, user, fake } = await accountWithDevice();
+		api.setNow(AT_0900);
+		await patchSettings(api, user, { reminder_time: "09:00" });
+		expect(await runCron(AT_0900, fake)).toMatchObject({
+			digests: 0,
+			reminders: 0,
+		});
+		const add = (name: string) =>
+			createHabit(api, user, {
+				name,
+				schedule: { type: "once", date: TODAY },
+				start_date: TODAY,
+			});
+		api.setNow(at(TODAY, "09:12"));
+		await add("Ler");
+		expect(await runCron(at(TODAY, "09:15"), fake)).toMatchObject({
+			digests: 1,
+			reminders: 1,
+		});
+		api.setNow(at(TODAY, "09:20"));
+		await add("Estudar");
+		expect(await runCron(at(TODAY, "09:30"), fake)).toMatchObject({
+			digests: 0,
+			reminders: 0,
+		});
+		const messages = fake.expoSends().flat();
+		expect(messages.map((m) => m.data)).toEqual([
+			{ kind: "digest", url: "/day/hoje" },
+			{ kind: "reminder", url: "/day/hoje" },
+		]);
+		expect(messages[0]?.body).toContain("Ler");
+		expect(messages[1]?.body).toBe("Você tem 1 hábito pendente hoje.");
+	});
+
 	it("sends today's highlights, the total and tomorrow's single date at 09:00", async () => {
 		const { fake } = await setup();
 
