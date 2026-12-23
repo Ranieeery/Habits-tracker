@@ -118,6 +118,146 @@ function serverHabit(server: FakeServer, name = "Ler"): string {
 }
 
 describe("sync engine", () => {
+	it.each([
+		"push",
+		"lost response",
+		"pull",
+		"settings",
+		"weekly",
+		"weekly storage",
+	] as const)(
+		"preserves today's completion across a %s failure and a restart",
+		async (stage) => {
+			const db = openNodeDatabase();
+			const open = () => createLocalStore(async () => db);
+			const server = createFakeServer(NOW);
+			server.settings.timezone = "Asia/Karachi";
+			const habitId = serverHabit(server);
+			let failWeekly = false;
+			const failure = {
+				kind: "transient",
+				status: 503,
+				retryAfterMs: null,
+			} as const;
+			server.weekly = {
+				pull: async () => {
+					if (failWeekly) {
+						failWeekly = false;
+						throw new TransportError(failure);
+					}
+					return {
+						protocol: 1,
+						weekly_version: 1,
+						routines: [],
+						entries: [],
+						facts_seq: server.state.completions.size + 1,
+						cursor: "weekly",
+						has_more: false,
+					};
+				},
+				push: async () => {
+					throw Error("Unexpected weekly write");
+				},
+			};
+			const { engine, repository, store } = await setup({
+				server,
+				store: open(),
+			});
+			expect(await engine.sync("launch")).toBe("synced");
+			await repository.setCompletion(habitId, TODAY, true);
+			if (stage === "weekly storage") {
+				await db.exec(
+					"CREATE TRIGGER interrupt_weekly BEFORE INSERT ON meta WHEN NEW.key='weekly_version' BEGIN SELECT RAISE(ABORT, 'interrupted'); END;"
+				);
+			} else if (stage === "weekly") failWeekly = true;
+			else if (stage === "lost response") server.dropNextPushResponse();
+			else server.failNext(stage, failure);
+			expect(await engine.sync("write")).toBe(
+				stage === "lost response" ? "offline" : "failed"
+			);
+			expect(engine.getStatus().state).toBe(
+				stage === "lost response" ? "offline" : "error"
+			);
+			expect((await repository.getDay(TODAY)).completed_habit_ids).toEqual([
+				habitId,
+			]);
+			expect(server.state.completions.size).toBe(stage === "push" ? 0 : 1);
+			const queued = await store.readOutbox();
+			const expected =
+				stage === "pull"
+					? ["applied"]
+					: stage === "push" || stage === "lost response"
+						? ["pending"]
+						: [];
+			expect(queued.map((entry) => entry.state)).toEqual(expected);
+			if (stage === "weekly storage")
+				await db.exec("DROP TRIGGER interrupt_weekly");
+			await engine.stop();
+			const reopened = await setup({ server, store: open() });
+			expect(
+				(await reopened.repository.getDay(TODAY)).completed_habit_ids
+			).toEqual([habitId]);
+			expect(await reopened.engine.sync("launch")).toBe("synced");
+			expect(await reopened.store.readOutbox()).toEqual([]);
+			expect(server.state.completions.size).toBe(1);
+			expect(
+				new Set(server.calls.push.flat().map((m) => m.mutation_id)).size
+			).toBe(1);
+			expect(
+				(await reopened.repository.getDay(TODAY)).completed_habit_ids
+			).toEqual([habitId]);
+			expect(reopened.engine.getStatus()).toMatchObject({
+				state: "idle",
+				error: null,
+				pending: 0,
+			});
+			await reopened.engine.stop();
+		}
+	);
+
+	it("keeps a completion visible when a foreground pull overlaps a write and settings fail", async () => {
+		const { server, store, repository, engine, setNow } = await setup();
+		const id = serverHabit(server);
+		expect(await engine.sync("launch")).toBe("synced");
+		const pull = server.pull.bind(server);
+		const started = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		server.pull = async (...args) => {
+			const page = await pull(...args);
+			started.resolve();
+			await resume.promise;
+			return page;
+		};
+		server.failNext("settings", {
+			kind: "transient",
+			status: 503,
+			retryAfterMs: null,
+		});
+		const foreground = engine.sync("foreground");
+		await started.promise;
+		await repository.setCompletion(id, TODAY, true);
+		const queued = engine.sync("write");
+		resume.resolve();
+		expect(await foreground).toBe("failed");
+		expect(await queued).toBe("skipped");
+		expect(engine.getStatus()).toMatchObject({ state: "error", pending: 1 });
+		expect((await repository.getDay(TODAY)).completed_habit_ids).toEqual([id]);
+		expect(server.calls.push).toHaveLength(0);
+		const retryAt = engine.getStatus().nextRetryAt;
+		if (retryAt === null) throw Error("Missing retry");
+		setNow(retryAt);
+		expect(await engine.sync("retry")).toBe("synced");
+		expect(engine.getStatus()).toMatchObject({
+			state: "idle",
+			pending: 0,
+			error: null,
+		});
+		expect(server.calls.push.flat()).toHaveLength(1);
+		expect(await store.readOutbox()).toEqual([]);
+		expect((await repository.getDay(TODAY)).completed_habit_ids).toEqual([id]);
+		await engine.stop();
+	});
+
 	it("leaves room for reminder undo, then returns to normal sync timing", async () => {
 		const { engine, pending } = await setup();
 		engine.notifyLocalWrite(6000);

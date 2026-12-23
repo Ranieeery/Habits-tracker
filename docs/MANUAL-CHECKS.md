@@ -4,6 +4,31 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.52.0 · Investigação da sincronização
+
+Em 23/12/2026, os [testes do mecanismo de sincronização](../apps/mobile/src/data/sync/engine.test.ts) usaram SQLite em memória, um servidor simulado e falhas controladas. O objetivo era entender o [erro observado no Galaxy](#2520--entrega-real-no-galaxy).
+
+| Interrupção                                                                          | Situação antes da recuperação                                          |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| Envio recusado temporariamente                                                       | Uma alteração pendente e nenhuma conclusão no servidor                 |
+| Resposta perdida após o aceite                                                       | Uma alteração pendente e uma conclusão no servidor                     |
+| Leitura das alterações após o aceite                                                 | Alteração aceita na fila, aguardando atualização local                 |
+| Leitura das preferências, leitura semanal ou gravação semanal interrompida no SQLite | Uma conclusão no servidor e fila diária vazia, mesmo com erro no ciclo |
+| Retorno ao app durante uma gravação, com falha ao ler preferências                   | Envio adiado até a próxima tentativa, com uma alteração pendente       |
+
+A consulta local de Hoje manteve 1 de 1 nos sete cenários. Nos seis primeiros, recriar o mecanismo sobre o mesmo banco e sincronizar deixou a fila vazia e uma única conclusão no servidor. No último, a nova tentativa recuperou a sincronização sem reiniciar.
+
+O indicador de erro resume o ciclo inteiro. Uma falha posterior ao envio pode aparecer mesmo quando a conclusão já foi aceita. A queda para 0 de 1 não se repetiu na leitura local. Estes testes não renderizam a tela, não exercitam o cache do React Query e não usam o adaptador SQLite do Android. A causa da divergência visual continua indeterminada.
+
+## 2.52.0 · Validações sem aparelho
+
+Em 23/12/2026, os ensaios usaram dados sintéticos. O navegador acessou a API e o D1 de desenvolvimento em uma cópia isolada.
+
+- **Regressão automatizada.** Os 2.121 testes dos sete pacotes passaram considerando as reexecuções. Um teste da API excedeu cinco segundos na primeira execução. Os 380 passaram com três processos. Na web, quatro testes falharam na execução conjunta, três por tempo excedido. Os 59 testes dos três arquivos afetados passaram com um processo. Os limites de tempo não foram alterados.
+- **Avisos da API no Android.** Em um ensaio temporário, o [envio da API](../apps/api/src/push/dispatch.ts) serializou lembrete, resumo e teste para três destinos simulados, dois com vínculos distintos e um legado. O transporte capturou nove mensagens, quatro com identificação. A [leitura em primeiro plano](../apps/mobile/src/features/notifications/foreground.ts) aceitou o primeiro lembrete e ignorou sua repetição. Após concluir a última tarefa offline e reabrir o armazenamento SQLite, a [reconciliação](../apps/mobile/src/features/notifications/tray.ts) retirou somente esse lembrete. O resumo com prazo para amanhã permaneceu. Desfazer manteve oito avisos. O ensaio simulou o transporte e a bandeja, sem entrega pelo Firebase ou execução no Android.
+- **Web com teclado.** Em Chromium com movimento reduzido, Enter abriu a criação e o filtro do mapa. Escape devolveu o foco ao botão de origem em ambos. Em Ajustes, abrir e fechar a exportação manteve o foco em Exportar. A escolha de tema claro persistiu após recarregar.
+- **Largura da web.** Em Hoje, Insights, Hábitos e Ajustes a largura do documento coincidiu com a janela em 320, 390 e 1.280 px, com 844 px de altura. O ensaio no tema escuro usou a cópia da 2.51.0 e o claro usou a 2.52.0. A única diferença na web foi a versão. A medição não verifica recortes internos ou leitura pelo TalkBack.
+
 ## 2.51.0 · Conta de teste local
 
 Em 22/12/2026, a web rodou em Chromium com D1 local separado, conta sintética e dados de exemplo. A validação usou o código da 2.51.0. Os resultados abaixo não cobrem o serviço de produção.
@@ -58,6 +83,23 @@ Em 22/12/2026, a árvore de acessibilidade do build 17 mostrou **Ver evolução*
 - [ ] Conferir temas, nomes longos, fonte ampliada, foco ao fechar o menu e leitura dos ícones com TalkBack. Conferir Hoje e Insights sem os controles de gerenciamento.
 
 ## P6 Viabilidade das notificações no Android
+
+**2.52.0 · Retirada seletiva**
+
+- [x] Em 23/12/2026, o Galaxy S23 Ultra executou o Habits QA 2.52.0, sem internet, com SQLite local e quatro notificações sintéticas. O Android acrescentou uma entrada de agrupamento. A primeira conferência retirou apenas o aviso vencido. Ocultar nomes retirou o aviso atual. Permaneceram o teste, o aviso de outro vínculo e o agrupamento.
+- [x] Em outra rodada, o botão Descartar do ensaio removeu o aviso atual pela API nativa. A conferência seguinte retirou o vencido e não recriou o descartado. Na última rodada, sair da conta sintética retirou os dois avisos do vínculo anterior. A cópia foi desinstalada e a contagem de avisos do pacote voltou a zero. O ensaio não cobriu o gesto de deslizar, a tela bloqueada nem o transporte remoto.
+
+### 2.52.0 · Entrega real no Galaxy
+
+Em 23/12/2026, o Galaxy S23 Ultra recebeu avisos do Habits QA com a conta sintética no fuso Asia/Karachi. O evento agendado foi disparado manualmente no Wrangler local dentro da janela dos dois avisos. O envio passou pelo Expo e pelo Firebase reais. A pontualidade do cron de produção não foi avaliada.
+
+- **Preparação.** A configuração do Firebase continha duas chaves. O primeiro APK usou a chave do pacote principal e recebeu 403 no registro. A cópia recompilada apenas com a chave de teste registrou o dispositivo. Após duas recusas por `InvalidCredentials`, associar a credencial FCM V1 existente ao pacote de teste no EAS permitiu a entrega. As reservas diárias foram reiniciadas apenas na base sintética entre rodadas.
+- **App aberto.** A cópia com diagnóstico identificou os dois avisos. Ao interromper somente o acesso USB à API e concluir a única tarefa do dia, Hoje passou a 1 de 1 com uma alteração pendente. O lembrete saiu e o resumo com prazo para amanhã permaneceu. A reconexão sincronizou a conclusão. Desmarcar a tarefa não recriou o lembrete. Tocar no resumo abriu Hoje.
+- **Segundo plano.** Na primeira rodada, Hoje mostrou erro de sincronização e continuou em 0 de 1 após marcar, embora a API tenha recebido a conclusão após reconectar. Reabrir restaurou 1 de 1, mas o lembrete permaneceu. Na repetição, o Expo apresentou as três entradas (dois avisos e o agrupamento) como externas e sem o campo `notice` esperado. A retirada seletiva preservou essas entradas. A causa do erro de sincronização inicial não foi isolada.
+- **Limpeza.** Cópia removida, nenhum aviso do QA restante, encaminhamento USB desfeito, servidor local encerrado e inscrição e recibos de teste removidos da base local. Permanecem o cadastro do QA no Firebase e a associação no EAS.
+- [ ] Validar a retirada em segundo plano com identificação segura, o botão Desfazer, o descarte manual e a troca de conta entre avisos reais. Não identificar pelo texto nem apagar a bandeja inteira.
+
+**2.51.0 · Produção e protótipo**
 
 ### 22/12/2026 · Build 17 e ensaio isolado
 

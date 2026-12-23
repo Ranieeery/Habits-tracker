@@ -1,6 +1,6 @@
 # P6 · Notificações e experiência offline
 
-**Publicado até a 2.51.0, build 17.** As etapas 1 e 3 e as partes das etapas 4 e 5 que funcionam dentro do app estão em produção. A validação física da etapa 2 foi parcial. A bandeja mantém o toque padrão. Acompanhar as pendências no [roadmap](ROADMAP.md#p6--notificações-e-experiência-offline). Os critérios abaixo descrevem o comportamento pretendido.
+**Encerrado funcionalmente em 23/12/2026.** O build 17 foi distribuído com a 2.51.0. Na 2.52.0, a [entrega real no Galaxy](MANUAL-CHECKS.md#2520--entrega-real-no-galaxy) funcionou com o app aberto e em segundo plano. A retirada seletiva funcionou com o app aberto. O [roadmap](ROADMAP.md#limitações-conhecidas-do-p6) registra as limitações aceitas. A retirada em segundo plano, a substituição silenciosa e a conclusão direta ficam como evoluções futuras. A matriz abaixo também inclui verificações da etapa final de qualidade.
 
 ## Resultado esperado
 
@@ -112,6 +112,8 @@ No [ensaio com D1 isolado](../apps/api/test/digest.test.ts), dois registros Expo
 **Aceite.** Duas instalações Android de versões diferentes e um navegador recebem o formato compatível no mesmo ciclo. Uma repetição do cron não duplica o envio. Trocar a conta do aparelho invalida a associação antiga. Medir consultas, tamanho das mensagens e envios sem criar uma consulta por hábito.
 
 ## 4. Reconciliação local e resumo da manhã
+
+**2.52.0.** A [retirada seletiva](ARCHITECTURE.md#notificações-push-e-cron) preserva o resumo quando ainda há conteúdo relevante. Ocultar nomes retira avisos identificados que poderiam exibi-los. A substituição silenciosa foi adiada. O toque padrão e a confirmação dentro do app permanecem iguais. Ver [validações no Android](MANUAL-CHECKS.md#p6-viabilidade-das-notificações-no-android).
 
 **Resultado local da 2.49.0.** O Android oferece o resumo em Hoje mesmo sem receber push. Os [testes da consulta](../apps/mobile/src/features/notifications/day-summary.test.ts) cobrem a janela no fuso da conta, alteração offline, virada para o meio-dia, sessão, preferências e leituras concorrentes. Nos [testes de recebimento](../apps/mobile/src/features/notifications/foreground.test.ts), a conclusão da última pendência offline suprimiu o lembrete interno e preservou o resumo com vencimento amanhã. Dados remotos mais novos ou espelho incompleto preservaram uma indicação genérica.
 

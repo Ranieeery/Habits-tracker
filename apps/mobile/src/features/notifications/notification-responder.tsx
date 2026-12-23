@@ -4,6 +4,8 @@ import {
 	refreshNotifications,
 } from "@/data/notification-revision.ts";
 import { useReminderReview } from "./use-reminder-review.tsx";
+import { AppState, Platform } from "react-native";
+import { watchTray } from "./tray.ts";
 import { foregroundNotice } from "./foreground.ts";
 import { useServices } from "@/data/services.ts";
 import { notificationSession } from "@/data/push-registration.ts";
@@ -51,6 +53,27 @@ export function NotificationResponder() {
 	const { openExpandedHistory, returnToToday } = useTodayState();
 	const today = useToday();
 	useSyncPushRegistration();
+	useEffect(() => {
+		if (Platform.OS !== "android") return;
+		const watcher = watchTray(services, {
+			list: Notifications.getPresentedNotificationsAsync,
+			dismiss: Notifications.dismissNotificationAsync,
+		});
+		const app = AppState.addEventListener("change", (state) => {
+			if (state === "active") watcher.refresh();
+		});
+		return () => {
+			app.remove();
+			watcher.stop();
+		};
+	}, [
+		services,
+		today,
+		timezone,
+		morning_digest_enabled,
+		reminder_time,
+		show_titles_in_notifications,
+	]);
 
 	useEffect(() => {
 		const open = (response: Notifications.NotificationResponse) => {

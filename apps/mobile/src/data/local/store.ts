@@ -34,6 +34,7 @@ import {
 	habitDependency,
 	isCalendarDate,
 	isCurrentNotice,
+	todayIn,
 	remapIds,
 } from "@habits/core";
 import {
@@ -358,6 +359,11 @@ export interface LocalStore
 	saveHistoryArchive(userId: string, archive: HistoryArchive): Promise<boolean>;
 	readPushBinding(user: string): Promise<string | null>;
 	setPushBinding(user: string, binding: string | null): Promise<boolean>;
+	shouldDismissNotice(
+		user: string,
+		notice: NotificationNotice,
+		now: number
+	): Promise<boolean>;
 	claimPushNotice(
 		user: string,
 		notice: NotificationNotice,
@@ -470,6 +476,17 @@ export function createLocalStore(open: () => Promise<SqlDatabase>): LocalStore {
 	return local;
 }
 
+function noticeVersions(tx: SqlExecutor, user: string) {
+	return tx.first<{ seq: number; version: number }>(
+		`SELECT
+ max(coalesce((SELECT facts_seq FROM goal_sync WHERE user_id=?),0),
+ coalesce((SELECT facts_seq FROM weekly_sync WHERE user_id=?),0),
+ coalesce((SELECT snapshot_seq FROM desktop_organization WHERE user_id=?),0)) AS seq,
+ coalesce((SELECT version FROM desktop_organization WHERE user_id=?),0) AS version`,
+		[user, user, user, user]
+	);
+}
+
 // Reuse getDay and localWeekly on a single transaction. Their usual nested
 // read transactions must use this executor rather than queue behind themselves.
 function readOnlyDatabase(tx: SqlExecutor): SqlDatabase {
@@ -557,6 +574,48 @@ function bindStore(
 				return true;
 			});
 		},
+		// Reading the tray must never consume a foreground delivery.
+		async shouldDismissNotice(user, notice, now) {
+			return (await db()).transaction(async (tx) => {
+				if (!user || (await currentUserIdIn(tx)) !== user) return false;
+				const snapshot = bindStore(async () => readOnlyDatabase(tx));
+				if ((await snapshot.getMeta("notification_binding")) !== notice.binding)
+					return false;
+				const settings = UserSettings.safeParse(await snapshot.getSettings());
+				if (!settings.success || now < notice.generated_at) return false;
+				const prefs = settings.data;
+				const today = todayIn(prefs.timezone, now);
+				if (now >= notice.expires_at || notice.date < today) return true;
+				if (notice.show_titles && !prefs.show_titles_in_notifications)
+					return true;
+				if (
+					notice.kind === "digest"
+						? !prefs.morning_digest_enabled
+						: prefs.reminder_time === null
+				)
+					return true;
+				if (
+					notice.date !== today ||
+					notice.date !== todayIn(prefs.timezone, notice.generated_at)
+				)
+					return false;
+				// A delayed pull must not turn a newer push into an empty day.
+				const row = await noticeVersions(tx, user);
+				if (
+					!row ||
+					row.seq < notice.facts_seq ||
+					row.version < notice.organization_version
+				)
+					return false;
+				const decision = await projectNotification(snapshot, user, {
+					kind: notice.kind,
+					date: notice.date,
+					nowMs: now,
+					allowCompletion: false,
+				});
+				return decision?.status === "remove";
+			});
+		},
 		// One high-water mark per kind, shared by all foreground listeners. It
 		// survives restarts and never stores the notification text or a target.
 		async claimPushNotice(user, notice, now) {
@@ -571,14 +630,7 @@ function bindStore(
 				if (last && last >= notice.date) return null;
 				const settings = UserSettings.safeParse(await snapshot.getSettings());
 				if (!settings.success) return null;
-				const row = await tx.first<{ seq: number; version: number }>(
-					`SELECT
- max(coalesce((SELECT facts_seq FROM goal_sync WHERE user_id=?),0),
- coalesce((SELECT facts_seq FROM weekly_sync WHERE user_id=?),0),
- coalesce((SELECT snapshot_seq FROM desktop_organization WHERE user_id=?),0)) AS seq,
- coalesce((SELECT version FROM desktop_organization WHERE user_id=?),0) AS version`,
-					[user, user, user, user]
-				);
+				const row = await noticeVersions(tx, user);
 				if (
 					!row ||
 					!isCurrentNotice(notice, now, {

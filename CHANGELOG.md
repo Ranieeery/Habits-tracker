@@ -8,6 +8,14 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+## [2.52.0] - 2026-12-23
+
+### Changed
+
+- Version 2.52.0 lets Android remove identified notifications that have expired, lost their last pending item or no longer match notification preferences. Dismissed alerts stay dismissed. Notifications received in the background may require manual dismissal if Android does not provide enough information to identify them.
+
+## Versions 2.16.3 through 2.51.0
+
 ### Changed
 
 - Version 2.51.0 groups progress, quick entries and overdue actions inside each Android habit card in Active and History. The chart opens progress details. The overflow menu includes linked occurrences and moving items between General and Archived. Cancelled tasks distinguish a previous completion from the current status.
