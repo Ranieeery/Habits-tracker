@@ -1,5 +1,6 @@
 // The registration cache belongs to a signed-in session, not just a device.
 // SQLite also checks the account inside each binding read/write.
+import { invalidateNotifications } from "./notification-revision.ts";
 import { isUnauthorized } from "./errors.ts";
 import type { Services } from "./services.ts";
 
@@ -21,6 +22,31 @@ type Deps = {
 	expireSession: Services["expireSession"];
 };
 
+const releases = new WeakMap<Store, (binding: string) => void>();
+export function onBindingReleased(
+	local: Store,
+	listener: (binding: string) => void
+) {
+	releases.set(local, listener);
+	return () => {
+		if (releases.get(local) === listener) releases.delete(local);
+	};
+}
+async function clearBinding(
+	local: Store,
+	owner: string,
+	current: Registration
+) {
+	const listener = releases.get(local);
+	const previous = listener
+		? await local.readPushBinding(owner).catch(() => null)
+		: null;
+	if (current !== registrations.get(local)) return;
+	if (await local.setPushBinding(owner, null)) {
+		invalidateNotifications(local);
+		if (previous) listener?.(previous);
+	}
+}
 class Registration {
 	controller = new AbortController();
 	token: string | null = null;
@@ -54,7 +80,7 @@ export async function invalidatePushRegistration(local: Store) {
 	try {
 		const owner = await local.getMeta("user_id");
 		if (owner && current === registrations.get(local)) {
-			await local.setPushBinding(owner, null);
+			await clearBinding(local, owner, current);
 		}
 	} catch {
 		// Never prevent sign-out. The session remains blocked.
@@ -98,7 +124,7 @@ async function register(
 	if (device && device.token === current.token) return true;
 	if (!device || current.token) {
 		current.token = null;
-		await local.setPushBinding(owner, null);
+		await clearBinding(local, owner, current);
 	}
 	if (!device || (await local.getMeta("user_id")) !== owner || signal.aborted)
 		return false;
@@ -114,6 +140,7 @@ async function register(
 			subscription.notification_binding ?? null
 		);
 		if (!saved || signal.aborted) return false;
+		invalidateNotifications(local);
 		await pushDevice.storeId(subscription.id);
 		if (signal.aborted) return false;
 		current.token = device.token;

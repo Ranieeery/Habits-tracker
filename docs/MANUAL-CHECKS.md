@@ -4,7 +4,78 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## 2.52.0 · Investigação da sincronização
+
+Em 23/12/2026, os [testes do mecanismo de sincronização](../apps/mobile/src/data/sync/engine.test.ts) usaram SQLite em memória, um servidor simulado e falhas controladas. O objetivo era entender o [erro observado no Galaxy](#2520--entrega-real-no-galaxy).
+
+| Interrupção                                                                          | Situação antes da recuperação                                          |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| Envio recusado temporariamente                                                       | Uma alteração pendente e nenhuma conclusão no servidor                 |
+| Resposta perdida após o aceite                                                       | Uma alteração pendente e uma conclusão no servidor                     |
+| Leitura das alterações após o aceite                                                 | Alteração aceita na fila, aguardando atualização local                 |
+| Leitura das preferências, leitura semanal ou gravação semanal interrompida no SQLite | Uma conclusão no servidor e fila diária vazia, mesmo com erro no ciclo |
+| Retorno ao app durante uma gravação, com falha ao ler preferências                   | Envio adiado até a próxima tentativa, com uma alteração pendente       |
+
+A consulta local de Hoje manteve 1 de 1 nos sete cenários. Nos seis primeiros, recriar o mecanismo sobre o mesmo banco e sincronizar deixou a fila vazia e uma única conclusão no servidor. No último, a nova tentativa recuperou a sincronização sem reiniciar.
+
+O indicador de erro resume o ciclo inteiro. Uma falha posterior ao envio pode aparecer mesmo quando a conclusão já foi aceita. A queda para 0 de 1 não se repetiu na leitura local. Estes testes não renderizam a tela, não exercitam o cache do React Query e não usam o adaptador SQLite do Android. A causa da divergência visual continua indeterminada.
+
+## 2.52.0 · Validações sem aparelho
+
+Em 23/12/2026, os ensaios usaram dados sintéticos. O navegador acessou a API e o D1 de desenvolvimento em uma cópia isolada.
+
+- **Regressão automatizada.** Os 2.121 testes dos sete pacotes passaram considerando as reexecuções. Um teste da API excedeu cinco segundos na primeira execução. Os 380 passaram com três processos. Na web, quatro testes falharam na execução conjunta, três por tempo excedido. Os 59 testes dos três arquivos afetados passaram com um processo. Os limites de tempo não foram alterados.
+- **Avisos da API no Android.** Em um ensaio temporário, o [envio da API](../apps/api/src/push/dispatch.ts) serializou lembrete, resumo e teste para três destinos simulados, dois com vínculos distintos e um legado. O transporte capturou nove mensagens, quatro com identificação. A [leitura em primeiro plano](../apps/mobile/src/features/notifications/foreground.ts) aceitou o primeiro lembrete e ignorou sua repetição. Após concluir a última tarefa offline e reabrir o armazenamento SQLite, a [reconciliação](../apps/mobile/src/features/notifications/tray.ts) retirou somente esse lembrete. O resumo com prazo para amanhã permaneceu. Desfazer manteve oito avisos. O ensaio simulou o transporte e a bandeja, sem entrega pelo Firebase ou execução no Android.
+- **Web com teclado.** Em Chromium com movimento reduzido, Enter abriu a criação e o filtro do mapa. Escape devolveu o foco ao botão de origem em ambos. Em Ajustes, abrir e fechar a exportação manteve o foco em Exportar. A escolha de tema claro persistiu após recarregar.
+- **Largura da web.** Em Hoje, Insights, Hábitos e Ajustes a largura do documento coincidiu com a janela em 320, 390 e 1.280 px, com 844 px de altura. O ensaio no tema escuro usou a cópia da 2.51.0 e o claro usou a 2.52.0. A única diferença na web foi a versão. A medição não verifica recortes internos ou leitura pelo TalkBack.
+
+## 2.51.0 · Conta de teste local
+
+Em 22/12/2026, a web rodou em Chromium com D1 local separado, conta sintética e dados de exemplo. A validação usou o código da 2.51.0. Os resultados abaixo não cobrem o serviço de produção.
+
+- **Hoje e Histórico.** Marcar uma rotina levou o total de 2/9 para 3/9 e Desfazer restaurou 2/9. Com uma nova tarefa, concluir levou de 2/11 para 3/11, a tarefa apareceu em Geral com a data correta e desmarcar restaurou 2/11. A busca em Geral encontrou a rotina de Arquivados com o selo correto. A movimentação nos dois sentidos atualizou os totais. Reordenar por seta persistiu após recarregar e a ordem inicial foi restaurada.
+- **Metas e Insights.** A meta diária ficou em 2 de 10 páginas. A evolução individual mostrou o saldo de hoje fora das taxas encerradas. A meta semanal ficou em 15 min de 2 h e a revisão da semana atual indicou 1 h 45 min restantes. Conferidas as consultas de 4 e 12 semanas e a navegação da semana encerrada até a atual.
+- **Interface.** O tema claro persistiu após recarregar e foi possível voltar ao escuro. Hoje, Hábitos, Insights e Ajustes não excederam 390 px de largura no teste de 390 × 844. A web voltou a mostrar a tarefa após reconectar e recarregar.
+- **Exportação.** Baixados o JSON e os três CSVs. Na seleção de 30 dias houve 176 ocorrências e dois lançamentos. Identificadores e valores dos dois lançamentos conferiram com o JSON após converter os milésimos de quantidade. O CSV semanal trouxe apenas o cabeçalho, pois o primeiro sábado da meta estava fora do intervalo. Falta verificar uma semana encerrada e a abertura no LibreOffice.
+
+### Android e web na mesma conta de teste
+
+No Galaxy S23 Ultra, o ensaio usou um APK ARM64 local da 2.51.0 com identificador próprio, sem Firebase nem OTA, e o mesmo D1 de teste da web. A interrupção foi limitada ao encaminhamento da API por USB. O Android manteve a conexão de rede. O teste de reinício encerrou e reabriu o processo do app.
+
+| Observação                             | Android                 | Web                     |
+| -------------------------------------- | ----------------------- | ----------------------- |
+| Após o primeiro login                  | 2/11, 2 páginas, 15 min | 2/11, 2 páginas, 15 min |
+| Sem acesso à API, após reabrir o app   | 3/11, 2 páginas, 30 min | 2/11, 2 páginas, 15 min |
+| Após reconectar e retomar o app        | 3/11, 2 páginas, 30 min | 3/11, 2 páginas, 30 min |
+| Após incrementar pelo cartão de Ativos | 3/11, 4 páginas, 30 min | 3/11, 4 páginas, 30 min |
+
+- **Fila e resumo.** Marcar, desmarcar, desfazer a desmarcação e adicionar 15 min à meta semanal deixou quatro operações pendentes. Elas sobreviveram ao reinício. O resumo mostrou oito pendências do dia, dois atrasos, uma meta semanal e a indicação de sincronização pendente. A indicação desapareceu ao reconectar. Em outra interrupção, alterar e desfazer uma rotina deixou duas operações na fila. Após sincronizar, o total permaneceu em 3/11 nos dois clientes.
+- **Cartões e ordem.** Conferidos Ativos no tema escuro e Histórico no claro com gráfico e menu dentro da borda. O gráfico da tarefa abriu Evolução e Voltar retornou à lista. O menu moveu a tarefa para Arquivados e de volta ao Geral com selo e contagens coerentes. O arraste pela alça mudou a ordem também na web. A seta restaurou a ordem nos dois clientes.
+- **Insights.** Os dois clientes mostraram 92/160 em quatro semanas e 252/480 em doze semanas. A consulta de doze semanas e a abertura da revisão da semana encerrada funcionaram com a API desconectada no Android.
+- **Exportação.** Após criar a tarefa adicional, o Android gerou o CSV de 30 dias com 177 registros. Cancelar o seletor nativo manteve o arquivo pronto para nova tentativa. O arquivo foi descartado no app.
+
+O ensaio não exerceu push real, autenticação na tela bloqueada, troca de conta, widget no launcher, gravação final pelo seletor, TalkBack, economia de bateria, viradas do calendário ou reinício do aparelho. A instalação temporária foi removida e o build 17 permaneceu instalado.
+
+### 2.51.0 · Ensaios complementares
+
+Em 22/12/2026, foram executados 225 testes selecionados (90 do core, 57 do mobile e 78 da API), além das verificações Java de estado do widget. Todos passaram. Os testes de cron usaram relógio injetado e transporte simulado. Cobriram sobreposição de ciclos, entrega tardia, avisos de resumo e lembrete no mesmo horário, limite da meia-noite e término inclusivo. Não mediram entrega real pelo Firebase.
+
+O LibreOffice Calc 26.8.4 importou em modo sem janela três arquivos gerados pelo core com dados sintéticos. A leitura das planilhas convertidas confirmou 12 colunas diárias, 11 semanais e 12 de lançamentos, semana encerrada com 60 de 60 minutos, valores numéricos 12,501 e −12,501 e nenhuma célula de fórmula. Aspas, acentos e ponto e vírgula dentro do nome permaneceram no mesmo campo. A quebra de linha virou espaço no CSV.
+
+### Galaxy S23 Ultra · Troca de data e isolamento
+
+Nova instalação temporária da 2.51.0 com duas contas locais e o launcher da Samsung. O TalkBack permaneceu desligado. Para simular indisponibilidade do servidor, foi interrompido somente o encaminhamento USB da API. O APK de teste não recebeu push do Firebase.
+
+- **Virada real do dia.** A conta em `Asia/Yangon` passou de 22 para 23/12 às 14h30 de Brasília, mantendo o relógio do telefone. Na web e no Android, a rotina no último dia de vigência saiu de Hoje e a nova entrou sem recarregar. A web refletiu a mudança às 14h30min31s e o Android já a mostrava na inspeção das 14h30min37s. O widget passou para 23/12 com duas pendências.
+- **Widget.** Sem acesso à API, uma conclusão reduziu o total para uma pendência e exibiu o aviso de alterações pendentes. Após reconectar, o aviso desapareceu e a web confirmou 1/2. Ao sair, o widget deixou de exibir os totais e o toque abriu o login. A outra conta mostrou 7 pendências e 2 atrasos em 22/12. Após dispensar uma ocorrência atrasada no cartão, as duas instâncias mostraram 7 pendências e 1 atraso. Uma delas estava redimensionada. Remover a última e reinserir exibiu a chamada para abrir o app antes de atualizar os totais.
+- **Insights.** Com o Android desconectado da API, uma edição de ontem em outro cliente local manteve a leitura local em 92/160. Após reconectar e retomar, o relatório passou para 91/160. Restaurar a conclusão e retomar o app devolveu 92/160.
+- **Exportação.** O período de 90 dias foi de 25/09 a 23/12. A seleção de todo o histórico gerou um CSV diário de 549 bytes em Downloads. Os quatro registros incluíram a rotina encerrada no dia 22 e a nova no dia 23. Após conferir o conteúdo, o arquivo de teste foi removido. Uma nova exportação preparada antes de sair não apareceu na conta seguinte.
+
+O APK temporário e as instâncias foram removidos ao final. O Habits de produção continuou instalado no build 17.
+
 ## 2.51.0 Cartões de Hábitos no Android
+
+Em 22/12/2026, a árvore de acessibilidade do build 17 mostrou **Ver evolução** e **Mais ações** como controles separados no Histórico → Geral, com alvos de 124 × 124 pixels físicos nos cartões inteiramente visíveis. A inspeção parcial não comprova o aspecto das bordas, a navegação por TalkBack ou as ações abaixo.
 
 - [ ] Em Ativos, conferir rotina simples, tarefa, meta quantitativa, prazo atrasado e meta semanal. Cada cartão deve ter uma só borda. Tocar no nome, no gráfico e em Mais ações separadamente. Verificar o mapa filtrado e o retorno à lista.
 - [ ] Registrar progresso e verificar que o atalho de incremento, os botões de atraso e o registro semanal não abrem o editor. Testar Reordenar por arraste e setas.
@@ -12,6 +83,34 @@ To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>
 - [ ] Conferir temas, nomes longos, fonte ampliada, foco ao fechar o menu e leitura dos ícones com TalkBack. Conferir Hoje e Insights sem os controles de gerenciamento.
 
 ## P6 Viabilidade das notificações no Android
+
+**2.52.0 · Retirada seletiva**
+
+- [x] Em 23/12/2026, o Galaxy S23 Ultra executou o Habits QA 2.52.0, sem internet, com SQLite local e quatro notificações sintéticas. O Android acrescentou uma entrada de agrupamento. A primeira conferência retirou apenas o aviso vencido. Ocultar nomes retirou o aviso atual. Permaneceram o teste, o aviso de outro vínculo e o agrupamento.
+- [x] Em outra rodada, o botão Descartar do ensaio removeu o aviso atual pela API nativa. A conferência seguinte retirou o vencido e não recriou o descartado. Na última rodada, sair da conta sintética retirou os dois avisos do vínculo anterior. A cópia foi desinstalada e a contagem de avisos do pacote voltou a zero. O ensaio não cobriu o gesto de deslizar, a tela bloqueada nem o transporte remoto.
+
+### 2.52.0 · Entrega real no Galaxy
+
+Em 23/12/2026, o Galaxy S23 Ultra recebeu avisos do Habits QA com a conta sintética no fuso Asia/Karachi. O evento agendado foi disparado manualmente no Wrangler local dentro da janela dos dois avisos. O envio passou pelo Expo e pelo Firebase reais. A pontualidade do cron de produção não foi avaliada.
+
+- **Preparação.** A configuração do Firebase continha duas chaves. O primeiro APK usou a chave do pacote principal e recebeu 403 no registro. A cópia recompilada apenas com a chave de teste registrou o dispositivo. Após duas recusas por `InvalidCredentials`, associar a credencial FCM V1 existente ao pacote de teste no EAS permitiu a entrega. As reservas diárias foram reiniciadas apenas na base sintética entre rodadas.
+- **App aberto.** A cópia com diagnóstico identificou os dois avisos. Ao interromper somente o acesso USB à API e concluir a única tarefa do dia, Hoje passou a 1 de 1 com uma alteração pendente. O lembrete saiu e o resumo com prazo para amanhã permaneceu. A reconexão sincronizou a conclusão. Desmarcar a tarefa não recriou o lembrete. Tocar no resumo abriu Hoje.
+- **Segundo plano.** Na primeira rodada, Hoje mostrou erro de sincronização e continuou em 0 de 1 após marcar, embora a API tenha recebido a conclusão após reconectar. Reabrir restaurou 1 de 1, mas o lembrete permaneceu. Na repetição, o Expo apresentou as três entradas (dois avisos e o agrupamento) como externas e sem o campo `notice` esperado. A retirada seletiva preservou essas entradas. A causa do erro de sincronização inicial não foi isolada.
+- **Limpeza.** Cópia removida, nenhum aviso do QA restante, encaminhamento USB desfeito, servidor local encerrado e inscrição e recibos de teste removidos da base local. Permanecem o cadastro do QA no Firebase e a associação no EAS.
+- [ ] Validar a retirada em segundo plano com identificação segura, o botão Desfazer, o descarte manual e a troca de conta entre avisos reais. Não identificar pelo texto nem apagar a bandeja inteira.
+
+**2.51.0 · Produção e protótipo**
+
+### 22/12/2026 · Build 17 e ensaio isolado
+
+Galaxy S23 Ultra, Android API 37, tema escuro, fonte a 115%, economia de bateria desligada. Dados e preferências do Habits preservados.
+
+- [x] **Produção.** Ajustes mostrou a versão ativa 2.51.0 e o build Android 2.51.0 (17). A verificação manual informou que a versão era a mais recente para o build. Com permissão de notificações e o app aberto, o teste de push gerou um aviso do Habits na bandeja com o texto de teste esperado.
+- [x] **Ensaio isolado.** O APK temporário sem internet solicitou apenas permissão de notificações. Antes da concessão, a publicação foi recusada. Após conceder, houve um aviso. A atualização mudou o texto e manteve um único aviso. O descarte manual foi registrado e tentar atualizar deixou a bandeja sem o aviso. A retirada explícita também zerou a contagem. Não se mediram som, vibração ou latência de entrega.
+- [x] **Toque e processo.** O toque no corpo retornou ao ensaio com a tela existente e após confirmar a ausência do processo em segundo plano. No segundo caso o Android restaurou a tarefa e o ensaio registrou o toque como tela existente. Com o aparelho desbloqueado, **Simular conclusão** registrou um evento por tentativa e retirou o aviso, inclusive sem processo ativo. O receptor só consumiu o evento sintético.
+- [ ] **Bloqueio.** O dono confirmou que o botão não apareceu na tela bloqueada. Não foi possível verificar o pedido de autenticação nem o cancelamento e a retomada após desbloquear. O ensaio foi removido e o build 17 permaneceu instalado.
+
+No computador passaram 7 cenários do protótipo, 66 testes selecionados do mobile e 58 da API em bancos isolados. Esses resultados não comprovam execução do Expo ou escrita offline no aparelho. Permanecem sem exercício físico o ciclo agendado com conta sintética, a troca de conta, a reconexão com Desfazer, o reinício, a parada forçada, a economia de bateria e a acessibilidade completa.
 
 **2.50.1 · Integração**
 
@@ -57,18 +156,20 @@ Usar contas de teste, navegador e um APK com HabitsExport. Conferir [o fluxo esp
 - [ ] Abrir os três CSV e o JSON. Conferir cabeçalhos sem registros, datas, acentos, totais e textos privados apenas onde previstos.
 - [ ] Testar sem conexão, com fila pendente e conflito. Reconectar e tentar novamente. Cancelar durante leitura e geração, sair da conta e alternar usuários. Nenhum arquivo anterior deve ficar acessível na tela.
 - [x] No Edge, baixar um CSV de ocorrências e um JSON com o mesmo nome multilinha. Ver [resultados no Excel](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#validação-local-da-2461).
-- [ ] Repetir no LibreOffice Calc com UTF-8, ponto e vírgula e vírgula decimal. Conferir as três tabelas, nomes com aspas e quebras de linha, fórmulas simuladas e estorno negativo.
-- [ ] No Android, cancelar o seletor e reabrir, salvar localmente e testar falha de escrita em outro destino. Verificar se restou arquivo parcial e se o sucesso só aparece após concluir a escrita.
+- [x] Repetir no LibreOffice Calc com UTF-8, ponto e vírgula e vírgula decimal. Conferir as três tabelas, nomes com aspas e quebras de linha, fórmulas simuladas e estorno negativo.
+- [x] No Android, cancelar o seletor preservando a exportação pronta e, em novo ensaio, salvar localmente e conferir o arquivo.
+- [ ] Reabrir o seletor na mesma exportação após cancelar. Testar falha de escrita em outro destino, arquivo parcial e indicação de sucesso somente após concluir a escrita.
 
 ## 2.44.0 Widget Android
 
 Usar uma conta de teste e um [build com o módulo nativo](DEPLOYMENT.md#mobile-builds-e-updates-eas). Ver [como adicionar o widget](P5-ACESSO-RAPIDO-E-PORTABILIDADE.md#adicionar-e-consultar).
 
-- [ ] Atualizar o APK anterior sem perder sessão, fila ou histórico. Adicionar duas instâncias de **Habits · Hoje**, redimensionar e comparar os totais com Hoje. Conferir contraste, texto ampliado, TalkBack e temas do sistema. Verificar que nenhum nome, valor ou nota aparece.
-- [ ] Testar a primeira adição sem cache. Tocar com o app encerrado e com uma data passada e filtros selecionados. Confirmar a abertura de Hoje sem filtros. Repetir após uma notificação antiga e verificar que o próximo toque em notificação ainda funciona.
-- [ ] Sem rede, concluir, desfazer, dispensar, registrar falta, recuperar uma atrasada e atingir uma meta semanal. Conferir a indicação de fila, o resultado depois de reiniciar e a atualização após sincronizar.
-- [ ] Testar a meia-noite no fuso da conta, virada de domingo, mudança de fuso, economia de bateria e processo encerrado. Registrar até quando o launcher mantém o desenho anterior e conferir a chamada para atualizar após expiração.
-- [ ] Sair durante uma atualização, testar sessão invalidada e trocar de conta. Conferir todas as instâncias e o login pelo toque. Remover a última instância e adicioná-la novamente. Nenhum resultado anterior deve reaparecer.
+- [x] Adicionar duas instâncias, redimensionar e comparar as contagens sem títulos nem notas.
+- [x] Conferir a primeira adição sem cache. Tocar com o processo encerrado e, em outro teste, com uma data passada selecionada. Ambos abriram Hoje na data atual.
+- [x] Conferir virada de dia, conclusão e dispensa com a API indisponível, indicação de fila, reconexão, saída, login pelo toque, troca de conta e reinserção após remover a última instância.
+- [ ] Atualizar o APK com fila existente. Conferir contraste, texto ampliado, TalkBack e temas do sistema. Repetir o toque com filtros e após uma notificação antiga.
+- [ ] Sem rede, desfazer, registrar falta, recuperar uma atrasada e atingir uma meta semanal. Conferir o resultado após reiniciar e sincronizar.
+- [ ] Testar virada de domingo, mudança de fuso, economia de bateria, expiração com processo encerrado, sessão revogada e saída durante atualização.
 
 ## 2.43.0 Protótipo do widget
 

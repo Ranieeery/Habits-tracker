@@ -20,6 +20,21 @@ const generic = {
 	body: "Abra Hoje para conferir suas atividades.",
 };
 
+export function parseNotice(data: Record<string, unknown>) {
+	if (
+		typeof data.notice !== "string" ||
+		data.notice.length > 1024 ||
+		data.url !== "/day/hoje"
+	)
+		return null;
+	try {
+		const notice = NotificationNotice.parse(JSON.parse(data.notice));
+		return notice.kind === data.kind ? notice : null;
+	} catch {
+		return null;
+	}
+}
+
 /** The OS delivery and its default tap are independent of this in-app toast. */
 export async function foregroundNotice(
 	services: Context,
@@ -38,15 +53,9 @@ export async function foregroundNotice(
 		let expiresAt: number | undefined;
 		let preview: ReminderPreview | null = null;
 		if ("notice" in data) {
+			const notice = parseNotice(data);
 			if (
-				typeof data.notice !== "string" ||
-				data.notice.length > 1024 ||
-				data.url !== "/day/hoje"
-			)
-				return null;
-			const notice = NotificationNotice.parse(JSON.parse(data.notice));
-			if (
-				data.kind !== notice.kind ||
+				!notice ||
 				(await readNotificationBinding(services)) !== notice.binding ||
 				session.aborted
 			)
