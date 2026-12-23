@@ -96,8 +96,18 @@ export function AppLayout() {
 			)}
 		>
 			<Backdrop />
+			<a
+				href="#conteudo"
+				className="sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:not-sr-only focus:rounded-md focus:bg-night-surface focus:p-3"
+			>
+				Pular para o conteúdo
+			</a>
 			<header className="flex items-center justify-between gap-4 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-4">
-				<Link to="/" aria-label="Habits, início" className="rounded-md">
+				<Link
+					to="/"
+					aria-label="Habits, início"
+					className="flex min-h-11 items-center rounded-md"
+				>
 					<Wordmark />
 				</Link>
 				<nav aria-label="Principal" className="hidden gap-1 md:flex">
@@ -105,7 +115,11 @@ export function AppLayout() {
 				</nav>
 			</header>
 
-			<main className="flex flex-1 flex-col gap-6 px-4 pb-28 md:pb-10">
+			<main
+				id="conteudo"
+				tabIndex={-1}
+				className="flex flex-1 flex-col gap-6 px-4 pb-28 md:pb-10"
+			>
 				<TimezoneBanner />
 				<Outlet />
 			</main>

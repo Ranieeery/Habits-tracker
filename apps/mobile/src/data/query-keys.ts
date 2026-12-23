@@ -24,17 +24,41 @@ export const queryKeys = {
 	},
 };
 
-/** After a habit or completion change: lists, days and heatmaps refetch. */
-export function invalidateHabitData(queryClient: QueryClient) {
+/**
+ * Invalidation alone reuses a pending first read, and an inactive prefetch
+ * can still populate the cache. Discard both snapshots before reading SQLite
+ * again so they cannot mark pre-write data fresh for the next 30 seconds.
+ */
+async function refreshLocalQueries(
+	client: QueryClient,
+	queryKey: readonly unknown[],
+	refetchType: "active" | "all" = "active"
+) {
+	await client.cancelQueries({ queryKey, fetchStatus: "fetching" });
+	return client.invalidateQueries({ queryKey, refetchType });
+}
+
+export function invalidateCompletionData(client: QueryClient) {
 	return Promise.all([
-		queryClient.invalidateQueries({ queryKey: queryKeys.goals }),
-		queryClient.invalidateQueries({ queryKey: queryKeys.habits }),
-		queryClient.invalidateQueries({ queryKey: queryKeys.allHabits }),
-		queryClient.invalidateQueries({ queryKey: queryKeys.organization }),
-		queryClient.invalidateQueries({ queryKey: queryKeys.archivedTasks }),
-		queryClient.invalidateQueries({ queryKey: queryKeys.days }),
-		queryClient.invalidateQueries({ queryKey: queryKeys.summaries }),
-		queryClient.invalidateQueries({ queryKey: queryKeys.insights }),
-		queryClient.invalidateQueries({ queryKey: queryKeys.reschedules }),
+		refreshLocalQueries(client, queryKeys.days),
+		refreshLocalQueries(client, queryKeys.summaries),
+		refreshLocalQueries(client, queryKeys.reschedules),
+		refreshLocalQueries(client, [...queryKeys.habits, "deadline-firsts"]),
+		refreshLocalQueries(client, [...queryKeys.habits, "task-firsts"]),
+	]);
+}
+
+/** Habit and summary prefixes include archived tasks and Insights. */
+export function invalidateHabitData(
+	client: QueryClient,
+	days: "active" | "all" = "active"
+) {
+	return Promise.all([
+		refreshLocalQueries(client, queryKeys.goals),
+		refreshLocalQueries(client, queryKeys.habits),
+		refreshLocalQueries(client, queryKeys.organization),
+		refreshLocalQueries(client, queryKeys.days, days),
+		refreshLocalQueries(client, queryKeys.summaries),
+		refreshLocalQueries(client, queryKeys.reschedules),
 	]);
 }

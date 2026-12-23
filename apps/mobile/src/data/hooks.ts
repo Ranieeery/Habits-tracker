@@ -52,7 +52,11 @@ import {
 	invalidatePushRegistration,
 	unregisterThisDevice,
 } from "./push-registration.ts";
-import { invalidateHabitData, queryKeys } from "./query-keys.ts";
+import {
+	invalidateCompletionData,
+	invalidateHabitData,
+	queryKeys,
+} from "./query-keys.ts";
 import type { DayData } from "./repository.ts";
 import { prepareLocalData, useServices } from "./services.ts";
 import { useSyncStatus } from "./sync/hooks.ts";
@@ -102,19 +106,7 @@ export function useRefreshAll() {
 		try {
 			// Bring the device database up to date first (no-op offline).
 			await sync.sync("manual");
-			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: queryKeys.summaries }),
-				queryClient.invalidateQueries({ queryKey: queryKeys.insights }),
-				queryClient.invalidateQueries({ queryKey: queryKeys.habits }),
-				queryClient.invalidateQueries({ queryKey: queryKeys.allHabits }),
-				queryClient.invalidateQueries({ queryKey: queryKeys.organization }),
-				queryClient.invalidateQueries({ queryKey: queryKeys.archivedTasks }),
-				queryClient.invalidateQueries({ queryKey: queryKeys.reschedules }),
-				queryClient.invalidateQueries({
-					queryKey: queryKeys.days,
-					refetchType: "all",
-				}),
-			]);
+			await invalidateHabitData(queryClient, "all");
 		} finally {
 			setRefreshing(false);
 		}
@@ -697,18 +689,7 @@ export function useToggleCompletion(
 			if (client.isMutating({ mutationKey }) > 1) return;
 			// Every cached day (a deadline task's completion moves its due
 			// date's failure, 2.13.0) and the first completions ("Histórico").
-			return Promise.all([
-				client.invalidateQueries({ queryKey: queryKeys.days }),
-				client.invalidateQueries({ queryKey: queryKeys.summaries }),
-				// 2.16.0: a completion can fulfill a postponed occurrence early.
-				client.invalidateQueries({ queryKey: queryKeys.reschedules }),
-				client.invalidateQueries({
-					queryKey: [...queryKeys.habits, "deadline-firsts"],
-				}),
-				client.invalidateQueries({
-					queryKey: [...queryKeys.habits, "task-firsts"],
-				}),
-			]);
+			return invalidateCompletionData(client);
 		},
 	});
 }

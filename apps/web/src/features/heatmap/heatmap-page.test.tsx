@@ -466,6 +466,15 @@ describe("heatmap states", () => {
 });
 
 describe("frame", () => {
+	it("provides a keyboard shortcut to the focusable main landmark", async () => {
+		renderApp("/", { routes: routes({ 2026: [] }) });
+		const skip = await screen.findByRole("link", {
+			name: "Pular para o conteúdo",
+		});
+		const main = screen.getByRole("main");
+		expect(skip).toHaveAttribute("href", "#" + main.id);
+		expect(main).toHaveAttribute("tabindex", "-1");
+	});
 	it("is the same on every screen: wordmark and both navigations", async () => {
 		const { router } = renderApp("/", { routes: routes({ 2026: [] }) });
 		for (const path of ["/", "/habits", "/settings"] as const) {

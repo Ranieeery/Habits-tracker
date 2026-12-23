@@ -5,6 +5,12 @@ import { annualComparison } from "./annual-comparison.ts";
 import { weeklyReview } from "./weekly-review.ts";
 import { summarizeMergedYear } from "./merged-history.ts";
 import { insightMetrics } from "./insight-metrics.ts";
+import { localDateAt, startOfWeek } from "./dates.ts";
+import { exportCsv } from "./export-csv.ts";
+import { dayView, summarizeYear } from "./views.ts";
+import { overviewStats } from "./overview.ts";
+import { dayStreaks } from "./streaks.ts";
+import { weeklyMap } from "./weekly-map.ts";
 const sun = "2026-12-06",
 	mon = "2026-12-07",
 	tue = "2026-12-08",
@@ -63,7 +69,7 @@ function addWeek(f: InsightFacts, date: string, amount: number) {
 			amount,
 			habit_id: "w",
 			goal_version_id: "v",
-			week_start: sun,
+			week_start: startOfWeek(date),
 			mutation_id: String(f.weeklyEntries.length),
 			created_at: 1,
 		},
@@ -104,6 +110,83 @@ function add(
 		delta: amount,
 	});
 }
+it.each([
+	["America/Sao_Paulo", "2027-01-01T03:00Z", "2026-12-31", "2027-01-01"],
+	["Pacific/Kiritimati", "2027-01-02T10:00Z", "2027-01-02", "2027-01-03"],
+	["America/New_York", "2027-03-14T05:00Z", "2027-03-13", "2027-03-14"],
+	["America/New_York", "2027-03-15T04:00Z", "2027-03-14", "2027-03-15"],
+	["America/New_York", "2027-11-08T05:00Z", "2027-11-07", "2027-11-08"],
+	["Asia/Kathmandu", "2028-02-29T18:15Z", "2028-02-29", "2028-03-01"],
+])(
+	"reconciles daily and weekly records at midnight in %s (%s)",
+	(timeZone, instant, date, today) => {
+		const midnight = Date.parse(instant);
+		expect(localDateAt(midnight - 1, timeZone)).toBe(date);
+		expect(localDateAt(midnight, timeZone)).toBe(today);
+		const closedWeek = today === "2027-01-03" || today === "2027-03-14";
+		const f = facts(...["a", "b", "c", "d", "p"].map((id) => habit(id)));
+		pages(f);
+		add(f, date, 20000);
+		f.completions = ["a", "b", "c", "p"].map((id) => done(id, date));
+		week(f, { type: "duration", target: 60, step: 15 });
+		addWeek(f, date, 60);
+		const options = {
+			timeZone,
+			reschedules: rescheduleIndex(f.reschedules, f.completions),
+		};
+		const day = dayView(f.habits, f.completions, date, options);
+		expect(day.possible_habits).toHaveLength(5);
+		expect(day.completed_habit_ids).toHaveLength(4);
+		const map = summarizeYear(f.habits, f.completions, {
+			...options,
+			year: Number(date.slice(0, 4)),
+			today: date,
+		});
+		expect(map.at(-1)).toEqual({ date, completed: 4, possible: 5 });
+		// A strong day counts towards the overview streak, but is not perfect.
+		expect(
+			overviewStats({ days: map, today, year: Number(date.slice(0, 4)) })
+				.current_streak
+		).toBe(1);
+		expect(dayStreaks(map, today).current).toBe(0);
+		const progress = weeklyMap(
+			{ routines: f.weeklyRoutines, entries: f.weeklyEntries },
+			[]
+		);
+		expect([...progress.values.keys()]).toEqual([date]);
+		const range = { from: date, to: date, timeZone };
+		const open = insightMetrics(f, { ...range, today: date });
+		expect(open.planned.possible).toBe(0);
+		expect(open.weekly.possible).toBe(0);
+		const report = insightMetrics(f, { ...range, today });
+		expect(report.planned).toMatchObject({
+			possible: 5,
+			completed: 4,
+			ratio: 0.8,
+		});
+		expect(report.weekly.possible).toBe(Number(closedWeek));
+		expect(report.weekly.completed).toBe(Number(closedWeek));
+		const rows = (table: "daily" | "weekly") =>
+			[
+				...exportCsv(
+					f,
+					{ format: "csv", table, from: date, to: date },
+					today,
+					timeZone
+				),
+			].slice(1);
+		const daily = rows("daily");
+		expect(daily).toHaveLength(report.planned.possible);
+		expect(daily.filter((row) => row.includes(";concluida;"))).toHaveLength(
+			report.planned.completed
+		);
+		expect(daily.some((row) => row.includes(";concluida;20;20;"))).toBe(true);
+		const weekly = rows("weekly");
+		expect(weekly).toHaveLength(report.weekly.possible);
+		if (closedWeek)
+			expect(weekly[0]).toContain(";duration;60;60;min;atingida;encerrada;sim");
+	}
+);
 it("reconciles 4/5 planned, 5/6 on the map and a distinct 3/3 week", () => {
 	const f = facts(
 		...["a", "b", "c", "d", "e"].map((id) => habit(id)),

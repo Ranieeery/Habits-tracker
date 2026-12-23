@@ -8,6 +8,13 @@ Versions before 2.0.0 (the legacy app made of three separate projects: Fastify s
 
 ## [Unreleased]
 
+## [2.52.1] - 2026-12-23
+
+### Fixed
+
+- Version 2.52.1 prevents a late local read on Android from restoring outdated progress after a completion, undo or reversal. Today also refreshes successful changes if the last of several saves fails.
+- The web home link now has a 44 px minimum touch height. Keyboard users can skip the navigation and focus the main content on signed-in pages.
+
 ## [2.52.0] - 2026-12-23
 
 ### Changed
