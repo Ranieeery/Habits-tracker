@@ -155,6 +155,8 @@ Para reproduzir o [perfil de Insights](P4-INSIGHTS-APROFUNDADOS.md#custo-local-d
 
 Use `pnpm audit --prod` para as dependências de produção e `pnpm audit` para incluir as ferramentas. Os `overrides` em `pnpm-workspace.yaml` fixam versões corrigidas até que as dependências diretas as aceitem. O Expo Router 57 usa `query-string` 7 (CommonJS), que precisa do [patch de interoperabilidade](../patches/query-string@7.1.3.patch) para chamar o decodificador ESM. Ao atualizar o roteador, reavalie o patch, o override e o [teste de parâmetros de links](../apps/mobile/src/lib/router-query.test.ts) juntos. Confira também a exportação Android.
 
+O Expo usa `xcode` → `simple-plist` 1.3.1, que ainda pede `plist` 3. O override limita a atualização para 5.2.2 a essa cadeia por causa do [GHSA-rwwr-mcmf-whxp](https://github.com/advisories/GHSA-rwwr-mcmf-whxp). Quando o pacote aceitar uma versão corrigida, remova o override e repita a auditoria, o [teste de leitura XML e binária](../apps/mobile/src/lib/expo-plist.test.ts) e a exportação Android.
+
 | Pacote                   | Como roda                                                                                                                                           |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/core`          | Vitest puro: agendas, sequências, bordas de fuso e de ano, regras de sync.                                                                          |
