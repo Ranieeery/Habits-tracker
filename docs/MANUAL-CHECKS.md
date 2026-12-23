@@ -4,6 +4,42 @@ Device and browser checks that automated tests do not cover, per version, newest
 
 To simulate dates locally: `pnpm --filter api db:seed:local --today <YYYY-MM-DD>` with a development build on the local API (or the PC's date for the web); for the cron, `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/15+*+*+*+*&time=<ms>"`.
 
+## Pendências de qualidade
+
+Esta é a lista ativa. As seções por versão preservam os roteiros e as evidências anteriores. Caixas antigas, inclusive de comportamentos substituídos, não representam entregas em aberto por si só. Usar conta de teste, registrar versão, ambiente e resultado e evitar dados pessoais nos registros.
+
+| Ambiente                     | O que ainda conferir                                                                                                                                                                                                                   |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web e Android                | [Metas semanais](#2350-metas-semanais) nas quatro modalidades, edição, dispensa e estorno na virada de semana, reconexão entre clientes e [avisos reais](#2360-avisos-semanais). Conferir com leitor de tela e teclado onde aplicável. |
+| Android com o app atualizado | Concluir e desfazer durante carregamento, reconectar e conferir Hoje antes de reiniciar. Se divergir, comparar **contagem em tela, cache, SQLite e etapa da fila**. Registrar apenas totais e códigos de erro.                         |
+| Android com acessibilidade   | Repetir com TalkBack, fonte ampliada e movimento reduzido. Cobrir temas, ordem manual, Desfazer, Histórico, formulários, mapa, [metas diárias](#2321-integração-de-metas), [Insights](#2411-integração-de-insights) e notificações.    |
+| Android com dados sintéticos | [Arrastar em listas longas](#2420-ordem-manual-no-android), testar os [cartões](#2510-cartões-de-hábitos-no-android) com nomes extensos, recuperação, adiamento e vínculos. Simular falha ao gravar no destino da exportação.          |
+| Android em uso real          | Conferir expiração do widget e economia de bateria. Testar avisos de metas e lembretes em segundo plano, após reinício, com troca de conta e em dois aparelhos. Respeitar os [limites da bandeja](ROADMAP.md#evoluções-futuras).       |
+
+## Qualidade local da 2.52.1
+
+Rodada de 23/12/2026 com dados sintéticos, sem ADB, entrega de push ou acesso a contas reais.
+
+### A · Interface web
+
+- Chromium com movimento reduzido, API e D1 locais isolados. Hoje, Insights, Hábitos e Ajustes em claro e escuro, a 320, 390, 640, 768, 1.024, 1.280 e 1.920 px, sem rolagem horizontal do documento. A janela de 640 × 400 simula o espaço disponível a 200% em 1.280 × 800. Com fonte raiz a 200% nessa largura também não houve transbordamento nos controles medidos.
+- axe-core sem violações detectadas nas regras WCAG A/AA selecionadas no login, nas quatro páginas a 320 e 1.280 px e no formulário de criação a 320 px. Conta vazia verificada a 390 px. Isso não comprova a experiência com leitor de tela.
+- [AppLayout](../apps/web/src/components/app-layout.tsx#L99) passou a oferecer “Pular para o conteúdo”. Tab revelou o atalho, Enter focou o conteúdo e Tab chegou ao primeiro controle. O link da marca passou de 28 para pelo menos 44 px de altura. Na janela de 320 × 500, nenhum controle percorrido ficou totalmente coberto pela barra inferior. A criação aceitou um nome de 80 caracteres sem espaços. Com 60 rotinas, 59 delas com um trecho de 65 letras sem espaços, Hoje e Hábitos mantiveram a largura de 320 px e passaram pela análise automática. A faixa semanal rolou internamente.
+
+### B · Consistência e concorrência
+
+- Duas sessões independentes de Chromium marcaram a mesma rotina ao mesmo tempo. Ambas mostraram a conclusão. Desfazer em uma delas e recarregar as duas restaurou a pendência nas duas.
+- [Testes de calendário](../packages/core/src/insight-metrics.test.ts) com viradas de ano, semana e fevereiro bissexto, UTC+14, UTC+5:45 e dias de 23 e 25 horas. Hoje e mapa mantiveram 4/5, com sequência válida e sem dia perfeito. Os lançamentos semanais ficaram separados da taxa diária em Insights e CSV.
+- [SQLite em memória e TanStack Query](../apps/mobile/src/data/query-keys.test.ts) reproduziram uma leitura iniciada antes da gravação que terminava depois e deixava Hoje com 0/1 após concluir ou 1/1 após desfazer. A correção cancela essas consultas antes de invalidar o cache. A regressão inclui pré-carregamento e estorno. Se a última gravação de uma série falhar, Hoje também volta a consultar o banco. A corrida explica como o sintoma pode ocorrer, mas a causa no [Galaxy](#2520--entrega-real-no-galaxy) permanece sem confirmação.
+
+### C · Robustez e custo
+
+- [D1 isolado](../apps/api/test/insight-cost.test.ts), 120 rotinas e 1.200 conclusões de 2022 a 2026. JSON em 14 páginas, 253.719 bytes de respostas, todos os IDs da conta uma vez, máximo de 18 instruções por pedido e 4 parâmetros por instrução. Os relatórios de 2026 e 2025 usaram 6 e 9 páginas, com pico de 12 instruções e 9 parâmetros. A lista usou 3 instruções em um pedido.
+- [Cliente de exportação](../packages/api-client/src/export.test.ts) interrompido após a primeira página com HTTP 401, 429, 500 e 503. A nova tentativa começou do início sem reaproveitar dados parciais.
+- Perfis em Node sob carga concorrente. Com 100 hábitos e 58.400 conclusões, o relatório anual levou 453 ms e a lista com 13.440 conclusões recentes levou 67 ms. Em três execuções sobre 1.826 dias de 20 rotinas, CSV com 36.520 linhas levou 343–423 ms e JSON com 29.236 registros levou 408–493 ms. Esses tempos não medem CPU do Worker em produção nem desempenho em aparelho.
+- Auditorias completa e de produção do pnpm sem vulnerabilidades conhecidas no momento da consulta. Verificação do lockfile aprovada.
+- Tipagem, lint e 2.143 testes aprovados nos sete pacotes. O build web gerou o service worker. O Vite avisou que o JavaScript principal minificado (997.889 bytes, antes da compressão) excede o aviso de 500 kB. Medir o carregamento inicial em rede limitada antes de decidir como dividir o arquivo.
+
 ## 2.52.0 · Investigação da sincronização
 
 Em 23/12/2026, os [testes do mecanismo de sincronização](../apps/mobile/src/data/sync/engine.test.ts) usaram SQLite em memória, um servidor simulado e falhas controladas. O objetivo era entender o [erro observado no Galaxy](#2520--entrega-real-no-galaxy).

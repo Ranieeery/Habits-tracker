@@ -187,8 +187,22 @@ it("aborts the active HTTP request and never reports a late page", async () => {
 	expect(progress).toEqual([1]);
 });
 
-it("does not expose the first page when the session expires", async () => {
-	await expect(
-		readExport(setup(first, 401).api, request)
-	).rejects.toMatchObject({ status: 401 });
-});
+it.each([401, 429, 500, 503])(
+	"discards partial data after HTTP %i and restarts without the old cursor",
+	async (status) => {
+		const { api, calls } = setup(first, status, first, last);
+		const progress: number[] = [];
+		await expect(
+			readExport(api, {
+				...request,
+				onProgress: (p) => progress.push(p.records),
+			})
+		).rejects.toMatchObject({ status });
+		expect(progress).toEqual([1]);
+		expect(calls).toHaveLength(2);
+		const data = await readExport(api, request);
+		expect(await calls[2]!.json()).toEqual({ selection: request.selection });
+		expect(data.facts.habits).toHaveLength(1);
+		expect(data.facts.completions).toHaveLength(1);
+	}
+);

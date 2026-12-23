@@ -72,16 +72,13 @@ A 2.51.0 publicada reúne as ações dentro dos cartões de Ativos e Histórico,
 
 ## Etapa final de qualidade
 
-A [verificação local da web](MANUAL-CHECKS.md#2520--validações-sem-aparelho) cobriu teclado, movimento reduzido e largura das telas principais. Concluir os cenários restantes do [roteiro manual](MANUAL-CHECKS.md). Registrar o ambiente e o resultado de cada verificação.
+A rodada local da 2.52.1 cobre os itens abaixo. Os [resultados e limites do ensaio](MANUAL-CHECKS.md#qualidade-local-da-2521) distinguem o que foi reproduzido daquilo que requer validação física.
 
-- [ ] **P1.** Concluir as [verificações em aparelho](MANUAL-CHECKS.md) das versões 2.23.0 a 2.29.0, incluindo temas, ordem e Desfazer, Histórico, formulários, mapa, teclado, TalkBack, fonte ampliada e movimento reduzido.
-- [ ] **P2.** Concluir a [validação manual](MANUAL-CHECKS.md#2321-integração-de-metas) no Android, incluindo TalkBack e notificações reais.
-- [ ] **P3.** Concluir as [verificações das metas semanais](MANUAL-CHECKS.md#2350-metas-semanais) e dos [avisos](MANUAL-CHECKS.md#2360-avisos-semanais) no Android e na web, incluindo acessibilidade, reconexão e entrega real das notificações.
-- [ ] **P4.** Conferir TalkBack e demais cenários do [roteiro manual](MANUAL-CHECKS.md#2411-integração-de-insights).
-- [ ] **P5.** Completar [listas longas e acessibilidade](MANUAL-CHECKS.md#2420-ordem-manual-no-android), cenários de expiração e economia de bateria do widget e falha de escrita na exportação.
-- [ ] **Cartões.** Completar o [roteiro de cartões](MANUAL-CHECKS.md#2510-cartões-de-hábitos-no-android), incluindo recuperação e adiamento, ocorrências vinculadas, nomes longos e TalkBack.
-- [ ] **Sincronização.** Se o problema reaparecer, comparar o valor em cache de Hoje com a leitura do SQLite e identificar a etapa que falhou antes de reabrir o app. Registrar apenas contagens e códigos de erro.
-- [ ] **P6.** Conferir troca de conta entre avisos reais, concorrência entre aparelhos, acessibilidade e comportamento em segundo plano, com economia de bateria e após reinício.
+- [x] **A · Web.** Conferir os dois temas, larguras, teclado e acessibilidade automática. Corrigir o alvo de toque da marca e incluir um atalho para o conteúdo.
+- [x] **B · Consistência.** Comparar períodos e totais, reproduzir leituras antigas após gravações e proteger o cache do Android contra essa concorrência.
+- [x] **C · Robustez.** Medir históricos longos, simular falhas de exportação e revisar dependências.
+- [x] **D · Documentação.** Consolidar as verificações pendentes por ambiente, preservando os resultados por versão.
+- [ ] Concluir a [matriz de validação manual](MANUAL-CHECKS.md#pendências-de-qualidade) com conta de teste. Se Hoje divergir no aparelho, comparar cache, SQLite e etapa da sincronização antes de reiniciar.
 
 ## Evoluções futuras
 

@@ -10,6 +10,7 @@ import {
 	useDaySyncStates,
 } from "@/data/hooks.ts";
 import { withCompletion, withSummaryDay } from "@/data/optimistic.ts";
+import { invalidateCompletionData } from "@/data/query-keys.ts";
 import type { DayData } from "@/data/repository.ts";
 import { useServices } from "@/data/services.ts";
 import { useDismissToast, useToast } from "@/ui/toast.tsx";
@@ -130,7 +131,6 @@ export function useCompletionChange(date: CalendarDate) {
 
 			try {
 				await repository.setCompletion(habit.id, targetDate, completed);
-				inFlightRef.current.delete(flightKey);
 				setRowState(targetDate, habit.id, null);
 
 				if (undo) {
@@ -154,27 +154,7 @@ export function useCompletionChange(date: CalendarDate) {
 						}
 					);
 				}
-
-				void queryClient.invalidateQueries({
-					queryKey: queryKeys.daySyncStates(targetDate),
-				});
-				if (inFlightRef.current.size === 0) {
-					void Promise.all([
-						queryClient.invalidateQueries({ queryKey: queryKeys.days }),
-						queryClient.invalidateQueries({ queryKey: queryKeys.summaries }),
-						queryClient.invalidateQueries({ queryKey: queryKeys.insights }),
-						queryClient.invalidateQueries({ queryKey: queryKeys.reschedules }),
-						queryClient.invalidateQueries({
-							queryKey: [...queryKeys.habits, "task-firsts"],
-						}),
-						queryClient.invalidateQueries({
-							queryKey: [...queryKeys.habits, "deadline-firsts"],
-						}),
-					]);
-				}
 			} catch (error) {
-				inFlightRef.current.delete(flightKey);
-
 				let revertedDay: DayData | undefined;
 				queryClient.setQueryData<DayData>(dayKey, (current) => {
 					if (!current) return current;
@@ -197,6 +177,15 @@ export function useCompletionChange(date: CalendarDate) {
 					error: message,
 					retryCompleted: message ? completed : null,
 				});
+			} finally {
+				inFlightRef.current.delete(flightKey);
+				// A failed final row must also refresh earlier successful writes.
+				if (inFlightRef.current.size === 0)
+					void invalidateCompletionData(queryClient);
+				else
+					void queryClient.invalidateQueries({
+						queryKey: queryKeys.daySyncStates(targetDate),
+					});
 			}
 		},
 		[queryClient, repository, setRowState, toast]

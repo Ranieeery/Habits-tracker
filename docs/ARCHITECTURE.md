@@ -432,7 +432,7 @@ Regras compartilhadas em `packages/core/src/sync.ts` (`applyMutation`, `material
 ## Clientes
 
 - Os dois clientes calculam grade, dias e resumos pelo `core`. A web lê da API; o mobile, do banco local (`dayView`/`summarizeYear` do core produzem o mesmo que `/v1/day` e `/v1/summary`).
-- TanStack Query nos dois. Rotas: TanStack Router (web, rotas em código) e Expo Router (mobile).
+- TanStack Query nos dois. No Android, após gravar, cancelar as leituras locais em andamento das consultas afetadas antes de invalidá-las. Isso impede que uma consulta inicial ou um pré-carregamento anterior à gravação devolva dados antigos ao cache. Ver [consultas locais](../apps/mobile/src/data/query-keys.ts). Rotas: TanStack Router (web, rotas em código) e Expo Router (mobile).
 - **Web:** PWA com `vite-plugin-pwa` (`injectManifest`), push no service worker, sem cache em tempo de execução (respostas autenticadas). Tailwind v4 + componentes shadcn/ui reestilizados com tokens. Detalhes em `apps/web/CLAUDE.md`.
 - **Mobile:** NativeWind 4 (Tailwind v3), `expo-notifications`, Reanimated, development build (o Expo Go não tem todos os módulos nativos). Abas Hoje · Histórico · Hábitos, Ajustes na engrenagem. Detalhes em `apps/mobile/CLAUDE.md`.
 - A URL da API vem de configuração (`VITE_API_URL`, `EXPO_PUBLIC_API_URL`), nunca fixa no código. Em produção a web e a API dividem a mesma origem (`/api/*` vai para o Worker), sem CORS.
