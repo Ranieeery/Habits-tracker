@@ -13,15 +13,15 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@better-auth/expo": "1.7.30",
+		"@better-auth/expo": "1.7.32",
 		"@expo/ui": "~57.0.26",
 		"@expo/vector-icons": "^15.1.1",
 		"@habits/api-client": "workspace:*",
 		"@habits/contracts": "workspace:*",
 		"@habits/core": "workspace:*",
 		"@habits/design-tokens": "workspace:*",
-		"@tanstack/react-query": "^5.108.8",
-		"better-auth": "1.7.30",
+		"@tanstack/react-query": "^5.108.9",
+		"better-auth": "1.7.32",
 		"dayjs": "^1.11.23",
 		"expo": "~57.0.33",
 		"expo-application": "~57.0.3",
